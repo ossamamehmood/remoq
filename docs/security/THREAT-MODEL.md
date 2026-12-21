@@ -1,3 +1,5 @@
+> Historical v1.0 design material. See [current preview security](../../SECURITY.md) for shipped controls.
+
 # Remoq Threat Model
 
 > Follows the `cloudflare/security-audit-skill` threat-modeling structure.

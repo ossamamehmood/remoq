@@ -1,15 +1,11 @@
-# Security Policy
+# Remoq preview security
 
-Remoq is engineered around **zero local AI-agent installation**, **pre-encode password redaction**, and **explicit human consent**.
+Run the Windows application as an ordinary user. Only configure trusted local MCP clients. A program already running under your account may have other ways to control the desktop. Remoq does not sandbox other applications.
 
-## Security Guarantees
-- **Ed25519 Peer Identity:** Every host and client authenticates cryptographically with short fingerprints displayed in the Approve/Reject modal.
-- **Zero-Install Agent Isolation:** AI agents run Remoq in *their own* environment and never receive filesystem, shell, or environment-variable access on the host PC.
-- **Password & Secret Masking:** Password fields and denylisted password managers (1Password, Bitwarden, KeePass, Keychain, etc.) are blacked out prior to encoding and stripped from accessibility trees.
-- **Hard Capability Enforcement:** Clipboard sync and file transfer default to OFF for all AI agents and are rejected at the daemon boundary.
-- **Instant Human Override:** `Double-Esc` (or `Single-Esc`) pauses immediately; `Ctrl+Shift+X` / `×` terminates and revokes scopes.
+- The MCP process reads newline-delimited JSON over stdio. Requests are limited to 64 KiB. A connection needs approval, expires after ten minutes and grants no unattended actions. Each new action asks separately. A pending dialog can remain open, so reject stale prompts.
+- A screenshot contains the primary screen, including private windows and any visible secrets. No automatic redaction is applied. The client may forward content to its model provider.
+- Review the target, text and current application before accepting. A click can submit a form or trigger another irreversible action. Windows input targeting is sensitive to focus and UI changes. Do not approve input on security prompts.
+- The MCP tool list has no shell, filesystem, clipboard, transfer or network listener. Stop the server in your client to end access. Closing the configuration window alone does not revoke a connection.
+- Updates trust GitHub's latest stable release API and HTTPS. The installer URL is constructed from a fixed repository and a validated numeric version. Downloads are bounded and checked against GitHub's SHA-256 digest before launch. A compromised publisher could replace both. Independent release signatures and Windows Authenticode signing remain outstanding.
 
-## Reporting a Vulnerability
-Please report security issues privately via GitHub Security Advisories at `https://github.com/ossamamehmood/remoq/security/advisories/new`. Do not open public issues for undisclosed vulnerabilities.
-
-See [`docs/security/THREAT-MODEL.md`](docs/security/THREAT-MODEL.md) and [`docs/security/SECURITY-AUDIT-REPORT.md`](docs/security/SECURITY-AUDIT-REPORT.md).
+Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/ossamamehmood/remoq/security/advisories/new). Avoid posting screenshots, tokens or sensitive client logs publicly.

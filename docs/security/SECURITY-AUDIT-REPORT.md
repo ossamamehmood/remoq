@@ -1,3 +1,5 @@
+> Historical v1.0 design material. See [current preview security](../../SECURITY.md) for shipped controls.
+
 # Remoq Security Audit Report
 
 > **Methodology:** [`cloudflare/security-audit-skill`](https://github.com/cloudflare/security-audit-skill) (Six-phase defensive source-first audit: Reconnaissance → Coverage-led Hunting → Adversarial Candidate Validation → Structured Findings → Independent Record Verification → Reporting).  

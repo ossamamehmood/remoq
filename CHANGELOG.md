@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 preview
+
+- Added Windows setup, an attended local MCP adapter, a settings window, update checks and a redesigned download site.
+- Replaced simulated pairing responses and upgraded the affected identity dependency.
+- See [test results and release limitations](docs/RELEASE-1.1.md).
+
 ## 1.0.0
 
 - Initial public architecture and core workspace for **Remoq** (`remoq-proto`, `remoq-redact`, `remoq-daemon`, `remoq-mcp`, `remoq-cli`).

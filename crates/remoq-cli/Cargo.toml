@@ -3,7 +3,10 @@ name = "remoq-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Lightweight single-binary CLI & MCP entrypoint for Remoq (Human & Agent modes)."
+description.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "remoq"
@@ -15,3 +18,8 @@ remoq-redact = { path = "../remoq-redact" }
 remoq-daemon = { path = "../remoq-daemon" }
 remoq-mcp = { path = "../remoq-mcp" }
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = {version="0.59", features=["Win32_Foundation","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi","Win32_System_LibraryLoader","Win32_Networking_WinInet","Win32_UI_Input_KeyboardAndMouse"]}
+sha2.workspace=true
+hex.workspace=true
