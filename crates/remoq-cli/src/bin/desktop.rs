@@ -1,6 +1,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#[path = "../setup.rs"]
+mod setup;
 #[cfg(not(windows))]
-fn main() {}
+fn main() -> std::io::Result<()> {
+    setup::open()
+}
 #[cfg(windows)]
 fn main() {
     ui::run()
@@ -234,6 +238,17 @@ mod ui {
                     EnableWindow(GetDlgItem(hwnd, 1), 1);
                     0
                 }
+                WM_COMMAND if w == 3 => {
+                    if super::setup::open().is_err() {
+                        MessageBoxW(
+                            hwnd,
+                            wide("Could not open the control center.").as_ptr(),
+                            wide("Remoq").as_ptr(),
+                            MB_OK,
+                        );
+                    }
+                    0
+                }
                 WM_COMMAND if w == 1 => {
                     let apply = NEXT.lock().unwrap().is_some();
                     start(hwnd, apply);
@@ -241,8 +256,8 @@ mod ui {
                 }
                 WM_CTLCOLORSTATIC => {
                     SetBkMode(w as _, TRANSPARENT as _);
-                    SetTextColor(w as _, 0x413125);
-                    GetStockObject(WHITE_BRUSH) as _
+                    SetTextColor(w as _, 0xF3F5F5);
+                    GetStockObject(BLACK_BRUSH) as _
                 }
                 _ => DefWindowProcW(hwnd, msg, w, l),
             }
@@ -256,7 +271,7 @@ mod ui {
                 lpfnWndProc: Some(handler),
                 hInstance: instance,
                 lpszClassName: name.as_ptr(),
-                hbrBackground: GetStockObject(WHITE_BRUSH),
+                hbrBackground: GetStockObject(BLACK_BRUSH),
                 hCursor: LoadCursorW(null_mut(), IDC_ARROW),
                 ..zeroed()
             };
@@ -271,7 +286,7 @@ mod ui {
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 550,
-                395,
+                466,
                 null_mut(),
                 null_mut(),
                 instance,
@@ -388,7 +403,7 @@ mod ui {
             );
             draw(
                 "STATIC",
-                "Windows asks before every screenshot, click or text entry.\r\nScreenshots include private windows. Sessions last 10 minutes.",
+                "Remoq asks before every screenshot, click or text entry.\r\nScreenshots include private windows. Sessions last 10 minutes.",
                 26,
                 290,
                 480,
@@ -397,6 +412,18 @@ mod ui {
                 0,
                 15,
                 400,
+            );
+            draw(
+                "BUTTON",
+                "Open control center   /   Permissions and diagnostics",
+                26,
+                350,
+                480,
+                44,
+                3,
+                WS_TABSTOP,
+                16,
+                600,
             );
             ShowWindow(hwnd, SW_SHOW);
             start(hwnd, false);
