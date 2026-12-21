@@ -1,8 +1,8 @@
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use rand::rngs::OsRng;
+use rand::{RngCore, rngs::OsRng};
 use remoq_proto::{
-    normalize_pairing_id, validate_label, ApprovalDecision, ConnectionRequest, InputEvent,
-    PauseHotkeyMode, PermissionScopes, ProtoError, SessionMode, SessionState,
+    ApprovalDecision, ConnectionRequest, InputEvent, PauseHotkeyMode, PermissionScopes, ProtoError,
+    SessionMode, SessionState, normalize_pairing_id, validate_label,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -47,7 +47,9 @@ impl PeerIdentity {
     /// Generate a fresh Ed25519 identity backed by OS CSPRNG.
     pub fn generate() -> Self {
         let mut csprng = OsRng;
-        let signing = SigningKey::generate(&mut csprng);
+        let mut seed = [0u8; 32];
+        csprng.fill_bytes(&mut seed);
+        let signing = SigningKey::from_bytes(&seed);
         let verifying_key = signing.verifying_key();
         Self::from_verifying_key(verifying_key)
     }
@@ -136,10 +138,10 @@ impl AuditLog {
     pub fn verify_chain(&self) -> bool {
         let mut prev: Option<&str> = None;
         for entry in &self.entries {
-            if let Some(expected_prev) = prev {
-                if entry.prev_hash != expected_prev {
-                    return false;
-                }
+            if let Some(expected_prev) = prev
+                && entry.prev_hash != expected_prev
+            {
+                return false;
             }
             let mut hasher = Sha256::new();
             hasher.update(entry.seq.to_be_bytes());
@@ -226,7 +228,10 @@ impl SessionController {
         decision: ApprovalDecision,
         now_ms: u64,
     ) -> Result<SessionState, DaemonError> {
-        let pending = self.pending_request.take().ok_or(DaemonError::NoPendingRequest)?;
+        let pending = self
+            .pending_request
+            .take()
+            .ok_or(DaemonError::NoPendingRequest)?;
         if pending.session_id != decision.session_id {
             self.pending_request = Some(pending);
             return Err(DaemonError::SessionIdMismatch);
@@ -234,7 +239,10 @@ impl SessionController {
 
         if !decision.approved {
             self.state = SessionState::Terminated;
-            self.audit.record(now_ms, format!("rejected fp={}", pending.caller_fingerprint));
+            self.audit.record(
+                now_ms,
+                format!("rejected fp={}", pending.caller_fingerprint),
+            );
             return Ok(self.state);
         }
 
@@ -306,11 +314,11 @@ impl SessionController {
     }
 
     pub fn resume(&mut self, now_ms: u64) -> Result<(), DaemonError> {
-        if let Some(exp) = self.expires_at_ms {
-            if now_ms >= exp {
-                self.kill(now_ms, "ttl_expired");
-                return Err(DaemonError::SessionExpired);
-            }
+        if let Some(exp) = self.expires_at_ms
+            && now_ms >= exp
+        {
+            self.kill(now_ms, "ttl_expired");
+            return Err(DaemonError::SessionExpired);
         }
         if self.state == SessionState::Paused || self.state == SessionState::Reconnecting {
             self.state = SessionState::Live;
@@ -323,14 +331,19 @@ impl SessionController {
     /// Transient network drop enters auto-reconnect (24/7 persistence).
     /// Only explicit user kill or TTL expiration terminates the session.
     pub fn on_network_drop(&mut self, now_ms: u64) -> Option<u64> {
-        if matches!(self.state, SessionState::Live | SessionState::Paused | SessionState::Reconnecting)
-        {
+        if matches!(
+            self.state,
+            SessionState::Live | SessionState::Paused | SessionState::Reconnecting
+        ) {
             self.state = SessionState::Reconnecting;
             let delay = reconnect_backoff_ms(self.reconnect_attempts);
             self.reconnect_attempts = self.reconnect_attempts.saturating_add(1);
             self.audit.record(
                 now_ms,
-                format!("reconnecting attempt={} backoff_ms={delay}", self.reconnect_attempts),
+                format!(
+                    "reconnecting attempt={} backoff_ms={delay}",
+                    self.reconnect_attempts
+                ),
             );
             Some(delay)
         } else {
@@ -345,16 +358,17 @@ impl SessionController {
         self.pending_request = None;
         self.expires_at_ms = None;
         self.last_esc_ms = None;
-        self.audit.record(now_ms, format!("terminated reason={reason}"));
+        self.audit
+            .record(now_ms, format!("terminated reason={reason}"));
     }
 
     /// Validate and authorize an inbound remote input event at the daemon boundary.
     pub fn authorize_input(&mut self, event: &InputEvent, now_ms: u64) -> Result<(), DaemonError> {
-        if let Some(exp) = self.expires_at_ms {
-            if now_ms >= exp {
-                self.kill(now_ms, "ttl_expired");
-                return Err(DaemonError::SessionExpired);
-            }
+        if let Some(exp) = self.expires_at_ms
+            && now_ms >= exp
+        {
+            self.kill(now_ms, "ttl_expired");
+            return Err(DaemonError::SessionExpired);
         }
         if self.state != SessionState::Live {
             return Err(DaemonError::SessionNotLive(self.state));
@@ -435,7 +449,12 @@ mod tests {
         assert_eq!(ctrl.state, SessionState::Paused);
 
         // Input rejected while paused.
-        let click = InputEvent::Click { x: 10, y: 10, button: MouseButton::Left, double: false };
+        let click = InputEvent::Click {
+            x: 10,
+            y: 10,
+            button: MouseButton::Left,
+            double: false,
+        };
         assert!(ctrl.authorize_input(&click, 2_300).is_err());
 
         // Resume restores control instantly.
@@ -444,8 +463,14 @@ mod tests {
         assert!(ctrl.authorize_input(&click, 2_500).is_ok());
 
         // Clipboard & file transfer remain hard-blocked for agents.
-        assert!(matches!(ctrl.authorize_clipboard(), Err(DaemonError::PermissionDenied("clipboard_sync"))));
-        assert!(matches!(ctrl.authorize_file_transfer(), Err(DaemonError::PermissionDenied("file_transfer"))));
+        assert!(matches!(
+            ctrl.authorize_clipboard(),
+            Err(DaemonError::PermissionDenied("clipboard_sync"))
+        ));
+        assert!(matches!(
+            ctrl.authorize_file_transfer(),
+            Err(DaemonError::PermissionDenied("file_transfer"))
+        ));
 
         // Audit chain intact.
         assert!(ctrl.audit.verify_chain());

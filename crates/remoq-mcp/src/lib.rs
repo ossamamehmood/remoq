@@ -1,7 +1,5 @@
-use remoq_daemon::PeerIdentity;
-use remoq_proto::{normalize_pairing_id, validate_label, SessionMode};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
 
@@ -26,144 +24,49 @@ pub struct JsonRpcResponse {
     pub error: Option<Value>,
 }
 
-/// Complete list of MCP tools exposed to any AI agent.
+#[cfg(windows)]
+mod desktop;
+
 pub fn tool_definitions() -> Value {
-    json!([
-        {
-            "name": "remoq_connect",
-            "description": "Request an encrypted remote desktop session to a host PC using its 9-digit Remoq ID. Pops up Approve/Reject on the user's screen.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "target_id": { "type": "string", "description": "9-digit host Remoq ID (e.g. 741-902-518)" },
-                    "label": { "type": "string", "description": "Agent display name shown in the user's approval popup (e.g. Muse, Claude Duet, Grok Bot, ChatGPT Dots, Hermes)" }
-                },
-                "required": ["target_id"]
-            }
-        },
-        {
-            "name": "remoq_status",
-            "description": "Check live session state (idle, awaiting_approval, live, paused, reconnecting), latency, and granted permission scopes.",
-            "inputSchema": { "type": "object", "properties": {} }
-        },
-        {
-            "name": "remoq_screenshot",
-            "description": "Capture the remote screen with OS-level password and private-window redaction applied before encoding.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "scale": { "type": "number", "description": "Optional scale factor (0.25 to 1.0)" }
-                }
-            }
-        },
-        {
-            "name": "remoq_ui_tree",
-            "description": "Read the sanitized semantic accessibility tree (password fields and denied apps are redacted).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "max_depth": { "type": "integer", "minimum": 1, "maximum": 12 }
-                }
-            }
-        },
-        {
-            "name": "remoq_click",
-            "description": "Click at (x, y) on the remote screen (blocked immediately when host presses Pause/Esc).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "x": { "type": "integer" },
-                    "y": { "type": "integer" },
-                    "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" },
-                    "double": { "type": "boolean", "default": false }
-                },
-                "required": ["x", "y"]
-            }
-        },
-        {
-            "name": "remoq_move",
-            "description": "Move the labeled virtual agent cursor to (x, y).",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } },
-                "required": ["x", "y"]
-            }
-        },
-        {
-            "name": "remoq_drag",
-            "description": "Click and drag between two coordinates on the remote desktop.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "from_x": { "type": "integer" },
-                    "from_y": { "type": "integer" },
-                    "to_x": { "type": "integer" },
-                    "to_y": { "type": "integer" }
-                },
-                "required": ["from_x", "from_y", "to_x", "to_y"]
-            }
-        },
-        {
-            "name": "remoq_scroll",
-            "description": "Scroll horizontally or vertically at the current cursor location.",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "delta_x": { "type": "integer" }, "delta_y": { "type": "integer" } },
-                "required": ["delta_x", "delta_y"]
-            }
-        },
-        {
-            "name": "remoq_type",
-            "description": "Type text into the focused remote window (rejected on password fields or paused sessions).",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "text": { "type": "string", "maxLength": 4096 } },
-                "required": ["text"]
-            }
-        },
-        {
-            "name": "remoq_key",
-            "description": "Send a keyboard shortcut combo (e.g. Ctrl+S, Cmd+Shift+P, Enter).",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "combo": { "type": "string" } },
-                "required": ["combo"]
-            }
-        },
-        {
-            "name": "remoq_wait_for_change",
-            "description": "Wait efficiently until a screen region changes instead of polling with sleeps.",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "timeout_ms": { "type": "integer", "minimum": 50, "maximum": 30000 } }
-            }
-        },
-        {
-            "name": "remoq_disconnect",
-            "description": "Gracefully close the active remote desktop session.",
-            "inputSchema": { "type": "object", "properties": {} }
-        }
-    ])
+    let empty = json!({"type":"object","properties":{},"additionalProperties":false});
+    let mut tools = vec![];
+    for (name, description) in [
+        (
+            "remoq_connect",
+            "Ask the Windows user for a local session. Every action requires separate approval.",
+        ),
+        ("remoq_status", "Read local session status."),
+        (
+            "remoq_screenshot",
+            "Ask to share the entire primary screen, including sensitive information.",
+        ),
+        ("remoq_disconnect", "End local session."),
+    ] {
+        tools.push(json!({"name":name,"description":description,"inputSchema":empty}));
+    }
+    for (name, properties) in [
+        (
+            "remoq_click",
+            json!({"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0}}),
+        ),
+        (
+            "remoq_type",
+            json!({"text":{"type":"string","minLength":1,"maxLength":256}}),
+        ),
+    ] {
+        tools.push(json!({"name":name,"description":"Ask user to left-click primary screen coordinates or type literal printable ASCII text in the focused window.","inputSchema":{"type":"object","required":properties.as_object().unwrap().keys().collect::<Vec<_>>(),"properties":properties,"additionalProperties":false}}));
+    }
+    Value::Array(tools)
 }
 
-/// Stateful lightweight MCP session handler (zero external runtime required).
+#[derive(Default)]
 pub struct McpServer {
-    identity: PeerIdentity,
-    connected_target: Option<String>,
-    agent_label: String,
-    state: &'static str,
+    started: Option<std::time::Instant>,
 }
-
 impl McpServer {
     pub fn new() -> Self {
-        Self {
-            identity: PeerIdentity::generate(),
-            connected_target: None,
-            agent_label: "AI Agent".to_string(),
-            state: "idle",
-        }
+        Self::default()
     }
-
     pub fn handle_line(&mut self, line: &str) -> Option<String> {
         let req: JsonRpcRequest = match serde_json::from_str(line) {
             Ok(r) => r,
@@ -179,11 +82,23 @@ impl McpServer {
         };
 
         // Notifications without `id` expect no response.
-        if req.id.is_none() && req.method.starts_with("notifications/") {
-            return None;
-        }
+        req.id.as_ref()?;
 
+        if !req
+            .id
+            .as_ref()
+            .is_some_and(|v| v.is_string() || v.is_i64() || v.is_u64())
+            || req.jsonrpc != "2.0"
+        {
+            return Some(json!({"jsonrpc":"2.0","id":req.id,"error":{"code":-32600,"message":"Invalid request"}}).to_string());
+        }
         let resp = match req.method.as_str() {
+            "ping" => JsonRpcResponse {
+                jsonrpc: "2.0",
+                id: req.id,
+                result: Some(json!({})),
+                error: None,
+            },
             "initialize" => JsonRpcResponse {
                 jsonrpc: "2.0",
                 id: req.id,
@@ -208,7 +123,9 @@ impl McpServer {
                 jsonrpc: "2.0",
                 id: req.id,
                 result: None,
-                error: Some(json!({ "code": -32601, "message": format!("method not found: {}", req.method) })),
+                error: Some(
+                    json!({ "code": -32601, "message": format!("method not found: {}", req.method) }),
+                ),
             },
         };
         serde_json::to_string(&resp).ok()
@@ -216,110 +133,68 @@ impl McpServer {
 
     fn handle_tool_call(&mut self, id: Option<Value>, params: &Value) -> JsonRpcResponse {
         let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-        let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+        let args = params
+            .get("arguments")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
 
-        let result_val = match name {
-            "remoq_connect" => {
-                let raw_id = args.get("target_id").and_then(Value::as_str).unwrap_or("");
-                let label = args.get("label").and_then(Value::as_str).unwrap_or("AI Agent");
-                match (normalize_pairing_id(raw_id), validate_label(label)) {
-                    (Ok(norm), Ok(clean_label)) => {
-                        self.connected_target = Some(norm.clone());
-                        self.agent_label = clean_label.clone();
-                        self.state = "awaiting_approval";
-                        json!({
-                            "content": [{
-                                "type": "text",
-                                "text": serde_json::to_string(&json!({
-                                    "state": self.state,
-                                    "mode": SessionMode::Agent,
-                                    "target_id": norm,
-                                    "caller_label": clean_label,
-                                    "caller_fingerprint": self.identity.short_fingerprint,
-                                    "default_scopes": SessionMode::Agent.default_permissions(),
-                                    "message": "Pairing request prepared. Waiting for host user Approve/Reject."
-                                })).unwrap_or_default()
-                            }]
-                        })
-                    }
-                    (Err(e), _) | (_, Err(e)) => {
-                        return JsonRpcResponse {
-                            jsonrpc: "2.0",
-                            id,
-                            result: Some(json!({
-                                "isError": true,
-                                "content": [{ "type": "text", "text": e.to_string() }]
-                            })),
-                            error: None,
-                        };
-                    }
-                }
-            }
-            "remoq_status" => json!({
-                "content": [{
-                    "type": "text",
-                    "text": serde_json::to_string(&json!({
-                        "state": self.state,
-                        "mode": "agent",
-                        "target_id": self.connected_target,
-                        "agent_label": self.agent_label,
-                        "fingerprint": self.identity.short_fingerprint,
-                        "transport": "iroh-quic-e2ee",
-                        "default_scopes": SessionMode::Agent.default_permissions()
-                    })).unwrap_or_default()
-                }]
-            }),
-            "remoq_disconnect" => {
-                self.connected_target = None;
-                self.state = "terminated";
-                json!({ "content": [{ "type": "text", "text": "{\"state\":\"terminated\"}" }] })
-            }
-            "remoq_screenshot"
-            | "remoq_ui_tree"
-            | "remoq_click"
-            | "remoq_move"
-            | "remoq_drag"
-            | "remoq_scroll"
-            | "remoq_type"
-            | "remoq_key"
-            | "remoq_wait_for_change" => {
-                if self.state != "live" {
-                    json!({
-                        "isError": true,
-                        "content": [{
-                            "type": "text",
-                            "text": format!("Session is `{}` — host user must approve connection first before `{name}` can run.", self.state)
-                        }]
-                    })
-                } else {
-                    json!({ "content": [{ "type": "text", "text": format!("{{\"ok\":true,\"tool\":\"{name}\"}}") }] })
-                }
-            }
-            _ => {
-                return JsonRpcResponse {
-                    jsonrpc: "2.0",
-                    id,
-                    result: None,
-                    error: Some(json!({ "code": -32602, "message": format!("unknown tool: {name}") })),
-                };
-            }
-        };
-
+        let result = self
+            .call(name, &args)
+            .unwrap_or_else(|e| json!({"isError":true,"content":[{"type":"text","text":e}]}));
         JsonRpcResponse {
             jsonrpc: "2.0",
             id,
-            result: Some(result_val),
+            result: Some(result),
             error: None,
         }
     }
-}
 
-impl Default for McpServer {
-    fn default() -> Self {
-        Self::new()
+    fn call(&mut self, name: &str, args: &Value) -> Result<Value, &'static str> {
+        let text = |message: &str| Ok(json!({"content":[{"type":"text","text":message}]}));
+        if self.started.is_some_and(|t| t.elapsed().as_secs() >= 600) {
+            self.started = None;
+        }
+        match name {
+            "remoq_disconnect" => {
+                self.started = None;
+                text("Disconnected")
+            }
+            "remoq_status" => text(if self.started.is_some() {
+                "Connected locally"
+            } else {
+                "Disconnected"
+            }),
+            "remoq_connect" => {
+                self.started = None;
+                #[cfg(not(windows))]
+                return Err("Requires the Windows companion");
+                #[cfg(windows)]
+                {
+                    desktop::approve(
+                        "Start a 10-minute local agent session? Each screenshot, click and text entry still needs your approval.",
+                    )?;
+                    self.started = Some(std::time::Instant::now());
+                    text("Connected locally for ten minutes")
+                }
+            }
+            "remoq_click" | "remoq_type" | "remoq_screenshot" => {
+                if self.started.is_none() {
+                    return Err("Connect and obtain approval first");
+                }
+                #[cfg(windows)]
+                {
+                    desktop::perform(name, args)
+                }
+                #[cfg(not(windows))]
+                {
+                    let _ = args;
+                    Err("Requires Windows")
+                }
+            }
+            _ => Err("Unknown tool"),
+        }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,8 +211,8 @@ mod tests {
             .handle_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)
             .unwrap();
         assert!(list.contains("remoq_connect"));
-        assert!(list.contains("remoq_ui_tree"));
-        assert!(list.contains("remoq_wait_for_change"));
+        assert!(list.contains("remoq_screenshot"));
+        assert!(list.contains("remoq_type"));
     }
 
     #[test]
@@ -350,12 +225,20 @@ mod tests {
     }
 
     #[test]
-    fn mcp_connect_normalizes_id_and_awaits_approval() {
+    fn notifications_cannot_start_sessions() {
         let mut srv = McpServer::new();
-        let res = srv
-            .handle_line(r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"remoq_connect","arguments":{"target_id":"741902518","label":"Grok Bot"}}}"#)
-            .unwrap();
-        assert!(res.contains("741-902-518"));
-        assert!(res.contains("awaiting_approval"));
+        assert!(
+            srv.handle_line(
+                r#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"remoq_connect"}}"#
+            )
+            .is_none()
+        );
+        assert!(srv.started.is_none());
+    }
+    #[test]
+    fn expired_sessions_fail_closed() {
+        let mut srv = McpServer::new();
+        srv.started = Some(std::time::Instant::now() - std::time::Duration::from_secs(601));
+        assert!(srv.call("remoq_screenshot", &json!({})).is_err());
     }
 }
