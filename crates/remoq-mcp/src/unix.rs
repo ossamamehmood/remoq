@@ -6,21 +6,57 @@ use std::{
 };
 type Result<T> = std::result::Result<T, &'static str>;
 fn run(path: &str, args: &[&str]) -> Result<Vec<u8>> {
-    let out = Command::new(path)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|_| "Missing desktop helper. Check setup requirements.")?;
-    if !out.status.success() {
+    invoke(Command::new(path).args(args), None)
+}
+fn invoke(cmd: &mut Command, input: Option<&str>) -> Result<Vec<u8>> {
+    use std::io::{Read, Write};
+    let mut child = cmd
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| "Desktop helper unavailable")?;
+    let result = (|| {
+        if let Some(data) = input {
+            child
+                .stdin
+                .take()
+                .ok_or("Missing helper input")?
+                .write_all(data.as_bytes())
+                .map_err(|_| "Cannot send confirmation")?;
+        }
+        let mut buf = Vec::new();
+        child
+            .stdout
+            .take()
+            .ok_or("Missing helper output")?
+            .take(32 * 1024 * 1024 + 1)
+            .read_to_end(&mut buf)
+            .map_err(|_| "Cannot read desktop helper")?;
+        if buf.len() > 32 * 1024 * 1024 {
+            return Err("Image exceeds capture limit");
+        }
+        Ok(buf)
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    if !child.wait().is_ok_and(|s| s.success()) {
         return Err("Declined or blocked by the desktop");
     }
-    Ok(out.stdout)
+    result
 }
 #[cfg(target_os = "macos")]
 fn apple(script: &str, args: &[&str]) -> Result<Vec<u8>> {
-    let mut a = vec!["-e", script, "--"];
-    a.extend_from_slice(args);
-    run("/usr/bin/osascript", &a)
+    let mut cmd = Command::new("/usr/bin/osascript");
+    cmd.args(["-e", script]);
+    for (i, arg) in args.iter().enumerate() {
+        cmd.env(format!("REMOQ_ARG_{i}"), arg);
+    }
+    invoke(&mut cmd, None)
 }
 pub fn approve(prompt: &str) -> Result<()> {
     #[cfg(target_os = "linux")]
@@ -31,26 +67,25 @@ pub fn approve(prompt: &str) -> Result<()> {
         {
             return Err("Requires an X11 desktop");
         }
-        run(
-            "/usr/bin/zenity",
-            &[
-                "--question",
-                "--default-cancel",
-                "--no-markup",
+        invoke(
+            Command::new("/usr/bin/zenity").args([
+                "--text-info",
+                "--width=480",
+                "--height=280",
+                "--checkbox=I approve this request",
                 "--timeout=45",
                 "--title=Remoq | Local agent request",
                 "--ok-label=Allow once",
                 "--cancel-label=Deny",
-                "--text",
-                prompt,
-            ],
+            ]),
+            Some(prompt),
         )?;
     }
     #[cfg(target_os = "macos")]
     {
         apple(
             r#"on run argv
-display dialog (item 1 of argv) with title "Remoq" buttons {"Deny","Allow once"} default button "Deny" cancel button "Deny" with icon caution
+display dialog (system attribute "REMOQ_ARG_0") with title "Remoq" buttons {"Deny","Allow once"} default button "Deny" cancel button "Deny" with icon caution
 end run"#,
             &[prompt],
         )?;
@@ -152,7 +187,9 @@ pub fn perform(name: &str, args: &Value, start: Instant) -> Result<Value> {
             #[cfg(target_os = "macos")]
             apple(
                 r#"on run argv
-tell application "System Events" to click at {(item 1 of argv as integer),(item 2 of argv as integer)}
+set px to (system attribute "REMOQ_ARG_0") as integer
+set py to (system attribute "REMOQ_ARG_1") as integer
+tell application "System Events" to click at {px,py}
 end run"#,
                 &[&x.to_string(), &y.to_string()],
             )?;
@@ -172,11 +209,15 @@ end run"#,
                 return Err("Focus changed");
             }
             #[cfg(target_os = "linux")]
-            run("/usr/bin/xdotool", &["type", "--delay", "12", "--", t])?;
+            invoke(
+                Command::new("/usr/bin/xdotool").args(["type", "--delay", "12", "--file", "-"]),
+                Some(t),
+            )?;
             #[cfg(target_os = "macos")]
             apple(
                 r#"on run argv
-tell application "System Events" to keystroke (item 1 of argv)
+set literalText to system attribute "REMOQ_ARG_0"
+tell application "System Events" to keystroke literalText
 end run"#,
                 &[t],
             )?;
