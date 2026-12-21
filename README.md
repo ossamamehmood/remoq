@@ -1,8 +1,8 @@
 # Remoq
 
-[![Remoq motion preview. Click to play the film with sound.](apps/web/public/film/highlight.webp)](https://remoq.vercel.app/)
+[![Remoq motion preview. Click to play the film with sound.](apps/web/public/film/highlight.webp)](https://remoq.vercel.app/#film)
 
-[Play the film](https://remoq.vercel.app/) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.2.0) · [Security](SECURITY.md)
+[Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.2.0) · [Security](SECURITY.md)
 
 Remoq connects a local MCP client to an attended desktop. You approve the connection and each screenshot, click or line of text separately. Sessions expire after ten minutes. The browser preview demonstrates setup without connecting to your computer.
 
@@ -30,6 +30,6 @@ Hosted chats cannot connect directly. This preview has no relay, remote pairing 
 
 Use stable Rust and the committed lockfile. Run `cargo test --locked --workspace` followed by `cargo build --release --locked`. On Linux x64 or macOS, run `bash packaging/unix.sh` to create the archive. The universal Mac package needs Xcode tools. For Windows use the MinGW-w64 and Debian 13 NSIS steps in [CI](.github/workflows/ci.yml). Run `npm ci && npm run build` inside apps/web. The Vercel project builds that directory and links directly to release assets.
 
-The film uses Remotion, Geist and a synthesized score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3 and NumPy available. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
+The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
 See [engineering and verification notes](docs/RELEASE-1.2.md).

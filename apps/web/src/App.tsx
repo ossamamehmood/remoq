@@ -5,10 +5,6 @@ import {
   ArrowUpRight,
   ArrowDownToLine,
   Play,
-  Pause,
-  Maximize,
-  Volume2,
-  VolumeX,
   Monitor,
   Command,
   Terminal,
@@ -53,62 +49,60 @@ const systems = [
 ];
 const links = ["Product", "Interface", "Setup", "Security", "Downloads"];
 function Film() {
-  const video = useRef<HTMLVideoElement>(null),
-    [play, P] = useState(false),
-    [mute, M] = useState(true),
-    [progress, set] = useState(0);
-  useEffect(() => {
-    let v = video.current!;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      v.play().catch(() => {});
-  }, []);
+  const video = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function toggle() {
+    const player = video.current;
+    if (!player) return;
+    if (!player.paused) {
+      player.pause();
+      return;
+    }
+    setFailed(false);
+    try {
+      await player.play();
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        setFailed(true);
+    }
+  }
   return (
-    <div className="film">
+    <div className="film" id="film">
       <video
         ref={video}
         src="/film/remoq-launch.mp4"
         poster="/film/poster.png"
-        muted={mute}
         playsInline
-        loop
-        onPlay={() => P(true)}
-        onPause={() => P(false)}
-        onTimeUpdate={(e) => set(e.currentTarget.currentTime || 0)}
-        aria-label="Product film. A local agent requests a click. You can approve one action or deny it, then disconnect."
-      />
-      <div className="controls">
-        <button
-          aria-label={play ? "Pause film" : "Play film"}
-          onClick={() =>
-            play ? video.current?.pause() : video.current?.play()
-          }
-        >
-          {play ? <Pause /> : <Play />}
-        </button>
-        <span>Launch film</span>
-        <input
-          aria-label="Film time"
-          type="range"
-          min="0"
-          max="30"
-          step=".1"
-          value={progress}
-          onChange={(e) => (video.current!.currentTime = +e.target.value)}
+        preload="none"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        aria-label="Remoq launch film with narration"
+      >
+        <track
+          kind="captions"
+          src="/film/english.vtt"
+          srcLang="en"
+          label="English"
         />
-        <span>0:{String(Math.floor(progress)).padStart(2, "0")} / 0:30</span>
-        <button
-          aria-label={mute ? "Enable sound" : "Mute sound"}
-          onClick={() => M(!mute)}
-        >
-          {mute ? <VolumeX /> : <Volume2 />}
-        </button>
-        <button
-          aria-label="Full screen"
-          onClick={() => video.current?.parentElement?.requestFullscreen?.()}
-        >
-          <Maximize />
-        </button>
-      </div>
+      </video>
+      <button
+        className="film-toggle"
+        onClick={toggle}
+        aria-label={playing ? "Pause film" : "Play film with sound"}
+      >
+        {!playing && (
+          <span>
+            <Play fill="currentColor" aria-hidden="true" />
+          </span>
+        )}
+      </button>
+      {failed && (
+        <a className="film-error" href="/film/remoq-launch.mp4">
+          Open film directly
+        </a>
+      )}
     </div>
   );
 }
@@ -273,8 +267,7 @@ function Security() {
 function Home() {
   return (
     <>
-      <Film />
-      <section>
+      <section className="hero">
         <small>Attended desktop tools</small>
         <h1>
           Local agents.
@@ -294,6 +287,7 @@ function Home() {
           </a>
         </div>
       </section>
+      <Film />
       <div className="features">
         {[
           {

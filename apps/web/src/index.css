@@ -29,7 +29,6 @@ nav,
 a,
 button,
 .actions,
-.controls,
 article,
 .intro {
   display: flex;
@@ -105,40 +104,61 @@ svg {
   max-width: min(100%, 145vh);
   margin: auto;
 }
-.film:fullscreen {
-  display: grid;
-  align-content: center;
-  max-width: 100%;
-}
 video {
   display: block;
   width: 100%;
   aspect-ratio: 16/9;
 }
-.controls {
-  background: #15171b;
-  padding: 9px 18px;
-  gap: 16px;
-  font:
-    12px "Geist Mono Variable",
-    monospace;
+.film-toggle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  justify-content: center;
+  padding: 0;
 }
-.controls button {
-  padding: 6px;
+.film-toggle:active {
+  transform: none;
 }
-.controls input {
-  flex: 1;
-  min-width: 40px;
-  accent-color: var(--lime);
-  cursor: pointer;
-  height: 4px;
+.film-toggle:focus-visible {
+  outline-offset: -5px;
+}
+.film-toggle span {
+  display: grid;
+  place-items: center;
+  width: clamp(52px, 6vw, 80px);
+  aspect-ratio: 1;
+  background: var(--lime);
+  color: #0c0e10;
+  border: 2px solid #0c0e10;
+  border-radius: 50%;
+}
+.film-toggle:hover span {
+  background: white;
+}
+.film-toggle svg {
+  width: 36%;
+  height: 36%;
+  margin-left: 5%;
+}
+.film-error {
+  position: absolute;
+  bottom: 10%;
+  left: 5%;
+  background: #111;
+  padding: 8px;
 }
 section {
   padding: clamp(48px, 7vw, 108px) 3%;
   border-top: 1px solid var(--line);
 }
-.film + section {
-  border: 0;
+.hero {
+  padding-block: clamp(32px, 5vw, 72px) clamp(30px, 4vw, 58px);
+}
+.hero .actions {
+  margin-bottom: 0;
+}
+.film {
+  margin-bottom: clamp(32px, 5vw, 72px);
 }
 small,
 pre {
@@ -314,14 +334,6 @@ footer span {
     padding: 24px;
     background: #181a1d;
     border: 1px solid var(--line);
-  }
-  .controls {
-    padding: 6px;
-    gap: 6px;
-    font-size: 10px;
-  }
-  .controls span:first-of-type {
-    display: none;
   }
   .features {
     display: block;
