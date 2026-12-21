@@ -1,0 +1,31 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# Node / Web / Desktop
+node_modules/
+dist/
+build/
+.vite/
+.vercel/
+*.log
+
+# Video temp outputs
+video/out/
+video/tmp/
+video/.remotion/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local secrets & runtime state
+.env
+.env.local
+*.key
+*.pem
+remoq-audit.jsonl
+remoq-identity.json

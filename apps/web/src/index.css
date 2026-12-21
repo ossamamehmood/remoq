@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #09090b;
+    color: #fafafa;
+  }
+  body {
+    font-family: "Inter", system-ui, sans-serif;
+  }
+}
+
+.glass-hud {
+  background: rgba(17, 17, 20, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.hero-glow {
+  background: radial-gradient(
+    ellipse 60% 45% at 50% 0%,
+    rgba(34, 211, 238, 0.14),
+    rgba(16, 185, 129, 0.05) 55%,
+    transparent 75%
+  );
+}

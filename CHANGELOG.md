@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.0.0
+
+- Initial public architecture and core workspace for **Remoq** (`remoq-proto`, `remoq-redact`, `remoq-daemon`, `remoq-mcp`, `remoq-cli`).
+- Ultra-lightweight stripped Rust release binary (**534 KB**).
+- Dual operating modes: **Human Mode** (friend-to-friend P2P) and **Agent Mode** (universal MCP server for ChatGPT Dots, Claude Duet, Grok Bot, Muse, Hermes, Claude Code, Cursor, and custom agents).
+- Pre-encode password-field masking & default password-manager window denylist (`remoq-redact`).
+- 24/7 exponential-jitter auto-reconnect state machine & SHA-256 hash-chained bounded audit log (`remoq-daemon`).
+- Emergency human controls: Approve/Reject modal, always-on-top Top HUD Bar, `Double-Esc` / `Single-Esc` pause, `P` / `Enter` resume, `Ctrl+Shift+X` / `×` kill.
+- Security hardening completed using `cloudflare/security-audit-skill` methodology (`F-01`–`F-04`).
+- Marketing & interactive demo website (`apps/web`) ready for Vercel deployment (`remoq.vercel.app`).
+- Evergreen launch film (`video/`) + README animated highlight WebP + poster.

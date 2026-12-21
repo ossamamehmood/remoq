@@ -1,0 +1,9 @@
+[package]
+name = "remoq-redact"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Defense-in-depth password field & private window pixel redaction for Remoq."
+
+[dependencies]
+remoq-proto = { path = "../remoq-proto" }

@@ -1,0 +1,17 @@
+[package]
+name = "remoq-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lightweight single-binary CLI & MCP entrypoint for Remoq (Human & Agent modes)."
+
+[[bin]]
+name = "remoq"
+path = "src/main.rs"
+
+[dependencies]
+remoq-proto = { path = "../remoq-proto" }
+remoq-redact = { path = "../remoq-redact" }
+remoq-daemon = { path = "../remoq-daemon" }
+remoq-mcp = { path = "../remoq-mcp" }
+serde_json.workspace = true
