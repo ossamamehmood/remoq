@@ -32,3 +32,6 @@ remoq-identity.json
 
 /apps/web/public/*.exe
 /apps/web/public/SHA256SUMS.txt
+
+/Remoq-Linux-x64/
+/Remoq-macOS-universal/

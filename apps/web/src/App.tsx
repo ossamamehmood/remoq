@@ -1,278 +1,387 @@
-import React from "react";
+import React, { useState, useEffect, useRef } from "react";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import {
-  ArrowDownToLine,
   ArrowUpRight,
+  ArrowDownToLine,
+  Play,
+  Pause,
+  Maximize,
+  Volume2,
+  VolumeX,
+  Monitor,
+  Command,
+  Terminal,
   Check,
   Copy,
-  Github,
-  Monitor,
+  Menu,
+  X,
   MousePointer2,
-  Terminal,
-  Timer,
-  ShieldCheck,
+  Keyboard,
+  Scan,
 } from "lucide-react";
-const repo = "https://github.com/ossamamehmood/remoq";
-const config = JSON.stringify(
+const repo = "https://github.com/ossamamehmood/remoq",
+  release = repo + "/releases/download/v1.2.0/";
+const systems = [
   {
-    mcpServers: {
-      remoq: { command: "C:\\Tools\\remoq.exe", args: ["agent", "mcp"] },
-    },
+    icon: Monitor,
+    name: "Windows",
+    arch: "x64",
+    file: "Remoq-Setup-x64.exe",
+    setup:
+      "Run setup as a standard user. Open Remoq from Start, then choose Open control center.",
+    note: "Includes the agent CLI. Windows may warn about an unsigned publisher.",
   },
-  null,
-  2,
-);
-function Artwork() {
+  {
+    icon: Command,
+    name: "macOS",
+    arch: "Apple silicon + Intel",
+    file: "Remoq-macOS-universal.tar.gz",
+    setup:
+      "Extract the archive, move Remoq.app to Applications, then open it. Check Accessibility, Automation and Screen Recording in System Settings.",
+    note: "Ad hoc signed, without Apple notarization. Gatekeeper may block launch. Use a source build if needed.",
+  },
+  {
+    icon: Terminal,
+    name: "Linux",
+    arch: "x64 · X11",
+    file: "Remoq-Linux-x64.tar.gz",
+    setup:
+      "Extract the archive and run ./desktop inside the folder. Install xdg-utils, zenity, xdotool and imagemagick with your package manager.",
+    note: "Requires an X11 desktop. Wayland sessions are unsupported.",
+  },
+];
+const links = ["Product", "Interface", "Setup", "Security", "Downloads"];
+function Film() {
+  const video = useRef<HTMLVideoElement>(null),
+    [play, P] = useState(false),
+    [mute, M] = useState(true),
+    [progress, set] = useState(0);
+  useEffect(() => {
+    let v = video.current!;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      v.play().catch(() => {});
+  }, []);
   return (
-    <svg className="art" viewBox="0 0 570 490" aria-hidden="true">
-      <defs>
-        <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse">
-          <circle cx="3" cy="3" r="1.3" fill="#192929" opacity=".22" />
-        </pattern>
-        <pattern id="lines" width="6" height="6" patternUnits="userSpaceOnUse">
-          <path d="M0 2H6" stroke="#fff" opacity=".09" />
-        </pattern>
-      </defs>
-      <rect x="20" y="30" width="515" height="420" fill="url(#dots)" />
-      <g stroke="#192929" strokeWidth="3.5" strokeLinejoin="round">
-        <ellipse cx="293" cy="425" rx="211" ry="23" fill="#192929" />
-        <g transform="rotate(-6 265 250)">
-          <path
-            fill="#aec3bd"
-            d="M135 330h254l15 74q0 13-16 13H130q-13 0-12-12Z"
-          />
-          <rect x="89" y="78" width="370" height="300" rx="44" fill="#b3c2ba" />
-          <rect x="68" y="78" width="360" height="300" rx="43" fill="#fffef4" />
-          <rect
-            x="91"
-            y="102"
-            width="314"
-            height="214"
-            rx="30"
-            fill="#8a9e99"
-          />
-          <rect
-            x="100"
-            y="111"
-            width="305"
-            height="205"
-            rx="27"
-            fill="#213b38"
-          />
-          <rect
-            x="100"
-            y="111"
-            width="305"
-            height="205"
-            rx="27"
-            fill="url(#lines)"
-          />
-          <path
-            d="M123 162q0-27 26-27h40"
-            stroke="#59726b"
-            strokeWidth="7"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <path
-            d="M204 187v25m78-25v25m-68 26q30 33 61 0"
-            stroke="#bbf69b"
-            strokeWidth="14"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <circle cx="117" cy="346" r="8" fill="#b8f697" />
-          <path d="M290 346h91" strokeWidth="9" strokeLinecap="round" />
-        </g>
-        <g transform="rotate(8 419 140)">
-          <rect
-            x="340"
-            y="52"
-            width="184"
-            height="107"
-            rx="20"
-            fill="#192929"
-          />
-          <rect
-            x="334"
-            y="45"
-            width="184"
-            height="107"
-            rx="20"
-            fill="#c3b6ff"
-          />
-          <text
-            x="356"
-            y="80"
-            fontFamily="Arial"
-            fontWeight="700"
-            fontSize="18"
-            stroke="none"
-            fill="#192929"
+    <div className="film">
+      <video
+        ref={video}
+        src="/film/remoq-launch.mp4"
+        poster="/film/poster.png"
+        muted={mute}
+        playsInline
+        loop
+        onPlay={() => P(true)}
+        onPause={() => P(false)}
+        onTimeUpdate={(e) => set(e.currentTarget.currentTime || 0)}
+        aria-label="Product film. A local agent requests a click. You can approve one action or deny it, then disconnect."
+      />
+      <div className="controls">
+        <button
+          aria-label={play ? "Pause film" : "Play film"}
+          onClick={() =>
+            play ? video.current?.pause() : video.current?.play()
+          }
+        >
+          {play ? <Pause /> : <Play />}
+        </button>
+        <span>Launch film</span>
+        <input
+          aria-label="Film time"
+          type="range"
+          min="0"
+          max="30"
+          step=".1"
+          value={progress}
+          onChange={(e) => (video.current!.currentTime = +e.target.value)}
+        />
+        <span>0:{String(Math.floor(progress)).padStart(2, "0")} / 0:30</span>
+        <button
+          aria-label={mute ? "Enable sound" : "Mute sound"}
+          onClick={() => M(!mute)}
+        >
+          {mute ? <VolumeX /> : <Volume2 />}
+        </button>
+        <button
+          aria-label="Full screen"
+          onClick={() => video.current?.parentElement?.requestFullscreen?.()}
+        >
+          <Maximize />
+        </button>
+      </div>
+    </div>
+  );
+}
+function Preview() {
+  return (
+    <section>
+      <div className="intro">
+        <div>
+          <small>Control center</small>
+          <h2>Try the interface.</h2>
+        </div>
+        <p>
+          Switch tabs, inspect permissions and copy a sample configuration. This
+          demo cannot see or control your computer.
+        </p>
+      </div>
+      <div className="shell">
+        <iframe title="Interactive Remoq setup preview" src="/console.html" />
+      </div>
+    </section>
+  );
+}
+function Downloads() {
+  return (
+    <section>
+      <small>Desktop preview · 1.2.0</small>
+      <h2>Choose your platform.</h2>
+      <p>
+        Each package includes the local agent command. Check your system
+        requirements before installing.
+      </p>
+      {systems.map(({ name, arch, file, note, icon: Icon }) => (
+        <article key={name}>
+          <Icon />
+          <div>
+            <h3>
+              {name} <small>{arch}</small>
+            </h3>
+            <p>{note}</p>
+          </div>
+          <a className="cta" href={release + file}>
+            <ArrowDownToLine /> Download {name}
+          </a>
+        </article>
+      ))}
+      <div className="actions">
+        <a href={release + "remoq.exe"}>Windows CLI only ↗</a>
+        <a href={release + "SHA256SUMS.txt"}>SHA-256 checksums ↗</a>
+        <a href={repo + "/releases/tag/v1.2.0"}>Release notes ↗</a>
+      </div>
+    </section>
+  );
+}
+function Setup() {
+  const [platform, S] = useState(0),
+    [label, L] = useState("Copy");
+  const code = JSON.stringify(
+    {
+      mcpServers: {
+        remoq: {
+          command: [
+            "C:\\Tools\\remoq.exe",
+            "/Applications/Remoq.app/Contents/MacOS/remoq",
+            "/absolute/path/to/remoq",
+          ][platform],
+          args: ["agent", "mcp"],
+        },
+      },
+    },
+    null,
+    2,
+  );
+  return (
+    <section>
+      <small>Setup guide</small>
+      <h2>Make the connection.</h2>
+      <div className="actions">
+        {systems.map((s, i) => (
+          <button
+            aria-pressed={platform === i}
+            key={s.name}
+            onClick={() => S(i)}
           >
-            Allow click?
-          </text>
-          <rect x="355" y="96" width="65" height="36" rx="12" fill="#fffef4" />
-          <path d="m381 108 13 13m0-13-13 13" strokeLinecap="round" />
-          <rect x="431" y="96" width="65" height="36" rx="12" fill="#b8f697" />
-          <path d="m453 113 8 8 14-15" fill="none" strokeLinecap="round" />
-        </g>
-        <path
-          d="m382 237 132 67-58 14 31 58-36 19-31-59-39 39Z"
-          fill="#192929"
-        />
-        <path
-          d="m376 227 132 67-58 14 31 58-36 19-31-59-39 39Z"
-          fill="#c2fa9d"
-        />
-        <path d="M358 237l-21-3m26-15-15-18m32 9 2-19" strokeLinecap="round" />
-        <path
-          d="M69 25q4 41 38 43-34 6-38 43-6-37-39-43 33-2 39-43ZM511 365q3 29 26 33-23 3-26 32-5-29-28-32 23-4 28-33Z"
-          fill="#ffd375"
-        />
-      </g>
-    </svg>
+            {s.name}
+          </button>
+        ))}
+      </div>
+      <h3>01　Install the desktop tools</h3>
+      <p>{systems[platform].setup}</p>
+      <h3>02　Configure your MCP client</h3>
+      <p>
+        Copy the JSON from the control center or edit this example to match your
+        executable path. Merge the entry into your client's MCP settings and
+        restart it.
+      </p>
+      <div className="code">
+        <button
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(code);
+              L("Copied");
+            } catch {
+              L("Select manually");
+            }
+            setTimeout(() => L("Copy"), 1800);
+          }}
+        >
+          {label === "Copied" ? <Check /> : <Copy />}
+          {label}
+        </button>
+        <pre>{code}</pre>
+      </div>
+      <h3>03　Test the connection</h3>
+      <p>
+        Ask your client to run remoq_connect, approve the prompt, then run
+        remoq_status. Use remoq_disconnect to end the session. The client must
+        support local MCP over stdio.
+      </p>
+    </section>
+  );
+}
+function Security() {
+  return (
+    <section>
+      <small>Security & privacy</small>
+      <h2>Review before sharing.</h2>
+      {[
+        [
+          "Who can connect?",
+          "A local MCP client launches the server. Remoq opens no remote listener. A hosted chat cannot connect directly. Your client may forward the results to its provider.",
+        ],
+        [
+          "What can an agent see?",
+          "One unmasked screenshot per approval. Linux capture may include every monitor. Close private windows first.",
+        ],
+        [
+          "How do I stop?",
+          "Choose Deny, ask the client to disconnect, or stop its server process. Closing the control center alone leaves the client running. Sessions expire after ten minutes.",
+        ],
+        [
+          "Can I trust a download?",
+          "Compare the file with the release checksums. The Windows build lacks publisher signing and the Mac app lacks notarization. GitHub controls both the downloads and checksums.",
+        ],
+        [
+          "What about updates?",
+          "The installed Windows launcher checks stable releases only. Preview builds and portable copies require manual upgrades.",
+        ],
+      ].map(([q, a]) => (
+        <article key={q}>
+          <div>
+            <h3>{q}</h3>
+            <p>{a}</p>
+          </div>
+        </article>
+      ))}
+      <a className="cta" href={repo + "/security/advisories/new"}>
+        Report privately <ArrowUpRight />
+      </a>
+    </section>
+  );
+}
+function Home() {
+  return (
+    <>
+      <Film />
+      <section>
+        <small>Attended desktop tools</small>
+        <h1>
+          Local agents.
+          <br />
+          <em>Human permission.</em>
+        </h1>
+        <p>
+          Connect a local AI client to your desktop. Review each screenshot,
+          click and line of text before it happens.
+        </p>
+        <div className="actions">
+          <a className="cta" href="#downloads">
+            Get Remoq <ArrowDownToLine />
+          </a>
+          <a href="#interface">
+            Explore the app <ArrowUpRight />
+          </a>
+        </div>
+      </section>
+      <div className="features">
+        {[
+          {
+            I: Scan,
+            t: "See the screen",
+            d: "Approve a single unmasked image. Close sensitive windows first.",
+          },
+          {
+            I: MousePointer2,
+            t: "Check the click",
+            d: "Review the coordinates before allowing one left click.",
+          },
+          {
+            I: Keyboard,
+            t: "Read every word",
+            d: "Inspect the exact line of text before it reaches your app.",
+          },
+        ].map(({ I, t, d }) => (
+          <div key={t}>
+            <I />
+            <h3>{t}</h3>
+            <p>{d}</p>
+          </div>
+        ))}
+      </div>
+      <Preview />
+      <Downloads />
+    </>
   );
 }
 export default function App() {
-  const [copy, setCopy] = React.useState("Copy");
-  const [available, set] = React.useState(false);
-  React.useEffect(() => {
-    Promise.all(
-      ["Remoq-Setup-x64.exe", "remoq.exe"].map(async (f) => {
-        const r = await fetch("/" + f, { method: "HEAD" });
-        return r.ok && !r.headers.get("content-type")?.includes("text/html");
-      }),
-    )
-      .then((results) => set(results.every(Boolean)))
-      .catch(() => set(false));
+  const [page, set] = useState(location.hash.slice(1)),
+    [menu, open] = useState(false);
+  useEffect(() => {
+    const fn = () => {
+      set(location.hash.slice(1));
+      open(false);
+      window.scrollTo(0, 0);
+    };
+    addEventListener("hashchange", fn);
+    return () => removeEventListener("hashchange", fn);
   }, []);
+  const idx = Math.max(
+    0,
+    links.findIndex((l) => l.toLowerCase() === page),
+  );
+  useEffect(() => {
+    document.title = "Remoq · " + links[idx];
+  }, [idx]);
   return (
     <>
       <header>
-        <a className="brand" href="/">
-          <img src="/mark.svg" width="38" alt="" />
+        <a href="#product" className="brand">
+          <img alt="" width="40" src="/mark.svg" />
           Remoq
         </a>
-        <nav>
-          <a href="#setup">Setup</a>
-          <a href="#privacy">Privacy</a>
-          <a href={repo}>
-            <Github size={18} /> GitHub <ArrowUpRight size={15} />
-          </a>
-        </nav>
-      </header>
-      <main>
-        <section className="hero">
-          <div>
-            <span className="tag">
-              <i /> WINDOWS X64 · 1.1.0 PREVIEW
-            </span>
-            <h1>
-              Your desktop.
-              <br />
-              <em>Your call.</em>
-            </h1>
-            <p>
-              Give your local AI agent a way to see, click and type on Windows.
-              You approve each action before it happens.
-            </p>
-            <div className="actions">
-              {available ? (
-                <>
-                  <a className="primary" download href="/Remoq-Setup-x64.exe">
-                    <ArrowDownToLine /> Windows setup
-                  </a>
-                  <a download href="/remoq.exe">
-                    <Terminal /> Agent CLI
-                  </a>
-                </>
-              ) : (
-                <a href={repo + "/releases"}>
-                  Check GitHub releases <ArrowUpRight />
-                </a>
-              )}
-            </div>
-            <small>
-              Unsigned test build · Tested in Wine only{" "}
-              {available && <a href="/SHA256SUMS.txt">Checksums ↗</a>}
-            </small>
-          </div>
-          <Artwork />
-        </section>
-        <div className="strip">
-          {[
-            [Monitor, "Local connection", "MCP over standard input and output"],
-            [
-              MousePointer2,
-              "One action at a time",
-              "Review the request and choose Yes or No",
-            ],
-            [Timer, "10-minute sessions", "Reconnect to continue after expiry"],
-          ].map(([Icon, title, desc]: any) => (
-            <div key={title}>
-              <Icon size={28} />
-              <div>
-                <b>{title}</b>
-                <small>{desc}</small>
-              </div>
-            </div>
+        <nav className={menu ? "open" : ""}>
+          {links.map((l, i) => (
+            <a
+              key={l}
+              aria-current={i === idx ? "page" : undefined}
+              onClick={() => open(false)}
+              href={"#" + l.toLowerCase()}
+            >
+              {l}
+            </a>
           ))}
-        </div>
-        <section id="setup">
-          <div>
-            <span className="tag">GET STARTED</span>
-            <h2>Connect an agent</h2>
-            <p>
-              Run Windows setup and copy the configuration shown in Remoq. Merge
-              it into your local MCP client settings and restart the client.
-            </p>
-            <p>
-              For a portable setup, save the agent CLI at{" "}
-              <code>C:\Tools\remoq.exe</code> and use this example. Adjust the
-              path if needed.
-            </p>
-            <p>
-              Ask your agent to call <code>remoq_connect</code>. Local stdio
-              support is required. Hosted chat services cannot connect directly.
-            </p>
-          </div>
-          <div className="code">
-            <div>
-              mcp.json
-              <button
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(config);
-                    setCopy("Copied");
-                  } catch {
-                    setCopy("Select text to copy");
-                  }
-                  setTimeout(() => setCopy("Copy"), 3000);
-                }}
-              >
-                {copy === "Copied" ? <Check /> : <Copy />}
-                {copy}
-              </button>
-            </div>
-            <pre>{config}</pre>
-          </div>
-        </section>
-        <section id="privacy">
-          <ShieldCheck size={36} />
-          <div>
-            <h2>Before you share</h2>
-            <p>
-              Screenshots show the entire primary display without masking. Close
-              private windows first. Decline unexpected requests. To stop,
-              disconnect the MCP server in your client. Closing the setup window
-              leaves the client running.
-            </p>
-          </div>
-        </section>
+        </nav>
+        <a href={repo}>
+          GitHub <ArrowUpRight />
+        </a>
+        <button
+          className="menu"
+          aria-expanded={menu}
+          aria-label="Navigation"
+          onClick={() => open(!menu)}
+        >
+          {menu ? <X /> : <Menu />}
+        </button>
+      </header>
+      <main key={idx}>
+        {[<Home />, <Preview />, <Setup />, <Security />, <Downloads />][idx]}
       </main>
       <footer>
-        Remoq · Windows preview{" "}
-        <a href={repo + "/issues"}>Report an issue ↗</a>
+        <span>◩　Remoq</span>
+        <a href={repo + "/issues"}>Support ↗</a>
+        <a href="#security">Privacy</a>
+        <a href={repo + "/blob/main/LICENSE"}>Apache 2.0</a>
       </footer>
     </>
   );

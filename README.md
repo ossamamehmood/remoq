@@ -1,66 +1,35 @@
-# Remoq for Windows
+# Remoq
 
-**1.1.0 preview** · [Download the installer and agent CLI](https://remoq-qln1w3onf-ossamamehmoods-projects.vercel.app) · [Review the test results](docs/RELEASE-1.1.md)
+[![Remoq motion preview. Click to play the film with sound.](apps/web/public/film/highlight.webp)](https://remoq.vercel.app/)
 
-Remoq lets a local AI client request a screenshot, click or line of text on a Windows PC. The person at the PC reviews each action. This unsigned x64 preview was tested under Wine. Native Windows validation is pending.
+[Play the film](https://remoq.vercel.app/) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.2.0) · [Security](SECURITY.md)
 
-## Start on Windows
+Remoq connects a local MCP client to an attended desktop. You approve the connection and each screenshot, click or line of text separately. Sessions expire after ten minutes. The browser preview demonstrates setup without connecting to your computer.
 
-1. Download [Remoq-Setup-x64.exe](https://remoq-qln1w3onf-ossamamehmoods-projects.vercel.app/Remoq-Setup-x64.exe). Compare its SHA-256 with the [checksum file](https://remoq-qln1w3onf-ossamamehmoods-projects.vercel.app/SHA256SUMS.txt) using `Get-FileHash .\Remoq-Setup-x64.exe` in PowerShell.
-2. Run setup as a normal user. It installs to `%LOCALAPPDATA%\Programs\Remoq` and adds Start menu and desktop shortcuts. Windows may warn about an unknown publisher.
-3. Open Remoq. Select the configuration text and press Ctrl+A, Ctrl+C. Merge its `remoq` entry into your client's MCP server settings. Restart the client.
-4. Ask the client to call `remoq_connect`. Approve only requests you expect. Each action has a separate Yes/No prompt. No is the default.
-5. Use `remoq_disconnect` or stop the server from your client. Closing the configuration window leaves the separate MCP process running. Stop that process before uninstalling through Windows Settings.
+## Install the preview
 
-### Portable agent download
+Download your package and compare its SHA-256 with the release checksums before running it.
 
-The [portable Windows CLI](https://remoq-qln1w3onf-ossamamehmoods-projects.vercel.app/remoq.exe) is also included in setup. A local client that can start an MCP server using standard input and output can launch it directly. For example, save it to `C:\Tools\remoq.exe` and configure the client as follows.
+| Platform | Package | Start |
+| --- | --- | --- |
+| Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/Remoq-Setup-x64.exe) or [portable CLI](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/remoq.exe) | Install for the current user, open Remoq, then select Open control center. The installer is unsigned. |
+| macOS Intel and Apple silicon | [Universal archive](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/Remoq-macOS-universal.tar.gz) | Extract, move Remoq.app to Applications and open it. Ad hoc signing does not provide Apple notarization. Gatekeeper may block the build. Check Accessibility, Screen Recording and Automation permissions. |
+| Linux x64, X11 | [Linux archive](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/Remoq-Linux-x64.tar.gz) | Extract and run `./desktop` in the folder. Install xdg-utils, zenity, imagemagick and xdotool. Requires a modern glibc distribution. Wayland sessions are unsupported. |
 
-```json
-{
-  "mcpServers": {
-    "remoq": {
-      "command": "C:\\Tools\\remoq.exe",
-      "args": ["agent", "mcp"]
-    }
-  }
-}
-```
+## Connect
 
-A hosted chat service cannot launch this binary on your PC. The preview has no public listener, remote relay or cross-device pairing. Named clients including ChatGPT, Claude, Muse and Hermes have not been certified. Check that your client supports local stdio MCP and image content.
+1. Open the control center or run `remoq setup`. This generates a local HTML file in the user's .remoq directory and opens it in the system browser. No local web service is required.
+2. Copy the JSON and merge the remoq entry into the MCP settings of a local stdio client. Restart it. The client should launch the absolute path to the executable with arguments `agent mcp`.
+3. Request `remoq_connect`, then `remoq_status`. Reject unexpected prompts. Screenshots are unmasked and can include multiple monitors on Linux.
+4. Use `remoq_screenshot`, `remoq_click` with x and y, or `remoq_type` with 1–256 printable ASCII characters. Review the target and exact text before approving. Focus, display scaling and keyboard layouts can affect input.
+5. Use `remoq_disconnect` or stop the server process in your client. Closing the setup page alone leaves the server running.
 
-| Tool | Behavior |
-| --- | --- |
-| remoq_connect | Request a ten-minute local session |
-| remoq_status | Check whether the session is connected |
-| remoq_screenshot | Request one PNG of the primary display, up to 10 million pixels |
-| remoq_click | Request one left click at primary display pixel coordinates x and y |
-| remoq_type | Request 1–256 printable ASCII characters in the focused window |
-| remoq_disconnect | End the session |
+Hosted chats cannot connect directly. This preview has no relay, remote pairing or human-to-human remote desktop. The installed Windows launcher checks stable GitHub releases only. Preview, portable and Unix upgrades are manual.
 
-**Close private windows before sharing.** Screen capture has no automatic password masking. An approved action may expose sensitive information or change data. See [security notes](SECURITY.md).
+## Build
 
-## Updates
+Use stable Rust and the committed lockfile. Run `cargo test --locked --workspace` followed by `cargo build --release --locked`. On Linux x64 or macOS, run `bash packaging/unix.sh` to create the archive. The universal Mac package needs Xcode tools. For Windows use the MinGW-w64 and Debian 13 NSIS steps in [CI](.github/workflows/ci.yml). Run `npm ci && npm run build` inside apps/web. The Vercel project builds that directory and links directly to release assets.
 
-The installed window checks the latest stable GitHub release at launch. Click the top button to check again. A newer numeric version with a matching installer and SHA-256 digest enables **Update required / Update now**. Clicking downloads the installer, checks its digest, then starts a silent per-user upgrade and relaunch. Restart your MCP client to load the new agent. Standalone copies outside the installation folder are separate. The preview and final build must use different version numbers to trigger an update.
+The film uses Remotion, Geist and a synthesized score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3 and NumPy available. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-## Build and test
-
-Use stable Rust, the x86_64-pc-windows-gnu target, MinGW-w64 and Debian 13 NSIS 3.11 with the amd64 Unicode stub.
-
-```sh
-cargo test --locked --workspace
-cargo run --release --locked --bin remoq -- bench
-rustup target add x86_64-pc-windows-gnu
-cargo build --release --locked --target x86_64-pc-windows-gnu
-mkdir -p dist
-cp target/x86_64-pc-windows-gnu/release/{desktop,remoq}.exe dist/
-makensis packaging/windows.nsi
-(cd dist && sha256sum Remoq-Setup-x64.exe remoq.exe > SHA256SUMS.txt)
-cp dist/{Remoq-Setup-x64.exe,remoq.exe,SHA256SUMS.txt} apps/web/public/
-(cd apps/web && npm ci && npm run build)
-```
-
-The [workflow](.github/workflows/ci.yml) packages on Linux, tests the exact installer on a clean Windows runner, and builds the site with the same downloads. Matching version tags create a draft release with both executables and checksums. Publish after reviewing native test results. Deploy the generated website artifact to Vercel with the downloads intact.
-
-The Rust desktop entry point is `crates/remoq-cli/src/bin/desktop.rs`. The earlier Tauri layout in `apps/desktop`, protocol models, redaction library and launch film are design and research material. They do not establish remote connectivity or active redaction in the shipped path.
+See [engineering and verification notes](docs/RELEASE-1.2.md).

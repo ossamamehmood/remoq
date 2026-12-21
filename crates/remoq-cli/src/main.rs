@@ -1,3 +1,4 @@
+mod setup;
 use remoq_daemon::PeerIdentity;
 use remoq_mcp::McpServer;
 use remoq_proto::{
@@ -9,8 +10,9 @@ use std::time::Instant;
 
 fn print_help() {
     println!(
-        r#"Remoq — attended Windows desktop tools
+        r#"Remoq — attended desktop tools
 USAGE:
+  remoq setup                                  Open the local control center
   remoq id                                     Generate a test identity
   remoq agent mcp                              Run universal MCP server over stdio
   remoq bench                                  Run live engine latency & redaction benchmark
@@ -106,6 +108,12 @@ fn main() {
     let cmd = args.get(1).map(String::as_str).unwrap_or("help");
 
     match cmd {
+        "setup" => {
+            if let Err(e) = setup::open() {
+                eprintln!("Setup failed: {e}");
+                std::process::exit(1)
+            }
+        }
         "id" => {
             let id = PeerIdentity::generate();
             println!("Remoq ID:    {}", id.pairing_id);

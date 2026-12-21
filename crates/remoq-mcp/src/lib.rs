@@ -26,6 +26,9 @@ pub struct JsonRpcResponse {
 
 #[cfg(windows)]
 mod desktop;
+#[cfg(unix)]
+#[path = "unix.rs"]
+mod desktop;
 
 pub fn tool_definitions() -> Value {
     let empty = json!({"type":"object","properties":{},"additionalProperties":false});
@@ -33,7 +36,7 @@ pub fn tool_definitions() -> Value {
     for (name, description) in [
         (
             "remoq_connect",
-            "Ask the Windows user for a local session. Every action requires separate approval.",
+            "Ask the local user for a local session. Every action requires separate approval.",
         ),
         ("remoq_status", "Read local session status."),
         (
@@ -166,9 +169,6 @@ impl McpServer {
             }),
             "remoq_connect" => {
                 self.started = None;
-                #[cfg(not(windows))]
-                return Err("Requires the Windows companion");
-                #[cfg(windows)]
                 {
                     desktop::approve(
                         "Start a 10-minute local agent session? Each screenshot, click and text entry still needs your approval.",
@@ -181,15 +181,7 @@ impl McpServer {
                 if self.started.is_none() {
                     return Err("Connect and obtain approval first");
                 }
-                #[cfg(windows)]
-                {
-                    desktop::perform(name, args)
-                }
-                #[cfg(not(windows))]
-                {
-                    let _ = args;
-                    Err("Requires Windows")
-                }
+                desktop::perform(name, args, self.started.unwrap())
             }
             _ => Err("Unknown tool"),
         }

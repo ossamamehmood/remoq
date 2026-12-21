@@ -26,7 +26,14 @@ pub fn approve(prompt: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub fn perform(name: &str, args: &Value) -> Result<Value, &'static str> {
+pub fn perform(name: &str, args: &Value, start: std::time::Instant) -> Result<Value, &'static str> {
+    let approve = |prompt: &str| {
+        self::approve(prompt)?;
+        if start.elapsed().as_secs() >= 600 {
+            return Err("Session expired during approval");
+        }
+        Ok(())
+    };
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));

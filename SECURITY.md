@@ -1,11 +1,11 @@
 # Remoq preview security
 
-Run the Windows application as an ordinary user. Only configure trusted local MCP clients. A program already running under your account may have other ways to control the desktop. Remoq does not sandbox other applications.
+Run Remoq as an ordinary user. Only configure trusted local MCP clients. A program already running under your account may have other ways to control the desktop. Remoq does not sandbox other applications.
 
 - The MCP process reads newline-delimited JSON over stdio. Requests are limited to 64 KiB. A connection needs approval, expires after ten minutes and grants no unattended actions. Each new action asks separately. A pending dialog can remain open, so reject stale prompts.
-- A screenshot contains the primary screen, including private windows and any visible secrets. No automatic redaction is applied. The client may forward content to its model provider.
+- A screenshot contains the primary screen or, on Linux, the full X11 desktop, including private windows and any visible secrets. No automatic redaction is applied. The client may forward content to its model provider.
 - Review the target, text and current application before accepting. A click can submit a form or trigger another irreversible action. Windows input targeting is sensitive to focus and UI changes. Do not approve input on security prompts.
 - The MCP tool list has no shell, filesystem, clipboard, transfer or network listener. Stop the server in your client to end access. Closing the configuration window alone does not revoke a connection.
-- Updates trust GitHub's latest stable release API and HTTPS. The installer URL is constructed from a fixed repository and a validated numeric version. Downloads are bounded and checked against GitHub's SHA-256 digest before launch. A compromised publisher could replace both. Independent release signatures and Windows Authenticode signing remain outstanding.
+- Installed Windows updates trust GitHub's latest stable release API and HTTPS. The installer URL is constructed from a fixed repository and a validated numeric version. Downloads are bounded and checked against GitHub's SHA-256 digest before launch. A compromised publisher could replace both. Independent release signatures and Windows Authenticode signing remain outstanding.
 
 Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/ossamamehmood/remoq/security/advisories/new). Avoid posting screenshots, tokens or sensitive client logs publicly.

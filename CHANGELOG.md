@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 preview
+
+- Added macOS and Linux X11 adapters, a local control center and a five-page website with an interactive demo.
+- Added per-platform packaging, tighter consent checks and a reusable launch film.
+
 ## 1.1.0 preview
 
 - Added Windows setup, an attended local MCP adapter, a settings window, update checks and a redesigned download site.
