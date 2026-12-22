@@ -392,12 +392,15 @@ try {
       win.focus();
     }
   });
-  for (const event of [
-    "display-added",
-    "display-removed",
-    "display-metrics-changed",
-  ])
+  for (const event of ["display-added", "display-removed"])
     screen.on(event, () => finish(true));
+  screen.on("display-metrics-changed", (_event, _display, changed) => {
+    // The macOS Dock and menu bar can resize the work area when the toolbar
+    // appears. Capture and pointer mapping both use the full display bounds.
+    if (Array.isArray(changed) && changed.length === 1 && changed[0] === "workArea")
+      return;
+    finish(true);
+  });
   for (const event of ["suspend", "lock-screen"])
     powerMonitor.on(event, () => finish(true));
   win = secureWindow({

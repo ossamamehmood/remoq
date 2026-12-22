@@ -33,42 +33,7 @@ let host, guest, editor;
           accessibility: p.isTrustedAccessibilityClient(false),
         })),
       );
-    a.on("console", (m) => {
-      if (m.type() === "error") console.log("main", m.text().slice(0, 180));
-    });
-    h.on("console", (m) => {
-      if (m.type() === "error") console.log("renderer", m.text().slice(0, 180));
-    });
-    await h.evaluate(() => {
-      const get = navigator.mediaDevices.getDisplayMedia.bind(
-        navigator.mediaDevices,
-      );
-      navigator.mediaDevices.getDisplayMedia = async (options) => {
-        try {
-          const stream = await get(options);
-          const track = stream.getVideoTracks()[0];
-          console.error(
-            "source",
-            track.getSettings().displaySurface,
-            track.readyState,
-          );
-          track.addEventListener("ended", () => console.error("capture ended"));
-          return stream;
-        } catch (e) {
-          console.error("capture failure", e.name, e.message);
-          throw e;
-        }
-      };
-    });
-    await a.evaluate(({ dialog, screen, globalShortcut }) => {
-      console.error("Displays " + screen.getAllDisplays().length);
-      const shortcut = globalShortcut.register.bind(globalShortcut);
-      globalShortcut.register = (...args) => {
-        const ok = shortcut(...args);
-        console.error("Shortcut registered " + ok);
-        return ok;
-      };
-      dialog.showErrorBox = (title) => console.error("Host error " + title);
+    await a.evaluate(({ dialog }) => {
       dialog.showMessageBox = async (_parent, options) => ({
         response:
           options.message.includes("Test guest") &&
@@ -114,6 +79,9 @@ let host, guest, editor;
       () => document.querySelector("video")?.videoWidth > 0,
     );
     console.log("Real desktop stream and active control");
+    await a.evaluate(({ screen }) => {
+      screen.emit("display-metrics-changed", {}, screen.getPrimaryDisplay(), ["workArea"]);
+    });
     if (linux) {
       editor = spawn("/usr/bin/python3", [path.join(__dirname, "scratch.py")], {
         stdio: "inherit",

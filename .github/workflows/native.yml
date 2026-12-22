@@ -152,4 +152,10 @@ jobs:
           unzip -tq Remoq-Windows-x64.zip
           for f in *.tar.gz; do gzip -t "$f"; done
           sha256sum *.exe *.zip *.tar.gz > SHA256SUMS.txt
+          if gh release view v1.5.0 >/dev/null 2>&1; then
+            test "$(gh release view v1.5.0 --json isDraft -q .isDraft)" = true
+            gh release upload v1.5.0 --clobber *.exe *.zip *.tar.gz SHA256SUMS.txt
+            gh release edit v1.5.0 --draft --target "$GITHUB_SHA" --notes-file ../docs/RELEASE-1.5.md
+            exit 0
+          fi
           gh release create v1.5.0 --target "$GITHUB_SHA" --draft --title "Remoq 1.5.0 — Live desktop control" --notes-file ../docs/RELEASE-1.5.md *.exe *.zip *.tar.gz SHA256SUMS.txt

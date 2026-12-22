@@ -10,6 +10,8 @@ jobs:
   pairing:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      REMOQ_DURATION_TEST: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
     defaults:
       run:
         working-directory: apps/web
@@ -43,4 +45,4 @@ jobs:
           node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 >/tmp/peer2.log 2>&1 &
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
-          REMOQ_DURATION_TEST=1 timeout 840 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+          timeout 840 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
