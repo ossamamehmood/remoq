@@ -1,0 +1,202 @@
+/// <reference types="vite/client" />
+import type {DataConnection, Peer} from 'peerjs'
+export type Role='Human'|'AI Agent'
+type State='starting'|'waiting'|'request'|'connecting'|'live'|'paused'|'closed'
+export type Snapshot={status:State; message:string; id:string; secret:string; role:Role; stream?:MediaStream;request?:Action;control:boolean}
+export type Action={kind:'click';x:number;y:number}|{kind:'type';text:string}
+const random=(n:number)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('')
+const bytes=new TextEncoder()
+const localBroker=import.meta.env.VITE_SIGNAL_HOST
+const config:RTCConfiguration={iceServers:localBroker?[]:[{urls:'stun:stun.l.google.com:19302'}]}
+const port=Number(import.meta.env.VITE_SIGNAL_PORT||9000)
+async function proof(secret:string,body:string,tag?:string){
+ const key=await crypto.subtle.importKey('raw',bytes.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])
+ if(tag!==undefined)return crypto.subtle.verify('HMAC',key,Uint8Array.from(atob(tag),c=>c.charCodeAt(0)),bytes.encode(body))
+ return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes.encode(body)))))
+}
+async function gather(pc:RTCPeerConnection){
+ if(pc.iceGatheringState==='complete')return
+ await new Promise<void>(resolve=>{
+ const done=()=>{clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',listen);resolve()}
+ const timer=setTimeout(done,4500)
+ const listen=()=>{if(pc.iceGatheringState==='complete')done()}
+ pc.addEventListener('icegatheringstatechange',listen)
+ })
+}
+export class Session{
+ private peer?:Peer
+ private signal?:DataConnection
+ private pc?:RTCPeerConnection
+ private channel?:RTCDataChannel
+ private timer?:number
+ private offer=''
+ private closed=false
+ private consumed=false
+ private paused=false
+ private pending=false
+ private token=''
+ private state:Snapshot
+ constructor(readonly host:boolean,private emit:(state:Snapshot)=>void,role:Role,id='',secret=''){
+ this.state={status:'starting',message:'Connecting to the rendezvous service…',id:host?random(10):id,secret:host?random(16):secret,role,control:false}
+ }
+ private update(patch:Partial<Snapshot>){
+ if(!this.closed){this.state={...this.state,...patch};this.emit(this.state)}
+ }
+ private timeout(ms:number,message:string){clearTimeout(this.timer);this.timer=window.setTimeout(()=>this.end(message),ms)}
+ private fail=()=>this.end('Connection failed. Check the address and password, then create a new invitation.')
+ async start(){
+ this.update({})
+ this.timeout(30000,'Signaling timed out. Check network access and try again.')
+ try{
+ const {Peer}=await import('peerjs')
+ if(this.closed)return
+ const peer=this.peer=new Peer('remoq-'+(this.host?this.state.id:random(10)),{config,...(localBroker?{host:localBroker,port,secure:location.protocol==='https:'}:{secure:true})})
+ peer.on('error',()=>{if(this.channel?.readyState!=='open')this.fail()})
+ peer.on('call',c=>c.close())
+ peer.on('connection',c=>{if(!this.host||this.signal||this.closed){c.close();return}this.bind(c)})
+ peer.on('open',()=>{
+ if(this.closed)return
+ if(this.host){this.update({status:'waiting',message:'Share these details privately. The invitation expires in five minutes.'});this.timeout(300000,'Invitation expired.')}
+ else{this.update({status:'waiting',message:'Waiting for host approval…'});this.bind(peer.connect('remoq-'+this.state.id,{reliable:true,serialization:'raw'}))}
+ })
+ }catch{this.fail()}
+ }
+ private bind(conn:DataConnection){
+ this.signal=conn
+ this.timeout(90000,'Pairing timed out. Create a fresh invitation.')
+ conn.on('error',this.fail)
+ conn.on('close',()=>{if(this.channel?.readyState!=='open'&&!this.closed)this.end('The invitation was declined or the connection ended.')})
+ if(!this.host)conn.on('open',()=>this.offerGuest().catch(this.fail))
+ conn.on('data',data=>{
+ if(this.consumed||this.closed)return
+ this.consumed=true
+ this.receiveSignal(data).catch(this.fail)
+ })
+ }
+ private transport(){
+ const pc=this.pc=new RTCPeerConnection(config)
+ pc.onconnectionstatechange=()=>{
+ if(['failed','closed','disconnected'].includes(pc.connectionState))this.end('Connection lost. Reconnect with a new invitation.')
+ }
+ return pc
+ }
+ private async offerGuest(){
+ const pc=this.transport()
+ pc.addTransceiver('video',{direction:'recvonly'})
+ pc.ontrack=event=>this.update({stream:new MediaStream([event.track])})
+ this.bindChannel(pc.createDataChannel('remoq'))
+ await pc.setLocalDescription(await pc.createOffer());await gather(pc)
+ this.offer=pc.localDescription!.sdp
+ await this.sendSignal(this.offer)
+ }
+ private body(sdp:string,role:Role,answer:boolean){return JSON.stringify(['remoq-1',this.state.id,role,answer?this.offer:'',sdp])}
+ private async sendSignal(sdp:string){
+ const {role,secret}=this.state
+ const tag=await proof(secret,this.body(sdp,role,this.host))
+ if(!this.closed)this.signal!.send(JSON.stringify({role,sdp,tag}))
+ }
+ private async receiveSignal(data:unknown){
+ if(typeof data!=='string'||data.length>48000)return this.fail()
+ const {role,sdp,tag}=JSON.parse(data)
+ if(!['Human','AI Agent'].includes(role)||typeof sdp!=='string'||typeof tag!=='string'||tag.length!==44)return this.fail()
+ if(!await proof(this.state.secret,this.body(sdp,role,!this.host),tag)||this.closed)return this.fail()
+ if(this.host){
+ this.offer=sdp
+ this.update({role,status:'request',message:'Password verified. Confirm the caller separately before sharing. The role is self-reported.'})
+ }else{
+ if(role!==this.state.role||!this.pc)return this.fail()
+ await this.pc.setRemoteDescription({type:'answer',sdp})
+ }
+ }
+ async accept(){
+ if(this.closed||!this.host||this.state.status!=='request')return
+ this.update({status:'connecting',message:'Choose one window. Never share passwords or private content.'})
+ try{
+ const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:24,max:30},width:{ideal:1600}},audio:false})
+ if(this.closed){stream.getTracks().forEach(t=>t.stop());return}
+ this.update({stream})
+ const [track]=stream.getVideoTracks()
+ track.onended=()=>this.end('Screen sharing stopped.')
+ track.contentHint='detail'
+ const pc=this.transport()
+ pc.ondatachannel=e=>this.bindChannel(e.channel)
+ await pc.setRemoteDescription({type:'offer',sdp:this.offer})
+ pc.addTrack(track,stream)
+ await pc.setLocalDescription(await pc.createAnswer());await gather(pc)
+ await this.sendSignal(pc.localDescription!.sdp)
+ }catch{this.end('Sharing was cancelled or unavailable. No session is active.')}
+ }
+ private bindChannel(channel:RTCDataChannel){
+ if(this.closed||this.channel||channel.label!=='remoq'){channel.close();return}
+ this.channel=channel
+ const ready=()=>{
+ if(this.closed||this.state.status==='live')return
+ this.timeout(600000,'Ten-minute limit reached. Pair again to continue.')
+ this.update({secret:'',status:'live',message:'Live · view only'})
+ // Once the authenticated transport is up, discovery is no longer needed.
+ this.peer?.disconnect()
+ }
+ channel.onopen=ready
+ if(channel.readyState==='open')ready()
+ channel.onclose=()=>this.end('Disconnected.')
+ channel.onerror=this.fail
+ channel.onmessage=e=>{
+ if(this.closed||typeof e.data!=='string'||e.data.length>2048)return
+ try{
+ const m=JSON.parse(e.data)
+ if(!this.host){
+ if(m.kind==='state'&&typeof m.paused==='boolean'&&typeof m.control==='boolean')this.update({control:m.control,status:m.paused?'paused':'live',message:m.paused?'Host paused sharing.':m.control?'Live · input requires approval':'Live · view only'})
+ if(m.kind==='result'&&typeof m.ok==='boolean')this.update({message:m.ok?'Input sent.':'Input denied or unavailable.'})
+ return
+ }
+ if(this.paused||this.state.status!=='live'||!this.token||this.pending||this.state.request)return
+ if(m.kind==='click'&&Number.isInteger(m.x)&&Number.isInteger(m.y)&&m.x>=0&&m.y>=0&&m.x<32768&&m.y<32768)this.update({request:{kind:'click',x:m.x,y:m.y}})
+ if(m.kind==='type'&&typeof m.text==='string'&&/^[ -~]{1,256}$/.test(m.text))this.update({request:{kind:'type',text:m.text}})
+ }catch{this.end('Invalid message.')}
+ }
+ }
+ private send(data:object){if(this.channel?.readyState==='open')this.channel.send(JSON.stringify(data))}
+ ask(action:Action){if(!this.host&&this.state.status==='live'&&this.state.control){this.send(action);this.update({message:'Request sent for host approval.'})}}
+ async enable(token:string){
+ if(!this.host||this.state.status!=='live'||this.pending||this.closed)return
+ this.pending=true
+ try{
+ if(!await this.native(token,{kind:'connect'}))throw Error()
+ if(this.closed||this.paused)return
+ this.token=token
+ this.update({control:true,message:'Live · each input requires your approval'})
+ this.send({kind:'state',paused:false,control:true})
+ }catch{this.update({message:'Input disabled. Check the local launcher and approval prompt.'})}
+ finally{this.pending=false}
+ }
+ private async native(token:string,action:object){
+ if(location.hostname!=='127.0.0.1'||!token)return false
+ return (await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Remoq':token},body:JSON.stringify(action),signal:AbortSignal.timeout(45000)})).ok
+ }
+ async decide(allow:boolean){
+ const req=this.state.request
+ if(this.closed||!this.host||!req||this.pending||this.paused)return
+ this.pending=true
+ this.update({request:undefined})
+ try{
+ const ok=allow&&await this.native(this.token,req)
+ this.send({kind:'result',ok})
+ }catch{this.send({kind:'result',ok:false})}finally{this.pending=false}
+ }
+ pause(){
+ if(!this.host||!['live','paused'].includes(this.state.status)||this.closed)return
+ this.paused=!this.paused
+ this.state.stream?.getVideoTracks().forEach(t=>t.enabled=!this.paused)
+ this.update({status:this.paused?'paused':'live',request:undefined,message:this.paused?'Paused · video blacked out':this.token?'Live · input requires approval':'Live · view only'})
+ this.send({kind:'state',paused:this.paused,control:!!this.token})
+ }
+ end(message='Disconnected.'){
+ if(this.closed)return
+ this.closed=true
+ clearTimeout(this.timer)
+ this.state.stream?.getTracks().forEach(t=>t.stop())
+ this.channel?.close();this.pc?.close();this.peer?.destroy()
+ this.token='';this.offer=''
+ this.emit({id:'',secret:'',role:this.state.role,status:'closed',message,control:false})
+ }
+}

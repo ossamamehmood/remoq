@@ -1,3 +1,4 @@
+import Connect from "./Connect";
 import React, { useState, useEffect, useRef } from "react";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -47,7 +48,7 @@ const systems = [
     note: "Requires an X11 desktop. Wayland sessions are unsupported.",
   },
 ];
-const links = ["Product", "Interface", "Setup", "Security", "Downloads"];
+const links = ["Product", "Interface", "Setup", "Security", "Downloads", "Connect"];
 function Film() {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -369,7 +370,7 @@ export default function App() {
         </button>
       </header>
       <main key={idx}>
-        {[<Home />, <Preview />, <Setup />, <Security />, <Downloads />][idx]}
+        {[<Home />, <Preview />, <Setup />, <Security />, <Downloads />,<Connect />][idx]}
       </main>
       <footer>
         <span>◩　Remoq</span>

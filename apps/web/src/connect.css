@@ -1,0 +1,17 @@
+.connect{padding-block:48px;min-height:75vh}
+.connect .panels{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.connect .hostbox,.connect form{border-radius:14px;border:1px solid var(--line);background:#141619;padding:clamp(18px,3vw,36px);min-width:0}
+.connect h3{margin:8px 0 24px;font-size:28px}
+.connect .hostbox>svg{color:var(--lime);width:42px;height:42px;margin-bottom:32px}
+.connect p{font-size:15px;max-width:75ch;margin:24px 0}
+.connect label{display:block;margin:18px 0;font-size:14px;color:#cfdbcd}
+.connect input{display:block;width:100%;min-width:0;border:1px solid #383d42;background:#0b0e10;border-radius:7px;padding:14px;margin-top:6px;font:14px 'Geist Mono Variable',monospace}
+.connect .modes,.connect .pair,.connect .bar{display:flex;align-items:center;gap:12px}
+.connect .modes button{flex:1;justify-content:center;font-size:14px;padding:10px 5px}
+.connect .bar{position:sticky;top:8px;z-index:2;flex-wrap:wrap;background:#202529;padding:15px;border-radius:12px;border:1px solid #494e4f}
+.connect .bar span{font-size:14px;flex:1 1 180px}
+.connect .stop{background:#ffb0a3;color:#301713;border-radius:7px;padding:10px}
+.connect video{aspect-ratio:auto;margin:22px 0}
+.connect summary{cursor:pointer}
+.connect pre{white-space:pre-wrap;word-break:break-all}
+@media(max-width:850px){.connect .panels{grid-template-columns:1fr}.connect .bar{top:0}}
