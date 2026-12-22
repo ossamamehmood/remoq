@@ -37,7 +37,7 @@ jobs:
           p=Path("../native/main.cjs")
           s=p.read_text().replace("function finish(tell = false) {","function finish(tell = false) { console.error('stop',tell,new Error().stack.split('\\n')[2]);")
           s=s.replace("screen.on(event, () => finish(true))","screen.on(event, (...args) => {console.error(event,args[2]);finish(true)})")
-          s=s.replace("child.once("exit", fail)", "child.once('exit', (code,signal)=>{console.error('helper exited',code,signal);fail()})")
+          s=s.replace('child.once("exit", fail)', "child.once('exit', (code,signal)=>{console.error('helper exited',code,signal);fail()})")
           p.write_text(s)
           PYTHON
           node tests/native.cjs

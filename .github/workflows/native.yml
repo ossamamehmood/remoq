@@ -2,6 +2,7 @@ name: Native desktop
 on:
   push:
     branches: [native-sessions, main]
+    paths-ignore: [.github/workflows/apple.yml]
   workflow_dispatch:
 permissions:
   contents: read
