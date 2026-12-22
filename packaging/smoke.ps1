@@ -24,11 +24,14 @@ using System.Text;
 using System.Runtime.InteropServices;
 public static class RemoqWindow {
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr parent, int id);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetDlgItemText(IntPtr parent, int id, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr capacity, StringBuilder text);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
     public static string Read(IntPtr parent,int id) {
         var value = new StringBuilder(128);
-        GetDlgItemText(parent,id,value,value.Capacity);
+        // WM_GETTEXT marshals edit control contents across process boundaries.
+        var child = GetDlgItem(parent,id);
+        if (child == IntPtr.Zero) throw new Exception("Missing control " + id);
+        SendMessage(child,0x000D,(IntPtr)value.Capacity,value);
         return value.ToString();
     }
     public static void Click(IntPtr parent,int id) {
@@ -39,7 +42,7 @@ public static class RemoqWindow {
     $window = $app.MainWindowHandle
     $connectionId = [RemoqWindow]::Read($window,10)
     $password = [RemoqWindow]::Read($window,11)
-    if ($connectionId -notmatch '^[a-f0-9]{20}$' -or $password -notmatch '^[a-f0-9]{32}$') { throw 'Missing host credentials' }
+    if ($connectionId -notmatch '^[a-f0-9]{20}$' -or $password -notmatch '^[a-f0-9]{32}$') { throw "Invalid host credential lengths $($connectionId.Length), $($password.Length)" }
     foreach ($control in 12,13,14,15,16,17,18,19) {
         if ([RemoqWindow]::GetDlgItem($window,$control) -eq [IntPtr]::Zero) { throw 'Missing connection control' }
     }
@@ -58,6 +61,9 @@ public static class RemoqWindow {
         $replies[0].result.serverInfo.name -ne 'remoq-mcp' -or
         $replies[1].result.tools.name -notcontains 'remoq_screenshot' -or
         $replies[2].result.isError -ne $true) { throw 'MCP validation failed' }
+} catch {
+    Write-Host "::error::Windows launcher check at line $($_.InvocationInfo.ScriptLineNumber) failed. $($_.Exception.Message)"
+    throw
 } finally {
     if (-not $app.HasExited) {
         $null = $app.CloseMainWindow()
