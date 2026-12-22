@@ -29,6 +29,7 @@ jobs:
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           CHROME=/usr/bin/google-chrome node tests/pair.cjs
+          CHROME=/usr/bin/google-chrome node tests/voice.cjs
       - uses: dtolnay/rust-toolchain@stable
       - name: Test real Chrome guest and native X11 host on an isolated display
         run: |

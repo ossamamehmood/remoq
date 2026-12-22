@@ -1,6 +1,6 @@
 # Remoq desktop integration build
 
-Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the extracted folder. Keep the resources folder with the executable. This is an build without publisher signing. Do not disable operating system protections to run it.
+Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the extracted folder. Keep the resources folder with the executable. This build has no publisher signature. Do not disable operating system protections to run it.
 
 1. Use the desktop application on the host. Check the suggested display name, then select Start invitation. Wait until Remoq confirms that the invitation is ready. Share the nine-digit ID and twelve-character single-use password privately with one trusted guest.
 2. The guest uses the same desktop build or a matching Remoq web build. Enter a display name, choose Human or AI Agent, enter the credentials and click Connect. An older web client may reject the new credentials.

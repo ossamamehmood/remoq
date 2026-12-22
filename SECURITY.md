@@ -1,6 +1,14 @@
 # Remoq security
 
+## Live desktop sessions
+
+A native host can grant up to eight hours of mouse and keyboard access to a single guest. Confirm the guest separately and leave input disabled unless absolutely necessary. A guest with input can operate applications, run commands as you and read unmasked data. Close sensitive windows and never leave a session unattended. Use the floating toolbar or Ctrl+Shift+X (Command+Shift+X on Mac) to end sharing. A new connection requires a fresh invitation. The browser guest and the native host communicate over WebRTC. PeerJS signaling and STUN disclose network metadata. A compromised computer, guest or browser extension can expose the session.
+
+Remoq Voice uses the current tab only when you invoke the extension. Verify the website, account and conversation before confirming a prompt. Browser dictation may send audio to a speech service. Pasting or inserting a draft exposes it to that site even before submission. Copy for chat places text in the local system clipboard. Pause first, then close the chat before resuming.
+
 Browser sharing starts view-only. Names and roles do not verify identity. An entire screen requires additional consent and can include sensitive windows. Use a dedicated tab whenever possible. The optional Node companion binds only to loopback and checks origin, host and a private token. It requires separate desktop approval for each supported action. Never expose its address, token or terminal to the guest. See the [session guide](docs/sessions/README.md).
+
+## Local tools and updates
 
 Run Remoq as an ordinary user. Only configure trusted local MCP clients. A program already running under your account may have other ways to control the desktop. Remoq does not sandbox other applications.
 

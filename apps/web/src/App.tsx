@@ -32,8 +32,8 @@ const systems = [
   {
     icon: Command,
     name: "macOS",
-    arch: "Apple silicon + Intel",
-    file: "Remoq-macOS-universal.tar.gz",
+    arch: "Apple silicon",
+    file: "Remoq-macOS-arm64.tar.gz",
     setup:
       "Extract the archive, move Remoq.app to Applications, then open it. Check Accessibility, Automation and Screen Recording in System Settings.",
     note: "Ad hoc signed, without Apple notarization. Gatekeeper may block launch. Use a source build if needed.",
@@ -44,11 +44,18 @@ const systems = [
     arch: "x64 · X11",
     file: "Remoq-Linux-x64.tar.gz",
     setup:
-      "Extract the archive and run ./desktop inside the folder. Install xdg-utils, zenity, xdotool and imagemagick with your package manager.",
+      "Extract the archive and run ./Remoq inside the folder. Install xdg-utils, zenity, xdotool and imagemagick with your package manager.",
     note: "Requires an X11 desktop. Wayland sessions are unsupported.",
   },
 ];
-const links = ["Product", "Interface", "Setup", "Security", "Downloads", "Connect"];
+const links = [
+  "Product",
+  "Interface",
+  "Setup",
+  "Security",
+  "Downloads",
+  "Connect",
+];
 function Film() {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -132,8 +139,8 @@ function Downloads() {
       <small>Desktop downloads</small>
       <h2>Choose your platform.</h2>
       <p>
-        Each package includes the local agent command. Check your system
-        requirements before installing.
+        Use the desktop app to grant control. Guests can join from a browser.
+        Upgrading from 1.4? Install this version manually.
       </p>
       {systems.map(({ name, arch, file, note, icon: Icon }) => (
         <article key={name}>
@@ -150,6 +157,11 @@ function Downloads() {
         </article>
       ))}
       <div className="actions">
+        <a href={release + "Remoq-macOS-x64.tar.gz"}>macOS Intel ↗</a>
+        <a href={release + "Remoq-Windows-x64.zip"}>Portable Windows ↗</a>
+        <a href={release + "Remoq-Voice.zip"}>
+          Remoq Voice for Chrome and Edge ↗
+        </a>
         <a href={release + "remoq.exe"}>Windows CLI only ↗</a>
         <a href={release + "SHA256SUMS.txt"}>SHA-256 checksums ↗</a>
         <a href={repo + "/releases/latest"}>Release notes ↗</a>
@@ -167,7 +179,7 @@ function Setup() {
           command: [
             "C:\\Tools\\remoq.exe",
             "/Applications/Remoq.app/Contents/MacOS/remoq",
-            "/absolute/path/to/remoq",
+            "/absolute/path/to/resources/remoq",
           ][platform],
           args: ["agent", "mcp"],
         },
@@ -193,7 +205,21 @@ function Setup() {
       </div>
       <h3>01　Install the desktop tools</h3>
       <p>{systems[platform].setup}</p>
-      <h3>02　Configure your MCP client</h3>
+      <h3>02　Invite a person or browser agent</h3>
+      <p>
+        Choose Start invitation. Send the ID and password privately. The guest
+        opens <a href="#connect">Connect</a>, enters a name and chooses Human or
+        AI Agent. Verify who is joining before accepting. For live control,
+        check Allow mouse and keyboard control and confirm the system prompt.
+      </p>
+      <h3>03　Give instructions</h3>
+      <p>
+        Voice / text pauses sharing. Send a note to the viewer or use{" "}
+        <a href={repo + "/tree/main/apps/voice"}>Remoq Voice</a> on your chosen
+        chat tab. Review the draft before sending. A cloud agent needs its own
+        browser that can interact with WebRTC video. Provider support varies.
+      </p>
+      <h3>Optional · Local MCP client</h3>
       <p>
         Copy the JSON from the control center or edit this example to match your
         executable path. Merge the entry into your client's MCP settings and
@@ -216,7 +242,7 @@ function Setup() {
         </button>
         <pre>{code}</pre>
       </div>
-      <h3>03　Test the connection</h3>
+      <h3>Test the MCP connection</h3>
       <p>
         Ask your client to run remoq_connect, approve the prompt, then run
         remoq_status. Use remoq_disconnect to end the session. The client must
@@ -233,15 +259,15 @@ function Security() {
       {[
         [
           "Who can connect?",
-          "A local MCP client launches the server. The desktop app opens no remote listener. Connect by ID starts view-only. The optional local companion requires individual approval for every click and text request. A hosted chat cannot connect directly. Your client may forward the results to its provider.",
+          "A guest needs a valid invitation and host approval. Names are self-reported. Verify identity separately. Live control lets guests act as you without approval for each action.",
         ],
         [
           "What can an agent see?",
-          "One unmasked screenshot per approval. Linux capture may include every monitor. Close private windows first.",
+          "Live control shares your entire display, including notifications. Close sensitive windows first. The separate local MCP tools ask before each screenshot.",
         ],
         [
           "How do I stop?",
-          "Choose Deny, ask the client to disconnect, or stop its server process. Closing the control center alone leaves the client running. Sessions expire after ten minutes.",
+          "Pause or disconnect on the host toolbar. Remote sessions end after eight hours or connection loss. Local MCP sessions expire after ten minutes.",
         ],
         [
           "Can I trust a download?",
@@ -249,7 +275,7 @@ function Security() {
         ],
         [
           "What about updates?",
-          "The installed Windows launcher checks stable releases only. Preview builds and portable copies require manual upgrades.",
+          "The Windows app checks stable GitHub releases and verifies the installer digest after you approve an update. On Mac and Linux, download the new archive when prompted.",
         ],
       ].map(([q, a]) => (
         <article key={q}>
@@ -271,20 +297,20 @@ function Home() {
       <section className="hero">
         <small>Attended desktop tools</small>
         <h1>
-          Local agents.
+          Remote control.
           <br />
-          <em>Human permission.</em>
+          <em>Your call.</em>
         </h1>
         <p>
-          Connect a local AI client to your desktop. Review each screenshot,
-          click and line of text before it happens.
+          Invite a person or a browser agent to your desktop. Choose what they
+          can do and pause whenever you need to.
         </p>
         <div className="actions">
           <a className="cta" href="#downloads">
             Get Remoq <ArrowDownToLine />
           </a>
-          <a href="#interface">
-            Explore the app <ArrowUpRight />
+          <a href="#connect">
+            Connect by ID <ArrowUpRight />
           </a>
         </div>
       </section>
@@ -293,18 +319,18 @@ function Home() {
         {[
           {
             I: Scan,
-            t: "See the screen",
-            d: "Approve a single unmasked image. Close sensitive windows first.",
+            t: "Share an invitation",
+            d: "Send your nine-digit ID and one-time password to a trusted guest.",
           },
           {
             I: MousePointer2,
-            t: "Check the click",
-            d: "Review the coordinates before allowing one left click.",
+            t: "Approve control",
+            d: "Check the name. Allow viewing or grant mouse and keyboard access.",
           },
           {
             I: Keyboard,
-            t: "Read every word",
-            d: "Inspect the exact line of text before it reaches your app.",
+            t: "Stop instantly",
+            d: "Use the floating toolbar or press Ctrl + Shift + X. On Mac use Command + Shift + X.",
           },
         ].map(({ I, t, d }) => (
           <div key={t}>
@@ -370,7 +396,16 @@ export default function App() {
         </button>
       </header>
       <main key={idx}>
-        {[<Home />, <Preview />, <Setup />, <Security />, <Downloads />,<Connect />][idx]}
+        {
+          [
+            <Home />,
+            <Preview />,
+            <Setup />,
+            <Security />,
+            <Downloads />,
+            <Connect />,
+          ][idx]
+        }
       </main>
       <footer>
         <span>◩　Remoq</span>

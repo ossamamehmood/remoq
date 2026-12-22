@@ -33,25 +33,42 @@ let host, guest, editor;
           accessibility: p.isTrustedAccessibilityClient(false),
         })),
       );
-    a.on("console",m=>{if(m.type()==="error")console.log("main",m.text().slice(0,180))});
-    h.on("console",m=>{if(m.type()==="error")console.log("renderer",m.text().slice(0,180))});
-    await h.evaluate(()=>{
-      const get=navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getDisplayMedia=async options=>{
-        try{
-          const stream=await get(options);
-          const track=stream.getVideoTracks()[0];
-          console.error("source",track.getSettings().displaySurface,track.readyState);
-          track.addEventListener("ended",()=>console.error("capture ended"));
-          return stream
-        }catch(e){console.error("capture failure",e.name,e.message);throw e}
+    a.on("console", (m) => {
+      if (m.type() === "error") console.log("main", m.text().slice(0, 180));
+    });
+    h.on("console", (m) => {
+      if (m.type() === "error") console.log("renderer", m.text().slice(0, 180));
+    });
+    await h.evaluate(() => {
+      const get = navigator.mediaDevices.getDisplayMedia.bind(
+        navigator.mediaDevices,
+      );
+      navigator.mediaDevices.getDisplayMedia = async (options) => {
+        try {
+          const stream = await get(options);
+          const track = stream.getVideoTracks()[0];
+          console.error(
+            "source",
+            track.getSettings().displaySurface,
+            track.readyState,
+          );
+          track.addEventListener("ended", () => console.error("capture ended"));
+          return stream;
+        } catch (e) {
+          console.error("capture failure", e.name, e.message);
+          throw e;
+        }
       };
     });
-    await a.evaluate(({ dialog,screen,globalShortcut }) => {
-      console.error("Displays "+screen.getAllDisplays().length);
-      const shortcut=globalShortcut.register.bind(globalShortcut)
-      globalShortcut.register=(...args)=>{const ok=shortcut(...args);console.error("Shortcut registered "+ok);return ok}
-      dialog.showErrorBox=(title)=>console.error("Host error "+title);
+    await a.evaluate(({ dialog, screen, globalShortcut }) => {
+      console.error("Displays " + screen.getAllDisplays().length);
+      const shortcut = globalShortcut.register.bind(globalShortcut);
+      globalShortcut.register = (...args) => {
+        const ok = shortcut(...args);
+        console.error("Shortcut registered " + ok);
+        return ok;
+      };
+      dialog.showErrorBox = (title) => console.error("Host error " + title);
       dialog.showMessageBox = async (_parent, options) => ({
         response:
           options.message.includes("Test guest") &&
@@ -81,11 +98,18 @@ let host, guest, editor;
     console.log("Pair reached permission dialog");
     await h.getByRole("checkbox").check();
     await button(h, "Accept");
-    await g.getByText("Live · mouse and keyboard enabled").waitFor().catch(async e=>{
-      for(const page of [h,g])console.log(await page.getByRole("status").allTextContents())
-      console.log("windows",a.windows().map(page=>page.url().split("/").pop()))
-      throw e
-    });
+    await g
+      .getByText("Live · mouse and keyboard enabled")
+      .waitFor()
+      .catch(async (e) => {
+        for (const page of [h, g])
+          console.log(await page.getByRole("status").allTextContents());
+        console.log(
+          "windows",
+          a.windows().map((page) => page.url().split("/").pop()),
+        );
+        throw e;
+      });
     await g.waitForFunction(
       () => document.querySelector("video")?.videoWidth > 0,
     );
