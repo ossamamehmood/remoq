@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import { Session, type Snapshot, type Role } from "./session";
 import "./connect.css";
-export default function Connect() {
+type Launch = { host: boolean; role: Role; id: string; secret: string };
+export default function Connect({ launch }: { launch?: Launch }) {
   const [role, setRole] = useState<Role>("Human"),
     [address, setAddress] = useState(""),
     [password, setPassword] = useState(""),
@@ -25,13 +26,14 @@ export default function Connect() {
   const active = state && state.status !== "closed";
   const linked = state?.status === "live" || state?.status === "paused";
   const paused = state?.status === "paused";
-  function start(host: boolean) {
+  function start(host: boolean, initial?: Launch) {
     const instance = new Session(
       host,
       set,
-      role,
-      address.trim().toLowerCase(),
-      password.trim().toLowerCase(),
+      initial?.role ?? role,
+      initial?.id ?? address.trim().toLowerCase(),
+      initial?.secret ?? password.trim().toLowerCase(),
+      !!initial,
     );
     session.current = instance;
     setPassword("");
@@ -40,6 +42,7 @@ export default function Connect() {
     void instance.start(host ? token : "");
   }
   useEffect(() => {
+    if (launch) start(launch.host, launch);
     function end() {
       session.current?.end();
     }
@@ -94,6 +97,17 @@ export default function Connect() {
       </label>
     );
   }
+  if (launch && !active)
+    return (
+      <section className="connect">
+        <h2>{state ? "Session ended" : "Connecting…"}</h2>
+        {state && (
+          <p role="status">
+            {state.message} Return to the Remoq app for a new connection.
+          </p>
+        )}
+      </section>
+    );
   return (
     <section className="connect">
       {!active ? (

@@ -61,6 +61,9 @@ fn release_validation() {
 }
 
 #[cfg(windows)]
+#[path = "../handoff.rs"]
+mod handoff;
+#[cfg(windows)]
 mod ui {
     use sha2::{Digest, Sha256};
     use std::{
@@ -216,6 +219,96 @@ mod ui {
             }
         });
     }
+    fn random<const N: usize>() -> Option<String> {
+        use windows_sys::Win32::Security::Cryptography::{
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+        };
+        let mut b = [0; N];
+        (unsafe {
+            BCryptGenRandom(
+                null_mut(),
+                b.as_mut_ptr(),
+                N as u32,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            )
+        } == 0)
+            .then(|| hex::encode(b))
+    }
+    fn set(hwnd: HWND, id: i32, value: &str) {
+        unsafe {
+            SetWindowTextW(GetDlgItem(hwnd, id), wide(value).as_ptr());
+        }
+    }
+    fn field(hwnd: HWND, id: i32) -> String {
+        let mut value = [0; 128];
+        let n = unsafe { GetWindowTextW(GetDlgItem(hwnd, id), value.as_mut_ptr(), 128) };
+        String::from_utf16_lossy(&value[..n as usize])
+            .trim()
+            .to_ascii_lowercase()
+    }
+    fn fresh(hwnd: HWND) {
+        if let (Some(id), Some(password)) = (random::<10>(), random::<16>()) {
+            set(hwnd, 10, &id);
+            set(hwnd, 11, &password);
+            set(
+                hwnd,
+                22,
+                "Start the invitation before sharing these details.",
+            );
+            unsafe {
+                EnableWindow(GetDlgItem(hwnd, 12), 1);
+            }
+        } else {
+            set(hwnd, 22, "Could not create secure credentials. Try New ID.");
+            unsafe {
+                EnableWindow(GetDlgItem(hwnd, 12), 0);
+            }
+        }
+    }
+    fn launch(hwnd: HWND, host: bool) -> Result<(), &'static str> {
+        let id = field(hwnd, if host { 10 } else { 14 });
+        let secret = field(hwnd, if host { 11 } else { 15 });
+        if id.len() != 20
+            || secret.len() != 32
+            || !id
+                .bytes()
+                .chain(secret.bytes())
+                .all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("Enter the 20-character ID and 32-character password from your host.");
+        }
+        let agent = !host && unsafe { SendMessageW(GetDlgItem(hwnd, 16), BM_GETCHECK, 0, 0) } == 1;
+        let body = serde_json::json!({"host":host,"role":if agent{"AI Agent"}else{"Human"},"id":id,"secret":secret});
+        let key = random::<24>().ok_or("Secure randomness unavailable.")?;
+        let url = super::handoff::serve(key, body.to_string())
+            .map_err(|_| "Cannot start the local session page.")?;
+        let launched = unsafe {
+            windows_sys::Win32::UI::Shell::ShellExecuteW(
+                hwnd,
+                wide("open").as_ptr(),
+                wide(&url).as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if launched as usize <= 32 {
+            return Err("Could not open a browser. Set Chrome or Edge as your default.");
+        }
+        if host {
+            unsafe {
+                EnableWindow(GetDlgItem(hwnd, 12), 0);
+            }
+            set(
+                hwnd,
+                22,
+                "Check browser status. New ID for the next session.",
+            );
+        } else {
+            set(hwnd, 15, "");
+        }
+        Ok(())
+    }
     unsafe extern "system" fn handler(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         unsafe {
             match msg {
@@ -238,6 +331,40 @@ mod ui {
                     EnableWindow(GetDlgItem(hwnd, 1), 1);
                     0
                 }
+                WM_COMMAND if w == 12 || w == 17 => {
+                    if let Err(reason) = launch(hwnd, w == 12) {
+                        MessageBoxW(
+                            hwnd,
+                            wide(reason).as_ptr(),
+                            wide("Remoq").as_ptr(),
+                            MB_OK | MB_ICONWARNING,
+                        );
+                    }
+                    0
+                }
+                WM_COMMAND if w == 16 => {
+                    let agent = SendMessageW(GetDlgItem(hwnd, 16), BM_GETCHECK, 0, 0) == 1;
+                    set(
+                        hwnd,
+                        17,
+                        if agent {
+                            "Connect as AI Agent"
+                        } else {
+                            "Connect as human"
+                        },
+                    );
+                    0
+                }
+                WM_COMMAND if w == 13 => {
+                    fresh(hwnd);
+                    0
+                }
+                WM_COMMAND if w == 18 || w == 19 => {
+                    let item = GetDlgItem(hwnd, if w == 18 { 10 } else { 11 });
+                    SendMessageW(item, 0x00B1, 0, -1);
+                    SendMessageW(item, WM_COPY, 0, 0);
+                    0
+                }
                 WM_COMMAND if w == 3 => {
                     if super::setup::open().is_err() {
                         MessageBoxW(
@@ -256,7 +383,14 @@ mod ui {
                 }
                 WM_CTLCOLORSTATIC => {
                     SetBkMode(w as _, TRANSPARENT as _);
-                    SetTextColor(w as _, 0xF3F5F5);
+                    SetTextColor(
+                        w as _,
+                        if matches!(GetDlgCtrlID(l as HWND), 10 | 11) {
+                            0x55FFBC
+                        } else {
+                            0xF3F5F5
+                        },
+                    );
                     GetStockObject(BLACK_BRUSH) as _
                 }
                 _ => DefWindowProcW(hwnd, msg, w, l),
@@ -285,8 +419,8 @@ mod ui {
                 WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
-                550,
-                466,
+                842,
+                542,
                 null_mut(),
                 null_mut(),
                 instance,
@@ -295,10 +429,6 @@ mod ui {
             if hwnd.is_null() {
                 return;
             }
-            let exe = std::env::current_exe().unwrap().with_file_name("remoq.exe");
-            let config =
-                serde_json::json!({"mcpServers":{"remoq":{"command":exe,"args":["agent","mcp"]}}})
-                    .to_string();
             let draw = |kind: &str,
                         label: &str,
                         x,
@@ -341,25 +471,39 @@ mod ui {
                 );
                 SendMessageW(item, WM_SETFONT, font as _, 1);
             };
+            let edit = WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL as u32;
+            let read = edit | ES_READONLY as u32;
             draw(
                 "STATIC",
-                concat!("Remoq   /   ", env!("CARGO_PKG_VERSION")),
-                25,
-                23,
-                205,
-                34,
-                0,
-                0,
+                concat!("Remoq    /    ", env!("CARGO_PKG_VERSION")),
+                24,
                 21,
+                223,
+                37,
+                0,
+                0,
+                23,
                 700,
             );
             draw(
                 "BUTTON",
+                "MCP setup and permissions",
+                316,
+                16,
+                208,
+                37,
+                3,
+                WS_TABSTOP,
+                15,
+                500,
+            );
+            draw(
+                "BUTTON",
                 "Check for updates",
-                245,
-                17,
-                262,
-                36,
+                534,
+                16,
+                258,
+                37,
                 1,
                 WS_TABSTOP,
                 15,
@@ -367,64 +511,124 @@ mod ui {
             );
             draw(
                 "STATIC",
-                "Connect your agent",
-                25,
-                79,
-                475,
-                49,
+                "Share a browser tab",
+                24,
+                84,
+                376,
+                40,
                 0,
                 0,
-                32,
+                28,
                 700,
             );
             draw(
                 "STATIC",
-                "Copy this into your local MCP client settings, then restart the client. Keep this app installed so the command stays available.",
-                26,
-                132,
-                478,
-                53,
+                "Connect to someone",
+                436,
+                84,
+                364,
+                40,
                 0,
                 0,
-                16,
-                400,
+                28,
+                700,
             );
-            draw(
-                "EDIT",
-                &config,
-                26,
-                193,
-                480,
-                76,
-                2,
-                WS_BORDER | WS_TABSTOP | ES_MULTILINE as u32 | ES_READONLY as u32 | WS_VSCROLL,
-                15,
-                400,
-            );
+            draw("STATIC", "Your ID", 24, 144, 365, 22, 0, 0, 16, 600);
+            draw("EDIT", "", 24, 172, 296, 34, 10, read, 16, 500);
+            draw("BUTTON", "Copy", 326, 171, 64, 36, 18, WS_TABSTOP, 15, 500);
             draw(
                 "STATIC",
-                "Remoq asks before every screenshot, click or text entry.\r\nScreenshots include private windows. Sessions last 10 minutes.",
-                26,
-                290,
-                480,
-                52,
+                "One-time password",
+                24,
+                222,
+                365,
+                22,
                 0,
                 0,
-                15,
-                400,
-            );
-            draw(
-                "BUTTON",
-                "Open control center   /   Permissions and diagnostics",
-                26,
-                350,
-                480,
-                44,
-                3,
-                WS_TABSTOP,
                 16,
                 600,
             );
+            draw("EDIT", "", 24, 250, 296, 34, 11, read, 14, 500);
+            draw("BUTTON", "Copy", 326, 249, 64, 36, 19, WS_TABSTOP, 15, 500);
+            draw("STATIC", "", 24, 301, 386, 40, 22, 0, 14, 400);
+            draw(
+                "BUTTON",
+                "Start invitation",
+                24,
+                346,
+                244,
+                44,
+                12,
+                WS_TABSTOP,
+                17,
+                600,
+            );
+            draw(
+                "BUTTON", "New ID", 278, 346, 112, 44, 13, WS_TABSTOP, 16, 500,
+            );
+            draw("STATIC", "Connection ID", 436, 144, 358, 22, 0, 0, 16, 600);
+            draw("EDIT", "", 436, 172, 356, 34, 14, edit, 16, 500);
+            draw(
+                "STATIC",
+                "One-time password",
+                436,
+                222,
+                356,
+                22,
+                0,
+                0,
+                16,
+                600,
+            );
+            draw(
+                "EDIT",
+                "",
+                436,
+                250,
+                356,
+                34,
+                15,
+                edit | ES_PASSWORD as u32,
+                16,
+                500,
+            );
+            draw(
+                "BUTTON",
+                "Join as AI Agent",
+                436,
+                294,
+                356,
+                35,
+                16,
+                WS_TABSTOP | BS_AUTOCHECKBOX as u32,
+                15,
+                500,
+            );
+            draw(
+                "BUTTON",
+                "Connect as human",
+                436,
+                346,
+                356,
+                44,
+                17,
+                WS_TABSTOP,
+                17,
+                600,
+            );
+            draw(
+                "STATIC",
+                "View only   /   Chrome or Edge handles approval, tab selection and video. Keep the session page open.\r\nDisconnect in that page to stop sharing. Closing this launcher or creating a new ID does not stop an active session.",
+                24,
+                418,
+                772,
+                60,
+                0,
+                0,
+                15,
+                400,
+            );
+            fresh(hwnd);
             ShowWindow(hwnd, SW_SHOW);
             start(hwnd, false);
             let mut m: MSG = zeroed();

@@ -93,12 +93,13 @@ export class Session {
     role: Role,
     id = "",
     secret = "",
+    nativeInvitation = false,
   ) {
     this.state = {
       status: "starting",
       message: "Connecting to the rendezvous service…",
-      id: host ? random(10) : id,
-      secret: host ? random(16) : secret,
+      id: host && !nativeInvitation ? random(10) : id,
+      secret: host && !nativeInvitation ? random(16) : secret,
       role,
       control: false,
     };

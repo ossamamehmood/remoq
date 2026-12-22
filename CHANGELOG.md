@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- Windows now opens directly to host credentials, guest fields and a Human or AI Agent choice. Kept MCP configuration available separately.
+- Added a single-use handoff to the bundled browser session and installed Windows UI checks.
+
 ## 1.3.0
 
 - Added Connect by ID to the control center and website with human and agent guest labels.

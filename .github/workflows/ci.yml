@@ -43,6 +43,15 @@ jobs:
       - run: cargo test --locked --workspace
       - run: cargo run --locked --release --bin remoq -- bench
       - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cd apps/web && npm ci && npm audit --audit-level=high && npm run build:desktop
+      - run: |
+          cd apps/web
+          npx tsc --noEmit --skipLibCheck --jsx react-jsx --esModuleInterop --target es2022 --moduleResolution bundler --module esnext src/desktop.tsx
+          rustc --edition 2024 tests/launch.rs -o /tmp/remoq-launch
+          CHROME=/usr/bin/google-chrome node tests/launch.cjs
       - run: cargo clippy --locked --workspace --target x86_64-pc-windows-gnu -- -D warnings
       - run: |
           cargo build --locked --release --target x86_64-pc-windows-gnu
