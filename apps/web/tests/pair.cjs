@@ -153,6 +153,18 @@ const assert = require("node:assert/strict");
         );
         console.log(role, "pair, stream, pause, resume and disconnect passed");
       }
+      await pair("Human");
+      await click(h, "Approve and choose screen");
+      await g.waitForFunction(
+        () => document.querySelector("video")?.videoWidth === 800,
+      );
+      await h.evaluate(() => document.dispatchEvent(new Event("freeze")));
+      await g.getByLabel("Connection ID").waitFor();
+      assert.equal(
+        await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
+        "ended",
+      );
+      console.log("Page freeze stopped the capture");
       await h.clock.install();
       await click(h, "Create invitation");
       await h.getByLabel("Your ID", { exact: true }).waitFor();

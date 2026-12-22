@@ -109,7 +109,19 @@ export class Session {
       this.emit(this.state);
     }
   }
+  private deadline = Infinity;
+  private reason = "Session expired.";
+  private expired() {
+    if (!this.closed && Date.now() >= this.deadline) this.end(this.reason);
+    return this.closed;
+  }
+  private checkTime = () => {
+    this.expired();
+  };
+  private freeze = () => this.end("Suspended. Create a new invitation.");
   private timeout(ms: number, message: string) {
+    this.reason = message;
+    this.deadline = Date.now() + ms;
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.end(message), ms);
   }
@@ -118,6 +130,9 @@ export class Session {
       "Connection failed. Check the address and password, then create a new invitation.",
     );
   async start(credential = "") {
+    document.addEventListener("freeze", this.freeze);
+    document.addEventListener("visibilitychange", this.checkTime);
+    window.addEventListener("focus", this.checkTime);
     if (
       this.host &&
       location.hostname === "127.0.0.1" &&
@@ -131,7 +146,7 @@ export class Session {
     );
     try {
       const { Peer } = await import("peerjs");
-      if (this.closed) return;
+      if (this.expired()) return;
       const peer = (this.peer = new Peer(
         "remoq-" + (this.host ? this.state.id : random(10)),
         {
@@ -150,14 +165,14 @@ export class Session {
       });
       peer.on("call", (c) => c.close());
       peer.on("connection", (c) => {
-        if (!this.host || this.signal || this.closed) {
+        if (!this.host || this.signal || this.expired()) {
           c.close();
           return;
         }
         this.bind(c);
       });
       peer.on("open", () => {
-        if (this.closed) return;
+        if (this.expired()) return;
         if (this.host) {
           this.update({
             status: "waiting",
@@ -183,16 +198,20 @@ export class Session {
     }
   }
   private bind(conn: DataConnection) {
+    if (this.expired()) {
+      conn.close();
+      return;
+    }
     this.signal = conn;
     this.timeout(90000, "Pairing timed out. Create a fresh invitation.");
     conn.on("error", this.fail);
     conn.on("close", () => {
-      if (this.channel?.readyState !== "open" && !this.closed)
+      if (this.channel?.readyState !== "open" && !this.expired())
         this.end("The invitation was declined or the connection ended.");
     });
     if (!this.host) conn.on("open", () => this.offerGuest().catch(this.fail));
     conn.on("data", (data) => {
-      if (this.consumed || this.closed) return;
+      if (this.consumed || this.expired()) return;
       this.consumed = true;
       this.receiveSignal(data).catch(this.fail);
     });
@@ -228,7 +247,7 @@ export class Session {
   private async sendSignal(sdp: string) {
     const { role, secret } = this.state;
     const tag = await proof(secret, this.body(sdp, role, this.host));
-    if (!this.closed) this.signal!.send(JSON.stringify({ role, sdp, tag }));
+    if (!this.expired()) this.signal!.send(JSON.stringify({ role, sdp, tag }));
   }
   private async receiveSignal(data: unknown) {
     if (typeof data !== "string" || data.length > 48000) return this.fail();
@@ -246,7 +265,7 @@ export class Session {
         this.body(sdp, role, !this.host),
         tag,
       )) ||
-      this.closed
+      this.expired()
     )
       return this.fail();
     if (this.host) {
@@ -263,7 +282,7 @@ export class Session {
     }
   }
   async accept() {
-    if (this.closed || !this.host || this.state.status !== "request") return;
+    if (this.expired() || !this.host || this.state.status !== "request") return;
     this.update({
       status: "connecting",
       secret: this.state.secret,
@@ -277,7 +296,7 @@ export class Session {
         },
         audio: false,
       });
-      if (this.closed) {
+      if (this.expired()) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -297,13 +316,13 @@ export class Session {
     }
   }
   private bindChannel(channel: RTCDataChannel) {
-    if (this.closed || this.channel || channel.label !== "remoq") {
+    if (this.expired() || this.channel || channel.label !== "remoq") {
       channel.close();
       return;
     }
     this.channel = channel;
     const ready = () => {
-      if (this.closed || this.state.status === "live") return;
+      if (this.expired() || this.state.status === "live") return;
       this.timeout(600000, "Ten-minute limit reached. Pair again to continue.");
       this.update({ secret: "", status: "live", message: "Live · view only" });
       // Once the authenticated transport is up, discovery is no longer needed.
@@ -314,7 +333,7 @@ export class Session {
     channel.onclose = () => this.end("Disconnected.");
     channel.onerror = this.fail;
     channel.onmessage = (e) => {
-      if (this.closed || typeof e.data !== "string" || e.data.length > 2048)
+      if (this.expired() || typeof e.data !== "string" || e.data.length > 2048)
         return;
       try {
         const m = JSON.parse(e.data);
@@ -410,13 +429,13 @@ export class Session {
       !this.host ||
       this.state.status !== "live" ||
       this.pending ||
-      this.closed
+      this.expired()
     )
       return;
     this.pending = true;
     try {
       if (!(await this.native(token, { kind: "connect" }))) throw Error();
-      if (this.closed || this.paused) return;
+      if (this.expired() || this.paused) return;
       this.token = token;
       this.update({
         control: true,
@@ -455,7 +474,7 @@ export class Session {
   }
   async decide(allow: boolean) {
     const req = this.state.request;
-    if (this.closed || !this.host || !req || this.pending || this.paused)
+    if (this.expired() || !this.host || !req || this.pending || this.paused)
       return;
     this.pending = true;
     this.update({ request: undefined });
@@ -478,7 +497,7 @@ export class Session {
       const ok =
         allow &&
         !this.paused &&
-        !this.closed &&
+        !this.expired() &&
         this.canEnable() &&
         (await this.native(this.token, req));
       this.update({
@@ -495,7 +514,7 @@ export class Session {
     if (
       !this.host ||
       !["live", "paused"].includes(this.state.status) ||
-      this.closed
+      this.expired()
     )
       return;
     this.paused = !this.paused;
@@ -524,6 +543,9 @@ export class Session {
   end(message = "Disconnected.") {
     if (this.closed) return;
     this.closed = true;
+    document.removeEventListener("freeze", this.freeze);
+    document.removeEventListener("visibilitychange", this.checkTime);
+    window.removeEventListener("focus", this.checkTime);
     clearTimeout(this.timer);
     this.state.stream?.getTracks().forEach((t) => t.stop());
     this.channel?.close();

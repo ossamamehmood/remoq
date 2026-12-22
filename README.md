@@ -1,5 +1,7 @@
 # Remoq
 
+> **Development branch** — [Test Human and AI Agent connections](docs/sessions/README.md). These changes are separate from the published installers.
+
 [![Remoq motion preview. Click to play the film with sound.](apps/web/public/film/highlight.webp)](https://remoq.vercel.app/#film)
 
 [Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.2.0) · [Security](SECURITY.md)
