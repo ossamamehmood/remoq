@@ -29,6 +29,15 @@ export default function Connect({ launch }: { launch?: Launch }) {
     [copied, copy] = useState(""),
     session = useRef<Session | null>(null),
     video = useRef<HTMLVideoElement>(null);
+  const [upgrade, showUpgrade] = useState("");
+  const [updating, setUpdating] = useState(false);
+  useEffect(() => {
+    if (!window.remoq || (state && state.status !== "closed")) return;
+    const check = () => void window.remoq?.checkUpdate().then(showUpgrade);
+    check();
+    const timer = setInterval(check, 6 * 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [state?.status]);
   const [mine, rotate] = useState(invitation);
   const [name, setName] = useState(window.remoq?.name ?? "");
   const [grant, permission] = useState(false);
@@ -184,6 +193,28 @@ export default function Connect({ launch }: { launch?: Launch }) {
           <small>
             {native ? "Remoq / Desktop" : "Attended sessions · WebRTC"}
           </small>
+          {upgrade && upgrade !== "offline" && (
+            <button
+              disabled={updating}
+              onClick={async () => {
+                setUpdating(true);
+                try {
+                  await window.remoq?.installUpdate();
+                } finally {
+                  setUpdating(false);
+                }
+              }}
+            >
+              {updating
+                ? "Checking update…"
+                : "Update available · " +
+                  upgrade +
+                  (window.remoq?.windows
+                    ? " · Install and restart"
+                    : " · View downloads")}
+            </button>
+          )}
+          {upgrade === "offline" && <small>Could not check for updates</small>}
           <h2>Connect by ID.</h2>
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
           <label className="display-name">

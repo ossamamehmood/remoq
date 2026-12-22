@@ -1,11 +1,13 @@
-const SESSION_MS = 8 * 60 * 60 * 1000;
 /// <reference types="vite/client" />
+const SESSION_MS = 8 * 60 * 60 * 1000;
 import type { DataConnection, Peer } from "peerjs";
 declare global {
   interface Window {
     remoq?: {
       name: string;
       windows: boolean;
+      checkUpdate: () => Promise<string>;
+      installUpdate: () => Promise<boolean>;
       dictate: () => Promise<string>;
       prepare: (value: object) => void;
       sharing: () => Promise<boolean>;

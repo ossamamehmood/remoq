@@ -409,6 +409,10 @@ try {
     backgroundColor: "#0c0e10",
     autoHideMenuBar: true,
   });
+  require("./update.cjs").register(
+    (e) => sender(e, win, "panel.html"),
+    () => !active && !permit,
+  );
   win.removeMenu();
   win.on("closed", () => {
     quitting = true;

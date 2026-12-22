@@ -28,7 +28,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb
       - run: |
           cargo test --locked -p remoq-cli --features enigo --bin remoq-input
-          cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input
+          cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input --bin remoq
       - run: |
           cd apps/web
           npm ci
@@ -39,11 +39,21 @@ jobs:
           cd ../native
           npm ci
           npm audit --audit-level=high
-          python package.py
+          node update.test.cjs
+          if [ "$RUNNER_OS" = macOS ]; then python3 package.py; else python package.py; fi
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath (Resolve-Path apps/native/dist/Remoq-win32-x64/Remoq.exe) -PassThru
+          $compiler = Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) {
+            choco install nsis -y --no-progress
+          }
+          & $compiler /V2 apps/native/setup.nsi
+          if ($LASTEXITCODE -ne 0) { throw "Setup build failed" }
+          $installer = Resolve-Path apps/native/dist/Remoq-Setup-x64.exe
+          $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Install failed" }
+          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq\Desktop-1.5.0\Remoq.exe" -PassThru
           try {
             Start-Sleep -Seconds 8
             $p.Refresh()
@@ -52,11 +62,12 @@ jobs:
           } finally { if (-not $p.HasExited) { $null = $p.CloseMainWindow() } }
       - run: |
           cd apps/native/dist
-          if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip windows.zip Remoq-*; else tar czf "$RUNNER_OS.tar.gz" Remoq-*; fi
+          if [ "$RUNNER_OS" = Windows ]; then cp Remoq-win32-x64/resources/remoq.exe . && 7z a -tzip Remoq-Windows-x64.zip Remoq-win32-x64; else tar czf "Remoq-$RUNNER_OS-$(echo "$RUNNER_ARCH" | tr A-Z a-z).tar.gz" Remoq-*/; fi
       - uses: actions/upload-artifact@v4
         with:
           name: Remoq-${{ runner.os }}-${{ runner.arch }}
           path: |
+            apps/native/dist/*.exe
             apps/native/dist/*.zip
             apps/native/dist/*.tar.gz
           if-no-files-found: error

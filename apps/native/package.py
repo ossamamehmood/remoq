@@ -30,13 +30,15 @@ else:
 (resources/'default_app.asar').unlink(missing_ok=True)
 dest=resources/'app'
 dest.mkdir()
-for f in ['package.json','main.cjs','preload.cjs','toolbar.html','pointer.html','bar.cjs','panel.html']:
+for f in ['package.json','main.cjs','update.cjs','preload.cjs','toolbar.html','pointer.html','bar.cjs','panel.html']:
     shutil.copy2(here/f,dest/f)
 assert '127.0.0.1:9012' not in (dest/'panel.html').read_text()
 target=root/'target'
 if system=='win32' and platform.system()!='Windows':target=target/'x86_64-pc-windows-gnu'
 shutil.copy2(target/'release'/('remoq-input'+suffix),resources)
-shutil.copy2(root/'LICENSE',out/'REMOQ-LICENSE')
+cli=target/'release'/('remoq'+suffix)
+shutil.copy2(cli, (bundle/'Contents/MacOS' if system=='darwin' else resources)/cli.name)
+shutil.copy2(root/'LICENSE' ,out/'REMOQ-LICENSE')
 shutil.copy2(here/'README.md',out/'README.md')
 if system=='darwin':
     subprocess.run(['codesign','--force','--deep','-s','-',str(bundle)],check=True)

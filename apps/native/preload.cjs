@@ -5,6 +5,8 @@ const event = (topic, fn) => {
   return () => ipcRenderer.removeListener(topic, listener);
 };
 contextBridge.exposeInMainWorld("remoq", {
+  checkUpdate: () => ipcRenderer.invoke("update-check"),
+  installUpdate: () => ipcRenderer.invoke("update-install"),
   name: ipcRenderer.sendSync("name"),
   windows: process.platform === "win32",
   dictate: () => ipcRenderer.invoke("dictate"),
