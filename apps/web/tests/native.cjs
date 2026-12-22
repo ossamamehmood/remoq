@@ -169,6 +169,16 @@ let host, guest, editor;
 
     console.log("editor received", await read());
     assert.match(await read(), /click.*remoq/);
+    if (process.env.REMOQ_DURATION_TEST === "1") {
+      console.log("Checking the live session after the previous ten-minute boundary");
+      await wait(610000);
+      await v.click();
+      await wait(450);
+      await g.keyboard.type("later", { delay: 90 });
+      await wait(1200);
+      assert.match(await read(), /later/);
+      console.log("Input still works beyond ten minutes");
+    }
     const bar = a.windows().find((w) => w.url().endsWith("toolbar.html"));
     await button(bar, "Pause");
     await g.getByText("Host paused sharing.").waitFor();

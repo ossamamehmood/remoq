@@ -9,7 +9,7 @@ permissions:
 jobs:
   pairing:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/web
@@ -43,4 +43,4 @@ jobs:
           node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 >/tmp/peer2.log 2>&1 &
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
-          timeout 120 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+          REMOQ_DURATION_TEST=1 timeout 840 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
