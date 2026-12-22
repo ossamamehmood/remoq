@@ -10,7 +10,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel, macos-15]
+        include:
+          - os: ubuntu-latest
+            arch: x64
+          - os: windows-latest
+            arch: x64
+          - os: macos-15-intel
+            arch: x64
+          - os: macos-15-intel
+            arch: arm64
+    env:
+      ELECTRON_INSTALL_ARCH: ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     defaults:
@@ -28,6 +38,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb
       - run: |
           cargo test --locked -p remoq-cli --features enigo --bin remoq-input
+          if [ "$ELECTRON_INSTALL_ARCH" = arm64 ]; then
+            rustup target add aarch64-apple-darwin
+            export CARGO_BUILD_TARGET=aarch64-apple-darwin
+          fi
           cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input --bin remoq
       - run: |
           cd apps/web
@@ -41,31 +55,12 @@ jobs:
           npm audit --audit-level=high
           node update.test.cjs
           if [ "$RUNNER_OS" = macOS ]; then python3 package.py; else python package.py; fi
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $compiler = Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"
-          if (!(Test-Path $compiler)) {
-            choco install nsis -y --no-progress
-          }
-          & $compiler /V2 apps/native/setup.nsi
-          if ($LASTEXITCODE -ne 0) { throw "Setup build failed" }
-          $installer = Resolve-Path apps/native/dist/Remoq-Setup-x64.exe
-          $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Install failed" }
-          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq\Desktop-1.5.0\Remoq.exe" -PassThru
-          try {
-            Start-Sleep -Seconds 8
-            $p.Refresh()
-            if ($p.HasExited -or $p.MainWindowTitle -notmatch 'Remoq') { throw 'Desktop launch failed' }
-            $p.MainWindowTitle
-          } finally { if (-not $p.HasExited) { $null = $p.CloseMainWindow() } }
       - run: |
           cd apps/native/dist
-          if [ "$RUNNER_OS" = Windows ]; then cp Remoq-win32-x64/resources/remoq.exe . && 7z a -tzip Remoq-Windows-x64.zip Remoq-win32-x64; else tar czf "Remoq-$RUNNER_OS-$(echo "$RUNNER_ARCH" | tr A-Z a-z).tar.gz" Remoq-*/; fi
+          if [ "$RUNNER_OS" = Windows ]; then cp Remoq-win32-x64/resources/remoq.exe . && 7z a -tzip Remoq-Windows-x64.zip Remoq-win32-x64; else tar czf "Remoq-$RUNNER_OS-$ELECTRON_INSTALL_ARCH.tar.gz" Remoq-*/; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Remoq-${{ runner.os }}-${{ runner.arch }}
+          name: Remoq-${{ runner.os }}-${{ matrix.arch }}
           path: |
             apps/native/dist/*.exe
             apps/native/dist/*.zip
@@ -73,7 +68,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check live browser control on the native desktop
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && matrix.arch == 'x64'
         timeout-minutes: 5
         run: |
           cd apps/web
@@ -87,3 +82,73 @@ jobs:
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           node tests/native.cjs
+
+  installer:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Remoq-Windows-x64
+          path: apps/native/dist
+      - run: |
+          cd apps/native
+          unzip -q dist/Remoq-Windows-x64.zip -d dist
+          docker run --rm -v "$PWD:/native" debian:trixie-slim sh -ec 'apt-get update && apt-get install -y nsis && makensis -V2 /native/setup.nsi'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Remoq-Installer
+          path: apps/native/dist/Remoq-Setup-x64.exe
+          if-no-files-found: error
+  install-check:
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Remoq-Installer
+          path: apps/native/dist
+      - shell: pwsh
+        run: |
+          $installer = Resolve-Path apps/native/dist/Remoq-Setup-x64.exe
+          $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Install failed" }
+          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq\Desktop-1.5.0\Remoq.exe" -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            $p.Refresh()
+            if ($p.HasExited -or $p.MainWindowTitle -notmatch 'Remoq') { throw 'Desktop launch failed' }
+            $p.MainWindowTitle
+          } finally { if (-not $p.HasExited) { $null = $p.CloseMainWindow() } }
+
+  draft:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage-v1.5.0]'))
+    needs: install-check
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Remoq-*
+          path: artifacts
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./apps/native/package.json').version")" = 1.5.0
+          (cd apps/voice && zip ../../artifacts/Remoq-Voice.zip manifest.json activate.js voice.js README.md)
+          cd artifacts
+          for f in remoq.exe Remoq-Setup-x64.exe Remoq-Windows-x64.zip Remoq-macOS-{x64,arm64}.tar.gz Remoq-Linux-x64.tar.gz; do test -s "$f"; done
+          unzip -tq Remoq-Windows-x64.zip
+          for f in *.tar.gz; do gzip -t "$f"; done
+          sha256sum *.exe *.zip *.tar.gz > SHA256SUMS.txt
+          gh release create v1.5.0 --target "$GITHUB_SHA" --draft --title "Remoq 1.5.0 — Live desktop control" --notes-file ../docs/RELEASE-1.5.md *.exe *.zip *.tar.gz SHA256SUMS.txt

@@ -1,6 +1,6 @@
 # Remoq desktop integration build
 
-Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the extracted folder. Keep the resources folder with the executable. This is an unsigned development build. Do not disable operating system protections to run it.
+Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the extracted folder. Keep the resources folder with the executable. This is an build without publisher signing. Do not disable operating system protections to run it.
 
 1. Use the desktop application on the host. Check the suggested display name, then select Start invitation. Wait until Remoq confirms that the invitation is ready. Share the nine-digit ID and twelve-character single-use password privately with one trusted guest.
 2. The guest uses the same desktop build or a matching Remoq web build. Enter a display name, choose Human or AI Agent, enter the credentials and click Connect. An older web client may reject the new credentials.
@@ -17,7 +17,7 @@ Requires one display and a compatible desktop to grant live input. Multiple disp
 Use Node 24, stable Rust and the usual Electron platform prerequisites. Install libxkbcommon development files for Linux. From the repository root run the following commands.
 
 ```sh
-cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input
+cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input --bin remoq
 (cd apps/web && npm ci && npm run build:desktop && node panel.mjs)
 cp apps/web/build/panel.html apps/native/
 (cd apps/native && npm ci && python3 package.py)

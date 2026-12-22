@@ -1,19 +1,21 @@
 # Attended sharing and browser agents
 
+For live control, use the [native desktop host](../../apps/native/README.md) and a browser or desktop guest. The guest name is self-reported. Confirm the caller separately and use the additional input permission only with trusted people or tools.
+
 ## Host or join
 
-1. Open [Connect by ID](https://remoq.vercel.app/#connect), Remoq.app on macOS, the Windows launcher or `./desktop` from the extracted Linux folder. Use a current desktop Chrome or Edge browser for hosting. Use System Settings on macOS to grant screen recording to the browser when prompted.
+1. Open [Connect by ID](https://remoq.vercel.app/#connect), Remoq.app on macOS, the Windows launcher or `./Remoq` from the extracted Linux folder. Use a current desktop Chrome or Edge browser for hosting. Use System Settings on macOS to grant screen recording to the browser when prompted.
 2. Enter an optional display name. Remoq generates a random ID and a one-time password. Start the invitation and wait for the private invitation screen. Share the pair privately with the intended guest. Never send a launcher token or local URL.
 3. The guest opens Connect, enters the host ID and password, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
 4. Sharing defaults to a browser tab. To share a window or desktop, check **Allow a window or an entire screen for this session**, approve, then choose the correct surface in the browser. Turn off notifications and close private applications first. There is no automatic masking. Sharing the display can expose passwords and other windows. A guest can record what they see. The app does not share audio, synchronize clipboards or transfer files.
 5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
-6. Invitations expire after five minutes or one attempt. Sessions end after ten minutes or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
+6. Invitations expire after five minutes or one attempt. Sessions end after eight hours or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
 
 A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google STUN. Those services and participants can observe network metadata. Direct WebRTC can fail on restrictive networks. There is no relay or unattended reconnect.
 
 ## Optional host companion for reviewed input
 
-The normal viewer cannot send input. An owner at the computer can explicitly start the bundled companion with Node.js 22. Run it as an ordinary user. Use a single display, 100% display scaling and 100% browser zoom. Try a disposable desktop first. Multiple monitors and HiDPI displays may remain view-only. Linux input requires X11, Zenity and xdotool. Mac input requires Accessibility and Automation permissions.
+For browser hosting, the normal viewer cannot send input. An owner at the computer can explicitly start the bundled companion with Node.js 22. Run it as an ordinary user. Use a single display, 100% display scaling and 100% browser zoom. Try a disposable desktop first. Multiple monitors and HiDPI displays may remain view-only. Linux input requires X11, Zenity and xdotool. Mac input requires Accessibility and Automation permissions.
 
 | System | Launch command |
 | --- | --- |

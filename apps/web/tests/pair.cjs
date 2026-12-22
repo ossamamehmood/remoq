@@ -213,6 +213,14 @@ const assert = require("node:assert/strict");
         window.originalNow = Date.now;
         Date.now = () => window.originalNow() + 601000;
       });
+      await h.waitForTimeout(550);
+      assert.equal(
+        await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
+        "live",
+      );
+      await h.evaluate(() => {
+        Date.now = () => window.originalNow() + 8 * 3600000 + 1000;
+      });
       await g.getByLabel("Connection ID").waitFor();
       assert.equal(
         await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),

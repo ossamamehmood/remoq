@@ -493,6 +493,23 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 <button className="cta" disabled={listening}>
                   Send message
                 </button>
+                {native && paused && draft.trim() && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(draft);
+                        setNotice(
+                          "Copied. Paste into Remoq Voice in your selected chat.",
+                        );
+                      } catch {
+                        setNotice("Select the draft and copy it manually.");
+                      }
+                    }}
+                  >
+                    Copy for chat
+                  </button>
+                )}
                 {window.remoq?.windows && paused && (
                   <button
                     type="button"
@@ -502,7 +519,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
                       setNotice("");
                       try {
                         const words = await window.remoq?.dictate();
-                        if (words) compose(words);
+                        if (words)
+                          compose((previous) =>
+                            [previous, words]
+                              .filter(Boolean)
+                              .join(" ")
+                              .slice(0, 400),
+                          );
                         else
                           setNotice(
                             "No speech detected. Check Windows speech and microphone settings or use Win + H.",
