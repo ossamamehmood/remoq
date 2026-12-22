@@ -348,7 +348,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           {linked && !full && (
             <p>
               Ctrl + Shift + X disconnects while this page has focus. Sessions
-              last up to ten minutes.
+              last up to eight hours.
             </p>
           )}
           {host && state.status === "waiting" && (

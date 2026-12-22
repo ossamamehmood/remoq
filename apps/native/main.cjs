@@ -1,3 +1,4 @@
+const SESSION_MS = 8 * 60 * 60 * 1000;
 const {
   app,
   BrowserWindow,
@@ -148,8 +149,8 @@ async function approve(req, callback) {
     title: "Remoq • Confirm access",
     message: wanted.name + " · " + wanted.role,
     detail: control
-      ? "Allow this guest to see your display and use your mouse and keyboard for up to 10 minutes? They can act with your permissions. Verify their identity first."
-      : "Share the entire primary display for up to 10 minutes? Notifications and private windows will be visible. Verify the caller separately.",
+      ? "Allow this guest to see your display and use your mouse and keyboard for up to 8 hours? They can act with your permissions. Verify their identity first."
+      : "Share the entire primary display for up to 8 hours? Notifications and private windows will be visible. Verify the caller separately.",
     buttons: ["Deny", control ? "Allow live control" : "Share display"],
     defaultId: 0,
     cancelId: 0,
@@ -193,8 +194,8 @@ async function approve(req, callback) {
     child: null,
     paused: false,
     epoch: 0,
-    timer: setTimeout(() => finish(true), 600000),
-    deadline: Date.now() + 600000,
+    timer: setTimeout(() => finish(true), SESSION_MS),
+    deadline: Date.now() + SESSION_MS,
   });
   bar.setAlwaysOnTop(true, "screen-saver");
   bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });

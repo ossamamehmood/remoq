@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut line = String::new();
         if input.by_ref().take(512).read_line(&mut line)? == 0
             || !line.ends_with('\n')
-            || started.elapsed() >= Duration::from_secs(600)
+            || started.elapsed() >= Duration::from_secs(8 * 60 * 60)
         {
             break;
         }

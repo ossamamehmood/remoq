@@ -10,7 +10,7 @@ Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the ex
 
 ## Limits
 
-Requires one display and a compatible desktop to grant live input. Multiple displays and Wayland do not support live input here. Host on Windows, Linux X11 or macOS with screen recording and accessibility permission. A browser alone can view or control a consenting desktop host, but cannot grant full input into its own OS. AI guests need interactive WebRTC, focus, pointer and keyboard support. No named provider is certified. No automatic reconnection, unattended operation, audio, redaction, clipboard or file transport. Screen contents can be recorded. Stop before sensitive prompts. Sessions last up to ten minutes. PeerJS and Google STUN can observe network metadata. Restrictive NAT or firewalls can prevent direct connectivity.
+Requires one display and a compatible desktop to grant live input. Multiple displays and Wayland do not support live input here. Host on Windows, Linux X11 or macOS with screen recording and accessibility permission. A browser alone can view or control a consenting desktop host, but cannot grant full input into its own OS. AI guests need interactive WebRTC, focus, pointer and keyboard support. No named provider is certified. No automatic reconnection, unattended operation, audio, redaction, clipboard or file transport. Screen contents can be recorded. Stop before sensitive prompts. Sessions last up to eight hours. PeerJS and Google STUN can observe network metadata. Restrictive NAT or firewalls can prevent direct connectivity.
 
 ## Build from source
 

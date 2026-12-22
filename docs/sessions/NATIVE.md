@@ -9,7 +9,7 @@
 
 ## Trust boundary
 
-The desktop program loads a bundled panel in a sandboxed renderer. The main process checks the initiating window, applies host consent, controls the OS bridge and enforces a separate ten-minute cutoff. A WebRTC data channel carries display-relative mouse events and keys for the approved session. A nine-digit rendezvous ID is public. The separate 12-symbol random password has 60 bits of entropy. Confirm the displayed caller over a trusted channel, since a display name alone proves nothing. The remote party can act with the current user's permissions, including destructive operations. Test in a disposable account and never grant control to an unknown guest.
+The desktop program loads a bundled panel in a sandboxed renderer. The main process checks the initiating window, applies host consent, controls the OS bridge and enforces a separate eight-hour cutoff. A WebRTC data channel carries display-relative mouse events and keys for the approved session. A nine-digit rendezvous ID is public. The separate 12-symbol random password has 60 bits of entropy. Confirm the displayed caller over a trusted channel, since a display name alone proves nothing. The remote party can act with the current user's permissions, including destructive operations. Test in a disposable account and never grant control to an unknown guest.
 
 The host can pause or disconnect using a separate topmost toolbar. Focus loss releases held keys and buttons. Changing displays, locking the desktop, suspending or losing the renderer closes the session. A local voice or text draft is sent to the connected viewer only when the user chooses Send. It is not a provider API. No automatic Muse, Dots or Duet login or chat submission has been verified.
 

@@ -1,3 +1,4 @@
+const SESSION_MS = 8 * 60 * 60 * 1000;
 /// <reference types="vite/client" />
 import type { DataConnection, Peer } from "peerjs";
 declare global {
@@ -395,8 +396,8 @@ export class Session {
     const output = (this.output = new api.MediaStreamTrackGenerator({
       kind: "video",
     }));
-    const until = performance.now() + 600000;
-    const wall = Date.now() + 600000;
+    const until = performance.now() + SESSION_MS;
+    const wall = Date.now() + SESSION_MS;
     const filter = new TransformStream<VideoFrame, VideoFrame>({
       transform: (frame, controller) => {
         if (
@@ -502,7 +503,7 @@ export class Session {
     this.channel = channel;
     const ready = () => {
       if (this.expired() || this.state.status === "live") return;
-      this.timeout(600000, "Ten-minute limit reached. Pair again to continue.");
+      this.timeout(SESSION_MS, "Eight-hour limit reached. Pair again to continue.");
       this.update({
         secret: "",
         status: "live",
