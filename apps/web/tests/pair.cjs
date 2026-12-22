@@ -1,63 +1,149 @@
 // Run against the loopback-only PeerServer described in docs/sessions.
-const {chromium}=require("playwright")
-const assert=require("node:assert/strict")
-;(async()=>{
-const url='http://127.0.0.1:5178/#connect'
-const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--disable-background-timer-throttling']})
-try{
-const h=await browser.newPage(),g=await browser.newPage()
-for(const p of [h,g]){
- p.setDefaultTimeout(14000)
- p.on('pageerror',e=>console.error(e))
- p.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,160))})
-}
-await h.addInitScript(()=>{
- window.captures=0
- navigator.mediaDevices.getDisplayMedia=async()=>{
- window.captures++
- const canvas=document.createElement('canvas')
- canvas.width=800;canvas.height=450
- const c=canvas.getContext('2d')
- setInterval(()=>{c.fillStyle='#bcff55';c.fillRect(0,0,800,450);c.fillStyle='black';c.fillText('Test '+Date.now(),100,200)},80)
- return window.synthetic=canvas.captureStream(12)
- }
-})
-await Promise.all([h.goto(url),g.goto(url)])
-const click=(p,name)=>p.getByRole('button',{name,exact:true}).click()
-async function pair(role,bad=false){
- await click(h,'Create invitation')
- const id=await h.getByLabel('Your ID',{exact:true}).inputValue()
- const secret=await h.getByLabel('One-time password',{exact:true}).inputValue()
- await click(g,role)
- await g.getByLabel('Connection ID').fill(id)
- await g.getByLabel('One-time password').fill(bad?'0'.repeat(32):secret)
- await click(g,'Connect')
-}
-try{
-await pair('AI Agent',true)
-await h.getByText(/Connection failed/).waitFor()
-await g.getByLabel('Connection ID').waitFor()
-console.log('Invalid password rejected')
-await pair('Human')
-await click(h,'Decline')
-await g.getByLabel('Connection ID').waitFor()
-assert.equal(await h.evaluate(()=>window.captures),0)
-console.log('Decline before capture passed')
-for(const role of ['Human','AI Agent']){
- await pair(role)
- await h.getByText(role+' requests access').waitFor()
- await click(h,'Approve and choose screen')
- await g.waitForFunction(()=>document.querySelector('video')?.videoWidth===800)
- await click(h,'Pause')
- await g.getByText('Host paused sharing.').waitFor()
- assert.equal(await h.evaluate(()=>window.synthetic.getVideoTracks()[0].enabled),false)
- await click(h,'Resume')
- await g.getByText('Live · view only').waitFor()
- await h.keyboard.press('Control+Shift+X')
- await g.getByLabel('Connection ID').waitFor()
- assert.equal(await h.evaluate(()=>window.synthetic.getVideoTracks()[0].readyState),'ended')
- console.log(role,'pair, stream, pause, resume and disconnect passed')
-}
-}catch(e){for(const p of [h,g])console.log((await p.locator('main').innerText()).slice(0,350));throw e}
-}finally{await browser.close()}
-})()
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const url = "http://127.0.0.1:5178/#connect";
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME || "/usr/bin/chromium",
+    args: ["--disable-background-timer-throttling"],
+  });
+  try {
+    const h = await browser.newPage(),
+      g = await browser.newPage();
+    for (const p of [h, g]) {
+      p.setDefaultTimeout(14000);
+      p.on("pageerror", (e) => console.error(e));
+      p.on("console", (m) => {
+        if (m.type() === "error") console.error(m.text().slice(0, 160));
+      });
+    }
+    await h.addInitScript(() => {
+      window.captures = 0;
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        window.captures++;
+        const canvas = document.createElement("canvas");
+        canvas.width = 800;
+        canvas.height = 450;
+        const c = canvas.getContext("2d");
+        setInterval(() => {
+          c.fillStyle = "#bcff55";
+          c.fillRect(0, 0, 800, 450);
+          c.fillStyle = "black";
+          c.fillText("Test " + Date.now(), 100, 200);
+        }, 80);
+        window.synthetic = canvas.captureStream(12);
+        const track = window.synthetic.getVideoTracks()[0];
+        track.getSettings = () => ({
+          displaySurface: "monitor",
+          width: screen.width,
+          height: screen.height,
+        });
+        return window.synthetic;
+      };
+    });
+    const calls = [];
+    await h.route("**/action", async (route) => {
+      assert.equal(route.request().headers()["x-remoq"], "a".repeat(48));
+      calls.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+    });
+    await Promise.all([h.goto(url), g.goto(url)]);
+    const click = (p, name) =>
+      p.getByRole("button", { name, exact: true }).click();
+    async function pair(role, bad = false) {
+      await click(h, "Create invitation");
+      const id = await h.getByLabel("Your ID", { exact: true }).inputValue();
+      const secret = await h
+        .getByLabel("One-time password", { exact: true })
+        .inputValue();
+      await click(g, role);
+      await g.getByLabel("Connection ID").fill(id);
+      await g
+        .getByLabel("One-time password")
+        .fill(bad ? "0".repeat(32) : secret);
+      await click(g, "Connect");
+    }
+    try {
+      await pair("AI Agent", true);
+      await h.getByText(/Connection failed/).waitFor();
+      await g.getByLabel("Connection ID").waitFor();
+      console.log("Invalid password rejected");
+      await pair("Human");
+      await click(h, "Decline");
+      await g.getByLabel("Connection ID").waitFor();
+      assert.equal(await h.evaluate(() => window.captures), 0);
+      console.log("Decline before capture passed");
+      for (const role of ["Human", "AI Agent"]) {
+        const input = role === "AI Agent";
+        if (input) {
+          await h.getByText("Optional local input companion").click();
+          await h.getByLabel("Launcher token").fill("a".repeat(48));
+        }
+        await pair(role);
+        await h.getByText(role + " requests access").waitFor();
+        await click(h, "Approve and choose screen");
+        await g.waitForFunction(
+          () => document.querySelector("video")?.videoWidth === 800,
+        );
+        const request = async () => {
+          await g.getByRole("textbox").fill("sample");
+          await click(g, "Request typing");
+          await h.getByText("Review input").waitFor();
+        };
+        if (input) {
+          await click(h, "Enable reviewed input");
+          await request();
+          await click(h, "Deny");
+          await g.getByText("Input denied or unavailable.").waitFor();
+          await request();
+          await click(h, "Review on desktop");
+        }
+        await click(h, "Pause");
+        await g.getByText("Host paused sharing.").waitFor();
+        assert.equal(
+          await h.evaluate(() => window.synthetic.getVideoTracks()[0].enabled),
+          false,
+        );
+        await click(h, "Resume");
+        await g
+          .getByText(
+            input ? "Live · input requires approval" : "Live · view only",
+          )
+          .waitFor();
+        if (input) {
+          await request();
+          await click(h, "Review on desktop");
+          await g.getByText("Input sent.").waitFor();
+          assert.deepEqual(calls, [
+            { kind: "connect" },
+            { kind: "type", text: "sample" },
+          ]);
+          g.once("dialog", (dialog) => dialog.accept());
+          await g.locator("video").click();
+          await h.getByText("Review input").waitFor();
+          await click(h, "Review on desktop");
+          await g.getByText("Input sent.").waitFor();
+          assert.equal(calls[2].kind, "click");
+          console.log(
+            "Mock companion denied, interrupted and accepted requests passed",
+          );
+        }
+        await h.keyboard.press("Control+Shift+X");
+        await g.getByLabel("Connection ID").waitFor();
+        assert.equal(
+          await h.evaluate(
+            () => window.synthetic.getVideoTracks()[0].readyState,
+          ),
+          "ended",
+        );
+        console.log(role, "pair, stream, pause, resume and disconnect passed");
+      }
+    } catch (e) {
+      for (const p of [h, g])
+        console.log((await p.locator("main").innerText()).slice(0, 350));
+      throw e;
+    }
+  } finally {
+    await browser.close();
+  }
+})();
