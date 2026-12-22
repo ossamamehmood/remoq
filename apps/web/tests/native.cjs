@@ -100,14 +100,15 @@ let host, guest, editor;
         .split("\n")[0];
       x("windowfocus", edit);
     } else {
-      await a.evaluate(async ({ BrowserWindow, screen }) => {
-        const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
+      await a.evaluate(async ({ BrowserWindow, screen, app }) => {
+        const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
         const w = (global.scratchWindow = new BrowserWindow({
           x: x + Math.floor(width / 2) - 240,
           y: y + Math.floor(height / 2) - 140,
           width: 480,
           height: 280,
           frame: false,
+          acceptFirstMouse: true,
           webPreferences: { sandbox: true, nodeIntegration: false },
         }));
         await w.loadURL(
@@ -116,6 +117,7 @@ let host, guest, editor;
               '<title>Scratch</title><textarea onclick="this.value+=&quot;click&quot;" style="position:fixed;inset:0;width:100%;height:100%"></textarea>',
             ),
         );
+        if (process.platform === "darwin") app.focus({steal:true});
         w.show();
         w.focus();
       });
@@ -129,12 +131,26 @@ let host, guest, editor;
               'document.querySelector("textarea").value',
             ),
           );
+    const diagnostics=async()=>{
+      if(linux)return;
+      const info=await a.evaluate(async ({screen})=>{
+        const w=global.scratchWindow;
+        return {display:screen.getPrimaryDisplay().bounds, scale:screen.getPrimaryDisplay().scaleFactor,
+          editor:w.getBounds(),focused:w.isFocused(),pointer:screen.getCursorScreenPoint(),field:await w.webContents.executeJavaScript("document.activeElement.tagName")}
+      });
+      console.log("scratch",JSON.stringify(info));
+    };
+    await diagnostics();
     const v = g.locator("video");
+    await v.hover();
+    await wait(550);
+    await diagnostics();
     await v.click();
     await wait(450);
     await g.keyboard.type("remoq", { delay: 90 });
     await wait(2600);
 
+    await diagnostics();
     console.log("editor received", await read());
     assert.match(await read(), /click.*remoq/);
     if (process.env.REMOQ_DURATION_TEST === "1") {
