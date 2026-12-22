@@ -357,17 +357,16 @@ export class Session {
           if (this.state.request) void this.decide(false);
         }, 20000);
         if (
-          m.kind === "click" &&
-          m.x < screen.width &&
-          m.y < screen.height &&
-          Number.isInteger(m.x) &&
-          Number.isInteger(m.y) &&
-          m.x >= 0 &&
-          m.y >= 0 &&
-          m.x < 32768 &&
-          m.y < 32768
+          m.kind === "point" &&
+          [m.u, m.v].every((n) => Number.isFinite(n) && n >= 0 && n < 1)
         )
-          this.update({ request: { kind: "click", x: m.x, y: m.y } });
+          this.update({
+            request: {
+              kind: "click",
+              x: Math.floor(m.u * screen.width),
+              y: Math.floor(m.v * screen.height),
+            },
+          });
         if (
           m.kind === "type" &&
           typeof m.text === "string" &&
@@ -383,7 +382,11 @@ export class Session {
     if (this.channel?.readyState === "open")
       this.channel.send(JSON.stringify(data));
   }
-  ask(action: Action) {
+  ask(
+    action:
+      | { kind: "point"; u: number; v: number }
+      | { kind: "type"; text: string },
+  ) {
     if (!this.host && this.state.status === "live" && this.state.control) {
       this.send(action);
       this.update({ message: "Request sent for host approval." });
@@ -393,6 +396,7 @@ export class Session {
     const settings = this.state.stream?.getVideoTracks()[0]?.getSettings();
     return (
       !!this.credential &&
+      (screen as Screen & { isExtended?: boolean }).isExtended === false &&
       settings?.displaySurface === "monitor" &&
       settings.width === screen.width &&
       settings.height === screen.height &&

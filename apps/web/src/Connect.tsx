@@ -168,8 +168,9 @@ export default function Connect() {
                   <summary>Optional local input companion</summary>
                   <p>
                     Enter the private launcher token before sharing. Hide the
-                    terminal. Share the full primary monitor at 100% scale to
-                    request input. Each request needs desktop confirmation.
+                    terminal. Use a single monitor and share the entire display
+                    at 100% scale to request input. Each request needs desktop
+                    confirmation.
                   </p>
                   <label>
                     Launcher token
@@ -283,14 +284,11 @@ export default function Connect() {
                 if (!state.control || host || paused) return;
                 const v = e.currentTarget,
                   r = v.getBoundingClientRect();
-                const x = Math.floor(
-                    ((e.clientX - r.left) * v.videoWidth) / r.width,
-                  ),
-                  y = Math.floor(
-                    ((e.clientY - r.top) * v.videoHeight) / r.height,
-                  );
-                if (window.confirm("Request a click at " + x + ", " + y + "?"))
-                  session.current?.ask({ kind: "click", x, y });
+                // WebRTC can downscale the video independently of the host display.
+                const u = (e.clientX - r.left) / r.width,
+                  vRatio = (e.clientY - r.top) / r.height;
+                if (window.confirm("Request a click here on the host screen?"))
+                  session.current?.ask({ kind: "point", u, v: vRatio });
               }}
             />
           )}
@@ -308,6 +306,8 @@ export default function Connect() {
                 text
                 <input
                   value={text}
+                  pattern="[ -~]{1,256}"
+                  title="Use printable ASCII characters only"
                   onChange={(e) => setText(e.target.value)}
                   required
                   maxLength={256}

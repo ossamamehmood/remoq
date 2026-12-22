@@ -19,6 +19,9 @@ const assert = require("node:assert/strict");
     }
     await h.addInitScript(() => {
       window.captures = 0;
+      Object.defineProperty(screen, "isExtended", {
+        get: () => !!window.multiDisplay,
+      });
       navigator.mediaDevices.getDisplayMedia = async () => {
         window.captures++;
         const canvas = document.createElement("canvas");
@@ -124,6 +127,18 @@ const assert = require("node:assert/strict");
           await click(h, "Review on desktop");
           await g.getByText("Input sent.").waitFor();
           assert.equal(calls[2].kind, "click");
+          const [cx, cy] = await h.evaluate(() => [
+            screen.width / 2,
+            screen.height / 2,
+          ]);
+          assert.ok(
+            Math.abs(calls[2].x - cx) <= 2 && Math.abs(calls[2].y - cy) <= 2,
+          );
+          await h.evaluate(() => (window.multiDisplay = true));
+          await g.getByRole("textbox").fill("blocked");
+          await click(g, "Request typing");
+          await g.waitForTimeout(300);
+          assert.equal(await h.getByText("Review input").count(), 0);
           console.log(
             "Mock companion denied, interrupted and accepted requests passed",
           );
@@ -138,6 +153,12 @@ const assert = require("node:assert/strict");
         );
         console.log(role, "pair, stream, pause, resume and disconnect passed");
       }
+      await h.clock.install();
+      await click(h, "Create invitation");
+      await h.getByLabel("Your ID", { exact: true }).waitFor();
+      await h.clock.fastForward(301000);
+      await h.getByText("Invitation expired.").waitFor();
+      console.log("Unused invitation expired");
     } catch (e) {
       for (const p of [h, g])
         console.log((await p.locator("main").innerText()).slice(0, 350));
