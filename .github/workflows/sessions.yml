@@ -29,3 +29,17 @@ jobs:
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           CHROME=/usr/bin/google-chrome node tests/pair.cjs
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test real Chrome guest and native X11 host on an isolated display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev xvfb xdotool python3-tk
+          cargo build --locked -p remoq-cli --features enigo --bin remoq-input
+          VITE_SIGNAL_HOST=127.0.0.1 VITE_SIGNAL_PORT=9012 npm run build:desktop
+          node panel.mjs
+          sed 's|https://0.peerjs.com wss://0.peerjs.com|http://127.0.0.1:9012 ws://127.0.0.1:9012|' build/panel.html > ../native/panel.html
+          (cd ../native && npm ci && node -e 'require("electron")')
+          node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 >/tmp/peer2.log 2>&1 &
+          npm run preview -- --host 127.0.0.1 --port 5178 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
+          timeout 120 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
