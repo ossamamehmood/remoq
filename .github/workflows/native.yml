@@ -1,0 +1,62 @@
+name: Native desktop
+on:
+  push:
+    branches: [native-sessions]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb
+      - run: |
+          cargo test --locked -p remoq-cli --features enigo --bin remoq-input
+          cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input
+      - run: |
+          cd apps/web
+          npm ci
+          npm audit --audit-level=high
+          npm run build:desktop
+          node panel.mjs
+          cp build/panel.html ../native/
+          cd ../native
+          npm ci
+          npm audit --audit-level=high
+          python package.py
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path apps/native/dist/Remoq-win32-x64/Remoq.exe) -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            $p.Refresh()
+            if ($p.HasExited -or $p.MainWindowTitle -notmatch 'Remoq') { throw 'Desktop launch failed' }
+            $p.MainWindowTitle
+          } finally { if (-not $p.HasExited) { $null = $p.CloseMainWindow() } }
+      - run: |
+          cd apps/native/dist
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip windows.zip Remoq-*; else tar czf "$RUNNER_OS.tar.gz" Remoq-*; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Remoq-${{ runner.os }}
+          path: |
+            apps/native/dist/*.zip
+            apps/native/dist/*.tar.gz
+          if-no-files-found: error

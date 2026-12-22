@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { invitation, Session, type Snapshot, type Role } from "./session";
 import "./connect.css";
+import { attachViewer } from "./live";
 type Launch = {
   name?: string;
   host: boolean;
@@ -29,7 +30,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
     session = useRef<Session | null>(null),
     video = useRef<HTMLVideoElement>(null);
   const [mine, rotate] = useState(invitation);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(window.remoq?.name ?? "");
+  const [grant, permission] = useState(false);
+  const [draft, compose] = useState("");
+  const [writing, write] = useState(false);
+  const [listening, listen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const native = !!window.remoq;
   const [desktop, allowDesktop] = useState(false);
   const [full, setFull] = useState(false);
   const [notice, setNotice] = useState("");
@@ -46,6 +53,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
   function start(host: boolean, initial?: Launch) {
     const identity = initial ?? (host ? mine : undefined);
     allowDesktop(false);
+    permission(false);
+    write(false);
+    compose("");
     setNotice("");
     if (host && !initial) rotate(invitation());
     const instance = new Session(
@@ -91,6 +101,37 @@ export default function Connect({ launch }: { launch?: Launch }) {
     )
       void document.exitFullscreen().catch(() => {});
   }, [state?.stream]);
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [state?.status]);
+  useEffect(() => {
+    if (
+      !host &&
+      !paused &&
+      state?.liveInput &&
+      state.stream &&
+      video.current &&
+      session.current
+    )
+      return attachViewer(video.current, session.current);
+  }, [host, paused, state?.stream, state?.liveInput]);
+  useEffect(
+    () =>
+      window.remoq?.action((cmd) => {
+        if (cmd === "disconnect") session.current?.end();
+        if (
+          ((cmd === "pause" || cmd === "message") && !paused) ||
+          (cmd === "resume" && paused)
+        )
+          session.current?.pause();
+        if (cmd === "message") write(true);
+        if (cmd === "resume") {
+          write(false);
+          setNotice("");
+        }
+      }),
+    [paused],
+  );
   function detail(label: string, value: string) {
     return (
       <label>
@@ -140,11 +181,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
     <section ref={viewer} className="connect">
       {!active ? (
         <>
-          <small>Attended sessions · WebRTC</small>
+          <small>
+            {native ? "Remoq / Desktop" : "Attended sessions · WebRTC"}
+          </small>
           <h2>Connect by ID.</h2>
-          {state && <p role="status">{state.message}</p>}
+          {(notice || state) && <p role="status">{notice || state?.message}</p>}
           <label className="display-name">
-            Your display name (optional)
+            Your display name
             <input
               maxLength={32}
               value={name}
@@ -157,6 +200,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!name.trim()) {
+                  setNotice("Enter your display name to join.");
+                  return;
+                }
                 start(false);
               }}
             >
@@ -181,9 +228,12 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   autoComplete="off"
                   spellCheck={false}
                   value={address}
-                  placeholder="Enter the host’s ID"
-                  onChange={(e) => setAddress(e.target.value.trim())}
-                  pattern="[a-fA-F0-9]{20}"
+                  placeholder="123 456 789"
+                  onChange={(e) =>
+                    setAddress(e.target.value.replace(/[\s-]/g, ""))
+                  }
+                  inputMode="numeric"
+                  pattern="([0-9]{9}|[a-fA-F0-9]{20})"
                   maxLength={20}
                 />
               </label>
@@ -194,8 +244,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   required
                   value={password}
                   autoComplete="off"
-                  onChange={(e) => setPassword(e.target.value.trim())}
-                  pattern="[a-fA-F0-9]{32}"
+                  onChange={(e) =>
+                    setPassword(e.target.value.replace(/[\s-]/g, ""))
+                  }
+                  pattern="([a-zA-Z2-9]{12}|[a-fA-F0-9]{32})"
                   maxLength={32}
                 />
               </label>
@@ -204,7 +256,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               </button>
               <p>
                 {role === "Human"
-                  ? "View the shared screen after approval."
+                  ? "Click the video to use the keyboard if the host grants control."
                   : "For agents that can operate this browser. The host sees your role and approves the session."}
               </p>
             </form>
@@ -240,14 +292,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 )}
               <div className="actions">
                 <button className="cta" onClick={() => start(true)}>
-                  Create invitation
+                  Start invitation
                 </button>
                 <button onClick={() => rotate(invitation())}>New ID</button>
               </div>
               <p>
-                Use desktop Chrome or Edge. Guests can view and record your
-                selected tab, window or display. Keep private content out of
-                view.
+                {native
+                  ? "You choose who can see or control your display. Ctrl or Cmd + Shift + X stops sharing."
+                  : "Browser hosts share video. Use the desktop host for mouse and keyboard control."}
               </p>
             </div>
           </div>
@@ -306,33 +358,147 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {detail("One-time password", state.secret)}
             </div>
           )}
+          {!host && state.status === "waiting" && (
+            <dialog
+              className="invite"
+              ref={dialog}
+              onCancel={() => session.current?.end()}
+            >
+              <small>Outgoing connection</small>
+              <h3>Waiting for approval</h3>
+              <p>Connecting to {state.id}</p>
+              <button className="stop" onClick={() => session.current?.end()}>
+                Cancel
+              </button>
+            </dialog>
+          )}
           {host && state.status === "request" && (
-            <div className="hostbox">
-              <h3>{state.role} requests access</h3>
+            <dialog
+              className="invite"
+              ref={dialog}
+              onCancel={() => session.current?.end()}
+            >
+              <small>{state.role} requests access</small>
+              <h3>
+                <bdi>{state.peerName || "Unnamed guest"}</bdi>
+              </h3>
               <p>
-                This name and role are self-reported. Everything visible in the
-                selected surface can be recorded by the guest.
+                Verify this person separately. Names and roles are
+                self-reported. Anything shared may be recorded.
               </p>
-              <label className="permission">
+              {native ? (
+                <label className="permission">
+                  <input
+                    type="checkbox"
+                    checked={grant}
+                    onChange={(e) => permission(e.target.checked)}
+                  />
+                  Allow mouse and keyboard control
+                </label>
+              ) : (
+                <label className="permission">
+                  <input
+                    type="checkbox"
+                    checked={desktop}
+                    onChange={(e) => allowDesktop(e.target.checked)}
+                  />
+                  Allow a window or an entire screen for this session
+                </label>
+              )}
+              <p>
+                {native
+                  ? grant
+                    ? "The guest can act as you. Only grant this to someone you trust."
+                    : "View only · primary display"
+                  : desktop
+                    ? "Close private windows and hide notifications."
+                    : "Tab only. Choose what to share next."}
+              </p>
+              <div className="actions">
+                <button
+                  className="stop"
+                  autoFocus
+                  onClick={() => session.current?.end()}
+                >
+                  Deny
+                </button>
+                <button
+                  className="cta"
+                  onClick={() => session.current?.accept(desktop, grant)}
+                >
+                  Accept
+                </button>
+              </div>
+            </dialog>
+          )}
+          {linked && host && (
+            <button onClick={() => write(!writing)}>Message guest</button>
+          )}
+          {linked && host && writing && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                session.current?.instruct(draft);
+                compose("");
+                write(false);
+              }}
+            >
+              <label>
+                Send to the guest viewer
                 <input
-                  type="checkbox"
-                  checked={desktop}
-                  onChange={(e) => allowDesktop(e.target.checked)}
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => compose(e.target.value)}
+                  maxLength={400}
+                  required
+                  placeholder="Type or use system dictation"
                 />
-                Allow a window or an entire screen for this session
               </label>
               <p>
-                {desktop
-                  ? "Notifications, passwords and other apps may be visible. Close sensitive content before sharing."
-                  : "Tab only. The browser will ask what to share."}
+                Visible in Remoq. Use Windows + H or macOS Dictation for voice
+                input. This does not submit to an external chat.
               </p>
-              <button
-                className="cta"
-                onClick={() => session.current?.accept(desktop)}
-              >
-                Approve and choose screen
-              </button>
-            </div>
+              <div className="actions">
+                <button className="cta" disabled={listening}>
+                  Send message
+                </button>
+                {window.remoq?.windows && paused && (
+                  <button
+                    type="button"
+                    disabled={listening}
+                    onClick={async () => {
+                      listen(true);
+                      setNotice("");
+                      try {
+                        const words = await window.remoq?.dictate();
+                        if (words) compose(words);
+                        else
+                          setNotice(
+                            "No speech detected. Check Windows speech and microphone settings or use Win + H.",
+                          );
+                      } catch {
+                        setNotice("Dictation unavailable. Use Win + H.");
+                      } finally {
+                        listen(false);
+                      }
+                    }}
+                  >
+                    {listening ? "Listening…" : "Dictate with microphone"}
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+          {!host && state.instruction && (
+            <p role="status" className="instruction">
+              Host message · {state.instruction}
+            </p>
+          )}
+          {!host && state.liveInput && !paused && !full && (
+            <p>
+              Mouse and keyboard enabled. Click the video to focus. Escape
+              releases the keyboard.
+            </p>
           )}
           {host &&
             state.status === "live" &&
@@ -367,6 +533,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
           {state.stream && (
             <video
               aria-label="Shared desktop"
+              className={state.liveInput && !host ? "interactive" : undefined}
+              tabIndex={state.liveInput && !host ? 0 : undefined}
               ref={video}
               muted
               playsInline

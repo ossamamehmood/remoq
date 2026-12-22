@@ -1,5 +1,20 @@
 /// <reference types="vite/client" />
 import type { DataConnection, Peer } from "peerjs";
+declare global {
+  interface Window {
+    remoq?: {
+      name: string;
+      windows: boolean;
+      dictate: () => Promise<string>;
+      prepare: (value: object) => void;
+      sharing: () => Promise<boolean>;
+      input: (value: object) => void;
+      pause: (paused: boolean) => void;
+      end: () => void;
+      action: (fn: (cmd: string) => void) => () => void;
+    };
+  }
+}
 export type Role = "Human" | "AI Agent";
 type State =
   | "starting"
@@ -19,6 +34,8 @@ export type Snapshot = {
   stream?: MediaStream;
   request?: Action;
   control: boolean;
+  liveInput?: boolean;
+  instruction?: string;
 };
 export type Action =
   | { kind: "click"; x: number; y: number }
@@ -27,7 +44,19 @@ const random = (n: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
-export const invitation = () => ({ id: random(10), secret: random(16) });
+export function invitation() {
+  // Rejection sampling avoids modulo bias. The ID is public and is never used as a password.
+  let n: number;
+  do {
+    n = crypto.getRandomValues(new Uint32Array(1))[0];
+  } while (n >= 4000000000);
+  const alphabet = "23456789abcdefghijkmnpqrstuvwxyz";
+  const secret = Array.from(
+    crypto.getRandomValues(new Uint8Array(12)),
+    (v) => alphabet[v & 31],
+  ).join("");
+  return { id: String(n % 1000000000).padStart(9, "0"), secret };
+}
 const bytes = new TextEncoder();
 const localBroker = import.meta.env.VITE_SIGNAL_HOST;
 const config: RTCConfiguration = {
@@ -83,6 +112,9 @@ export class Session {
   private consumed = false;
   private paused = false;
   private pending = false;
+  private epoch = 0;
+  private direct = false;
+
   private token = "";
   private credential = "";
   private requestTimer?: number;
@@ -98,11 +130,13 @@ export class Session {
     nativeInvitation = false,
     private readonly displayName = "",
   ) {
+    const credentials =
+      host && !nativeInvitation ? invitation() : { id, secret };
     this.state = {
       status: "starting",
       message: "Connecting to the rendezvous service…",
-      id: host && !nativeInvitation ? random(10) : id,
-      secret: host && !nativeInvitation ? random(16) : secret,
+      id: credentials.id,
+      secret: credentials.secret,
       role,
       control: false,
     };
@@ -314,6 +348,39 @@ export class Session {
     }
   }
   private output?: MediaStreamTrack;
+  transmit(event: object) {
+    if (
+      this.host ||
+      this.expired() ||
+      this.state.status !== "live" ||
+      !this.state.liveInput ||
+      this.channel?.readyState !== "open"
+    )
+      return;
+    if (this.channel.bufferedAmount > 32768) {
+      this.end("Connection too slow for live input.");
+      return;
+    }
+    this.send({ kind: "input", epoch: this.epoch, event });
+  }
+  instruct(message: string) {
+    if (
+      this.host &&
+      !this.expired() &&
+      this.channel?.readyState === "open" &&
+      message.trim()
+    )
+      this.send({ kind: "instruction", text: message.trim().slice(0, 400) });
+  }
+  private sync() {
+    this.send({
+      kind: "state",
+      control: !!this.token,
+      paused: this.paused,
+      direct: this.direct,
+      epoch: this.epoch,
+    });
+  }
   private forward(track: MediaStreamTrack, surface: string) {
     // Fail closed on browsers that cannot inspect each frame before transmission.
     const api = window as unknown as {
@@ -358,7 +425,7 @@ export class Session {
       );
     return output;
   }
-  async accept(allowDesktop = false) {
+  async accept(allowDesktop = false, control = false) {
     if (this.expired() || !this.host || this.state.status !== "request") return;
     this.update({
       status: "connecting",
@@ -367,6 +434,14 @@ export class Session {
         "Choose the surface you approved. Keep private content out of view.",
     });
     try {
+      if (window.remoq) {
+        allowDesktop = true;
+        window.remoq.prepare({
+          role: this.state.role,
+          name: this.state.peerName,
+          control,
+        });
+      }
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           displaySurface: allowDesktop ? "monitor" : "browser",
@@ -398,6 +473,12 @@ export class Session {
         );
         return;
       }
+      if (window.remoq) {
+        this.direct = await window.remoq.sharing();
+        if (this.expired()) return;
+        if (this.direct && (!control || surface !== "monitor"))
+          return this.end("Unexpected sharing scope.");
+      }
       const outbound = this.forward(track, surface);
       outbound.contentHint = "detail";
       const pc = this.transport();
@@ -422,7 +503,15 @@ export class Session {
     const ready = () => {
       if (this.expired() || this.state.status === "live") return;
       this.timeout(600000, "Ten-minute limit reached. Pair again to continue.");
-      this.update({ secret: "", status: "live", message: "Live · view only" });
+      this.update({
+        secret: "",
+        status: "live",
+        liveInput: this.direct,
+        message: this.direct
+          ? "Live · mouse and keyboard enabled"
+          : "Live · view only",
+      });
+      if (this.host && this.direct) this.sync();
       // Once the authenticated transport is up, discovery is no longer needed.
       this.peer?.disconnect();
     };
@@ -437,19 +526,30 @@ export class Session {
         const m = JSON.parse(e.data);
         if (!this.host) {
           if (
+            m.kind === "instruction" &&
+            typeof m.text === "string" &&
+            m.text.length <= 400
+          )
+            this.update({ instruction: m.text });
+          if (
             m.kind === "state" &&
             typeof m.paused === "boolean" &&
             typeof m.control === "boolean"
-          )
+          ) {
+            this.epoch = m.epoch;
             this.update({
+              liveInput: m.direct === true,
               control: m.control,
               status: m.paused ? "paused" : "live",
               message: m.paused
                 ? "Host paused sharing."
-                : m.control
-                  ? "Live · input requires approval"
-                  : "Live · view only",
+                : m.direct
+                  ? "Live · mouse and keyboard enabled"
+                  : m.control
+                    ? "Live · input requires approval"
+                    : "Live · view only",
             });
+          }
           if (
             this.state.status === "live" &&
             m.kind === "result" &&
@@ -458,6 +558,17 @@ export class Session {
             this.update({
               message: m.ok ? "Input sent." : "Input denied or unavailable.",
             });
+          return;
+        }
+        if (this.direct && m.kind === "input") {
+          if (
+            !this.paused &&
+            this.state.status === "live" &&
+            this.epoch === m.epoch &&
+            m.event &&
+            typeof m.event === "object"
+          )
+            window.remoq?.input(m.event);
           return;
         }
         if (
@@ -616,6 +727,8 @@ export class Session {
     )
       return;
     this.paused = !this.paused;
+    this.epoch++;
+    window.remoq?.pause(this.paused);
     if (this.paused) {
       if (this.inNative) {
         this.token = this.credential = "";
@@ -633,15 +746,18 @@ export class Session {
       request: undefined,
       message: this.paused
         ? "Paused · video blacked out"
-        : this.token
-          ? "Live · input requires approval"
-          : "Live · view only",
+        : this.direct
+          ? "Live · mouse and keyboard enabled"
+          : this.token
+            ? "Live · input requires approval"
+            : "Live · view only",
     });
-    this.send({ kind: "state", paused: this.paused, control: !!this.token });
+    this.sync();
   }
   end(message = "Disconnected.") {
     if (this.closed) return;
     this.closed = true;
+    window.remoq?.end();
     document.removeEventListener("freeze", this.freeze);
     document.removeEventListener("visibilitychange", this.checkTime);
     window.removeEventListener("focus", this.checkTime);

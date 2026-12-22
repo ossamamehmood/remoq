@@ -190,3 +190,68 @@
 .connect .panels form {
   padding: clamp(18px, 2vw, 26px);
 }
+.invite {
+  width: min(92vw, 460px);
+  padding: 28px;
+  border: 1px solid #43474a;
+  color: #f7f7f7;
+  border-radius: 20px;
+  background: #14181b;
+  box-shadow: 0 30px 90px #0009;
+}
+.invite::backdrop {
+  background: #050709ad;
+  backdrop-filter: blur(7px);
+}
+.invite h3 {
+  overflow-wrap: anywhere;
+}
+.invite button.stop {
+  padding: 12px 24px;
+}
+.connect video.interactive {
+  touch-action: none;
+  object-fit: contain;
+}
+.connect video.interactive:focus {
+  outline: 2px solid var(--lime);
+}
+.connect .instruction {
+  padding: 12px;
+  border-left: 3px solid var(--lime);
+  overflow-wrap: anywhere;
+}
+.connect .hostbox .pair input {
+  font-size: 20px;
+  letter-spacing: 0.09em;
+}
+.connect .hostbox .pair input:focus {
+  letter-spacing: normal;
+}
+html[data-panel] .connect .panels {
+  gap: 16px;
+}
+html[data-panel] header {
+  height: 58px;
+}
+html[data-panel] .connect {
+  padding-block: 18px;
+}
+html[data-panel] .connect h2 {
+  font-size: 40px;
+  letter-spacing: -1.6px;
+}
+html[data-panel] .connect h3 {
+  font-size: 23px;
+}
+html[data-panel] .connect input {
+  padding: 10px 12px;
+}
+html[data-panel] .connect p {
+  margin: 12px 0;
+  font-size: 14px;
+}
+html[data-panel] .connect .hostbox,
+html[data-panel] .connect form {
+  background: linear-gradient(150deg, #1a1e22, #111315);
+}

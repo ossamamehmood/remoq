@@ -59,7 +59,7 @@ const assert = require("node:assert/strict");
         .inputValue();
       await h.getByLabel(/Your display name/).fill("Test host");
       await g.getByLabel(/Your display name/).fill("Test guest");
-      await click(h, "Create invitation");
+      await click(h, "Start invitation");
       await h.getByText("Private invitation").waitFor();
       const id = await h.getByLabel("Your ID", { exact: true }).inputValue();
       assert.equal(id, before);
@@ -79,7 +79,7 @@ const assert = require("node:assert/strict");
       await g.getByLabel("Connection ID").waitFor();
       console.log("Invalid password rejected");
       await pair("Human");
-      await click(h, "Decline");
+      await click(h, "Deny");
       await g.getByLabel("Connection ID").waitFor();
       assert.equal(await h.evaluate(() => window.captures), 0);
       console.log("Decline before capture passed");
@@ -95,13 +95,13 @@ const assert = require("node:assert/strict");
         }
         await pair(role);
         await h.getByText(role + " requests access").waitFor();
-        await h.locator("bdi").filter({ hasText: "Test guest" }).waitFor();
+        await h.locator(".bar bdi").filter({ hasText: "Test guest" }).waitFor();
         if (input) await h.getByRole("checkbox").check();
-        await click(h, "Approve and choose screen");
+        await click(h, "Accept");
         await g.waitForFunction(
           () => document.querySelector("video")?.videoWidth === 800,
         );
-        await g.locator("bdi").filter({ hasText: "Test host" }).waitFor();
+        await g.locator(".bar bdi").filter({ hasText: "Test host" }).waitFor();
         await click(g, "Full screen");
         await g.waitForFunction(() => !!document.fullscreenElement);
         await click(g, "Exit full screen");
@@ -172,7 +172,7 @@ const assert = require("node:assert/strict");
         console.log(role, "pair, stream, pause, resume and disconnect passed");
       }
       await pair("Human");
-      await click(h, "Approve and choose screen");
+      await click(h, "Accept");
       await h.getByText(/Only browser tabs/).waitFor();
       await g.getByLabel("Connection ID").waitFor();
       assert.equal(
@@ -181,7 +181,7 @@ const assert = require("node:assert/strict");
       );
       await pair("Human");
       await h.getByRole("checkbox").check();
-      await click(h, "Approve and choose screen");
+      await click(h, "Accept");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth === 800,
       );
@@ -193,7 +193,7 @@ const assert = require("node:assert/strict");
       );
       await h.evaluate(() => (window.surface = "browser"));
       await pair("Human");
-      await click(h, "Approve and choose screen");
+      await click(h, "Accept");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth === 800,
       );
@@ -205,7 +205,7 @@ const assert = require("node:assert/strict");
       );
       console.log("Page freeze stopped the capture");
       await pair("AI Agent");
-      await click(h, "Approve and choose screen");
+      await click(h, "Accept");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth === 800,
       );
@@ -225,7 +225,7 @@ const assert = require("node:assert/strict");
         "Frame deadline closed the session without waiting for timers",
       );
       await h.clock.install();
-      await click(h, "Create invitation");
+      await click(h, "Start invitation");
       await h.getByText("Private invitation").waitFor();
       await h.clock.fastForward(301000);
       await h.getByText("Invitation expired.").waitFor();

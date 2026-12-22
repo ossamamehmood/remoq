@@ -1,0 +1,26 @@
+# Remoq desktop integration build
+
+Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the extracted folder. Keep the resources folder with the executable. This is an unsigned development build. Do not disable operating system protections to run it.
+
+1. Use the desktop application on the host. Check the suggested display name, then select Start invitation. Wait until Remoq confirms that the invitation is ready. Share the nine-digit ID and twelve-character single-use password privately with one trusted guest.
+2. The guest uses the same desktop build or a matching Remoq web build. Enter a display name, choose Human or AI Agent, enter the credentials and click Connect. An older web client may reject the new credentials.
+3. Verify the caller separately. Both the displayed name and role are self-reported. Deny unexpected requests. For view only, leave input unchecked. To allow live input, check the permission box, accept and confirm the separate system prompt. This gives the guest the ability to operate applications as you, including irreversible actions. Close private windows and try a disposable account first.
+4. Guests click the video to focus it. Escape releases keyboard focus. Select Full screen to enlarge the session. The toolbar shows the guest and lets the host pause or disconnect. Ctrl+Shift+X stops sharing globally on Windows and Linux. Use Command+Shift+X on macOS. Always disconnect before leaving.
+5. Voice / text pauses sharing and opens a private draft. Windows offers local dictation if a compatible speech recognizer is installed. Use system dictation or type on other systems. Send message delivers the draft to the connected viewer. It does not submit to a provider chat or run any commands.
+
+## Limits
+
+Requires one display and a compatible desktop to grant live input. Multiple displays and Wayland do not support live input here. Host on Windows, Linux X11 or macOS with screen recording and accessibility permission. A browser alone can view or control a consenting desktop host, but cannot grant full input into its own OS. AI guests need interactive WebRTC, focus, pointer and keyboard support. No named provider is certified. No automatic reconnection, unattended operation, audio, redaction, clipboard or file transport. Screen contents can be recorded. Stop before sensitive prompts. Sessions last up to ten minutes. PeerJS and Google STUN can observe network metadata. Restrictive NAT or firewalls can prevent direct connectivity.
+
+## Build from source
+
+Use Node 24, stable Rust and the usual Electron platform prerequisites. Install libxkbcommon development files for Linux. From the repository root run the following commands.
+
+```sh
+cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input
+(cd apps/web && npm ci && npm run build:desktop && node panel.mjs)
+cp apps/web/build/panel.html apps/native/
+(cd apps/native && npm ci && python3 package.py)
+```
+
+For local development build the input binary without --release and run npm start in apps/native. The app opens a local package resource. No local HTTP server or external browser is required.

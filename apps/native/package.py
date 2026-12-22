@@ -1,0 +1,44 @@
+"""Package a pinned Electron distribution plus the bundled local UI and Rust helper."""
+import json,hashlib,platform,sys,subprocess,shutil,os,plistlib
+from pathlib import Path
+here=Path(__file__).resolve().parent
+root=here.parents[1]
+system=sys.argv[1] if len(sys.argv)>1 else {'Windows':'win32','Darwin':'darwin','Linux':'linux'}[platform.system()]
+arch='arm64' if platform.machine().lower()=='arm64' else 'x64'
+out=here/'dist'/f'Remoq-{system}-{arch}'
+if out.exists(): raise SystemExit(f'Choose a clean build directory. Already exists: {out}')
+if len(sys.argv)>2:
+    archive=Path(sys.argv[2])
+    checks=json.loads((here/'node_modules/electron/checksums.json').read_text())
+    assert hashlib.sha256(archive.read_bytes()).hexdigest()==checks[archive.name]
+    shutil.unpack_archive(archive,out)
+else:
+    subprocess.run(['node','-e','require("electron")'],cwd=here,check=True)
+    shutil.copytree(here/'node_modules/electron/dist',out,symlinks=True)
+suffix='.exe' if system=='win32' else ''
+if system=='darwin':
+    bundle=out/'Remoq.app'
+    (out/'Electron.app').rename(bundle)
+    resources=bundle/'Contents/Resources'
+    info=bundle/'Contents/Info.plist'
+    data=plistlib.loads(info.read_bytes())
+    data.update(CFBundleName='Remoq',CFBundleDisplayName='Remoq',CFBundleIdentifier='app.remoq.desktop',CFBundleShortVersionString='1.5.0',NSScreenCaptureUsageDescription='Share the display with your approved guest.')
+    info.write_bytes(plistlib.dumps(data))
+else:
+    resources=out/'resources'
+    (out/('electron'+suffix)).rename(out/('Remoq'+suffix))
+(resources/'default_app.asar').unlink(missing_ok=True)
+dest=resources/'app'
+dest.mkdir()
+for f in ['package.json','main.cjs','preload.cjs','toolbar.html','pointer.html','bar.cjs','panel.html']:
+    shutil.copy2(here/f,dest/f)
+assert '127.0.0.1:9012' not in (dest/'panel.html').read_text()
+target=root/'target'
+if system=='win32' and platform.system()!='Windows':target=target/'x86_64-pc-windows-gnu'
+shutil.copy2(target/'release'/('remoq-input'+suffix),resources)
+shutil.copy2(root/'LICENSE',out/'REMOQ-LICENSE')
+shutil.copy2(here/'README.md',out/'README.md')
+if system=='darwin':
+    subprocess.run(['codesign','--force','--deep','-s','-',str(bundle)],check=True)
+    subprocess.run(['codesign','--verify','--deep',str(bundle)],check=True)
+print(out)

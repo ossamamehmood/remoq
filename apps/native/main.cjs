@@ -1,0 +1,423 @@
+const {
+  app,
+  BrowserWindow,
+  screen,
+  desktopCapturer,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  session,
+  powerMonitor,
+} = require("electron");
+const path = require("node:path");
+const { spawn, execFile } = require("node:child_process");
+const { hostname } = require("node:os");
+const { pathToFileURL } = require("node:url");
+let win,
+  permit,
+  active,
+  quitting = false,
+  generation = 0;
+const preload = path.join(__dirname, "preload.cjs");
+const url = (file) => pathToFileURL(path.join(__dirname, file)).href;
+function secureWindow(options) {
+  const w = new BrowserWindow({
+    ...options,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      preload,
+      backgroundThrottling: false,
+      devTools: !app.isPackaged,
+    },
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.webContents.on("will-navigate", (e) => e.preventDefault());
+  w.webContents.on("will-attach-webview", (e) => e.preventDefault());
+  w.webContents.on("render-process-gone", () => finish(true));
+  w.webContents.on("unresponsive", () => finish(true));
+  return w;
+}
+function sender(e, w, file) {
+  return (
+    !!w &&
+    !w.isDestroyed() &&
+    e.sender === w.webContents &&
+    e.senderFrame === w.webContents.mainFrame &&
+    e.senderFrame.url === url(file)
+  );
+}
+function notify(action) {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed())
+    win.webContents.send("action", action);
+}
+function stopInput(a) {
+  const child = a?.child;
+  if (!child) return;
+  a.child = null;
+  child.stdin.end('{"op":"reset"}\n');
+  setTimeout(() => {
+    if (child.exitCode === null) child.kill();
+  }, 500).unref();
+}
+function finish(tell = false) {
+  generation++;
+  permit = null;
+  const a = active;
+  if (!a) return;
+  active = null;
+  clearTimeout(a.timer);
+  a.recognizer?.kill();
+  globalShortcut.unregisterAll();
+  stopInput(a);
+  for (const w of [a.bar, a.pointer]) if (w && !w.isDestroyed()) w.destroy();
+  if (tell) notify("disconnect");
+  if (!quitting && win && !win.isDestroyed()) win.show();
+}
+function sendStatus(a) {
+  if (!a.bar.isDestroyed())
+    a.bar.webContents.send("status", {
+      name: a.name,
+      role: a.role,
+      paused: a.paused,
+      control: !!a.child,
+    });
+}
+function pause(flag) {
+  const a = active;
+  if (!a || a.paused === flag) return;
+  if (!flag) {
+    a.recognizer?.kill();
+    win.hide();
+  }
+  a.paused = flag;
+  a.epoch++;
+  if (flag) {
+    a.pointer?.hide();
+    a.child?.stdin.write('{"op":"reset"}\n');
+  }
+  sendStatus(a);
+}
+async function inputProcess(a) {
+  const binary = path.join(
+    app.isPackaged
+      ? process.resourcesPath
+      : path.resolve(__dirname, "../../target/debug"),
+    process.platform === "win32" ? "remoq-input.exe" : "remoq-input",
+  );
+  const child = spawn(binary, ["--attended"], {
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  a.child = child;
+  return new Promise((resolve) => {
+    const fail = () => {
+      resolve(false);
+      if (a === active && child === a.child) finish(true);
+    };
+    child.once("error", fail);
+    child.stdin.on("error", fail);
+    child.once("exit", fail);
+    const t = setTimeout(() => resolve(false), 6000);
+    child.stdout.once("data", (d) => {
+      clearTimeout(t);
+      resolve(d.toString().trim() === "ready");
+    });
+  });
+}
+async function approve(req, callback) {
+  const ticket = generation;
+  const wanted = permit;
+  permit = null;
+  if (
+    !wanted ||
+    Date.now() > wanted.until ||
+    active ||
+    !req.userGesture ||
+    req.audioRequested ||
+    req.frame !== win.webContents.mainFrame ||
+    req.frame.url !== url("panel.html")
+  )
+    return callback(null);
+  const single = screen.getAllDisplays().length === 1;
+  const control = wanted.control && single && !process.env.WAYLAND_DISPLAY;
+  const result = await dialog.showMessageBox(win, {
+    type: "warning",
+    title: "Remoq • Confirm access",
+    message: wanted.name + " · " + wanted.role,
+    detail: control
+      ? "Allow this guest to see your display and use your mouse and keyboard for up to 10 minutes? They can act with your permissions. Verify their identity first."
+      : "Share the entire primary display for up to 10 minutes? Notifications and private windows will be visible. Verify the caller separately.",
+    buttons: ["Deny", control ? "Allow live control" : "Share display"],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (
+    ticket !== generation ||
+    result.response !== 1 ||
+    active ||
+    Date.now() > wanted.until
+  )
+    return callback(null);
+  const display = screen.getPrimaryDisplay();
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: 0, height: 0 },
+  });
+  const source =
+    sources.find((s) => s.display_id === String(display.id)) ||
+    (single && sources.length === 1 ? sources[0] : null);
+  if (ticket !== generation || !source || active || Date.now() > wanted.until)
+    return callback(null);
+  const { x, y, width } = display.bounds;
+  const bar = secureWindow({
+    title: "Remoq session controls",
+    x: x + Math.floor((width - 510) / 2),
+    y: y + 8,
+    width: 510,
+    height: 54,
+    resizable: false,
+    frame: false,
+    alwaysOnTop: true,
+    show: false,
+    skipTaskbar: false,
+    backgroundColor: "#171b20",
+  });
+  const a = (active = {
+    ...wanted,
+    control,
+    bar,
+    display,
+    child: null,
+    paused: false,
+    epoch: 0,
+    timer: setTimeout(() => finish(true), 600000),
+    deadline: Date.now() + 600000,
+  });
+  bar.setAlwaysOnTop(true, "screen-saver");
+  bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  bar.on("minimize", () => finish(true));
+  bar.on("closed", () => {
+    if (active === a) finish(true);
+  });
+  await bar.loadFile(path.join(__dirname, "toolbar.html"));
+  if (active !== a) return callback(null);
+  bar.showInactive();
+  if (
+    !globalShortcut.register("CommandOrControl+Shift+X", () => finish(true)) &&
+    control
+  ) {
+    finish(true);
+    callback(null);
+    return;
+  }
+  if (control) {
+    if (!(await inputProcess(a)) || active !== a) {
+      finish(true);
+      dialog.showErrorBox(
+        "Input unavailable",
+        "Check Accessibility permissions on macOS or an X11 session on Linux. Start a fresh invitation.",
+      );
+      return callback(null);
+    }
+    const pointer = (a.pointer = secureWindow({
+      width: 180,
+      height: 32,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      focusable: false,
+      skipTaskbar: true,
+      show: false,
+      resizable: false,
+    }));
+    pointer.setIgnoreMouseEvents(true);
+    await pointer.loadFile(path.join(__dirname, "pointer.html"));
+    if (active !== a) return callback(null);
+    pointer.webContents.send("status", { name: a.name });
+  }
+  sendStatus(a);
+  win.hide();
+  callback({ video: source });
+}
+function relay(e, v) {
+  const a = active;
+  if (
+    !a ||
+    !a.child ||
+    a.paused ||
+    !sender(e, win, "panel.html") ||
+    !v ||
+    !a.bar.isVisible()
+  )
+    return;
+  if (Date.now() >= a.deadline || a.child.stdin.writableLength > 4096)
+    return finish(true);
+  const { op } = v;
+  if (!["key", "reset", "move", "button", "wheel"].includes(op)) return;
+  if (
+    op === "key" &&
+    (typeof v.key !== "string" ||
+      v.key.length > 16 ||
+      typeof v.down !== "boolean")
+  )
+    return;
+  if (["move", "button", "wheel"].includes(op)) {
+    if (![v.u, v.v].every((t) => Number.isFinite(t) && t >= 0 && t < 1)) return;
+    const { x, y, width, height } = a.display.bounds;
+    const px = x + Math.floor(v.u * width),
+      py = y + Math.floor(v.v * height);
+    const r = a.bar.getBounds();
+    if (
+      px >= r.x - 6 &&
+      px <= r.x + r.width + 6 &&
+      py >= r.y - 6 &&
+      py <= r.y + r.height + 6
+    ) {
+      a.child.stdin.write('{"op":"reset"}\n');
+      return;
+    }
+    a.pointer.setPosition(
+      px + 12 > width + x - 180 ? px - 182 : px + 12,
+      py > height + y - 45 ? py - 36 : py + 9,
+    );
+    if (!a.pointer.isVisible()) a.pointer.showInactive();
+  }
+  const line = JSON.stringify({
+    op,
+    key: v.key,
+    u: v.u,
+    v: v.v,
+    button: v.button,
+    down: v.down,
+    dy: v.dy,
+  });
+  if (line.length <= 220) a.child.stdin.write(line + "\n");
+}
+app.whenReady().then(() => {
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((wc, p, cb) =>
+    cb(
+      wc === win?.webContents &&
+        ["display-capture", "fullscreen", "clipboard-sanitized-write"].includes(
+          p,
+        ),
+    ),
+  );
+  ses.setDisplayMediaRequestHandler((req, cb) =>
+    approve(req, cb).catch(() => {
+      finish(true);
+      cb(null);
+    }),
+  );
+  ipcMain.on("name", (e) => {
+    e.returnValue = hostname().split(".")[0].slice(0, 32);
+  });
+  ipcMain.handle("dictate", (e) => {
+    const a = active;
+    if (
+      process.platform !== "win32" ||
+      !sender(e, win, "panel.html") ||
+      !a?.paused ||
+      !win.isFocused() ||
+      a.recognizer
+    )
+      return "";
+    // Fixed local dictation request. Neither peer content nor the transcript enters a command.
+    const engine = path.join(
+      process.env.SystemRoot,
+      "System32",
+      "WindowsPowerShell",
+      "v1.0",
+      "powershell.exe",
+    );
+    const script = `$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Speech
+$recognizer=New-Object System.Speech.Recognition.SpeechRecognitionEngine
+try {
+  $recognizer.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+  $recognizer.SetInputToDefaultAudioDevice()
+  $result=$recognizer.Recognize([TimeSpan]::FromSeconds(8))
+  if ($result) { [Console]::Write($result.Text) }
+} finally { $recognizer.Dispose() }`;
+    return new Promise((resolve) => {
+      a.recognizer = execFile(
+        engine,
+        ["-NonInteractive", "-NoProfile", "-Command", script],
+        { timeout: 16000, maxBuffer: 4096, windowsHide: true },
+        (err, text) => {
+          a.recognizer = null;
+          resolve(
+            !err && active === a && a.paused ? text.trim().slice(0, 400) : "",
+          );
+        },
+      );
+    });
+  });
+  ipcMain.on("prepare", (e, v) => {
+    if (sender(e, win, "panel.html") && !active)
+      permit = {
+        name: String(v.name || "Unnamed guest").slice(0, 32),
+        role: v.role === "AI Agent" ? "AI Agent" : "Human",
+        control: v.control === true,
+        until: Date.now() + 60000,
+      };
+  });
+  ipcMain.handle(
+    "sharing",
+    (e) => sender(e, win, "panel.html") && !!active?.child,
+  );
+  ipcMain.on("pause", (e, flag) => {
+    if (sender(e, win, "panel.html")) pause(!!flag);
+  });
+  ipcMain.on("end", (e) => {
+    if (sender(e, win, "panel.html")) finish();
+  });
+  ipcMain.on("input", relay);
+  ipcMain.on("command", (e, cmd) => {
+    if (!sender(e, active?.bar, "toolbar.html")) return;
+    if (cmd === "stop") finish(true);
+    if (cmd === "pause" || cmd === "resume") {
+      pause(cmd === "pause");
+      notify(cmd);
+    }
+    if (cmd === "message") {
+      pause(true);
+      notify("message");
+      win.show();
+      win.focus();
+    }
+  });
+  for (const event of [
+    "display-added",
+    "display-removed",
+    "display-metrics-changed",
+  ])
+    screen.on(event, () => finish(true));
+  for (const event of ["suspend", "lock-screen"])
+    powerMonitor.on(event, () => finish(true));
+  win = secureWindow({
+    width: 1060,
+    height: 834,
+    minWidth: 480,
+    minHeight: 590,
+    title: "Remoq",
+    backgroundColor: "#0c0e10",
+    autoHideMenuBar: true,
+  });
+  win.removeMenu();
+  win.on("closed", () => {
+    quitting = true;
+    finish();
+    app.quit();
+  });
+  win.webContents.on("did-start-navigation", () => finish());
+  win.loadFile(path.join(__dirname, "panel.html"));
+});
+app.on("before-quit", () => {
+  quitting = true;
+  finish();
+});
