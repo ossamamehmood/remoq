@@ -281,16 +281,63 @@ export class Session {
       await this.pc.setRemoteDescription({ type: "answer", sdp });
     }
   }
+  private output?: MediaStreamTrack;
+  private forward(track: MediaStreamTrack) {
+    // Fail closed on browsers that cannot inspect each frame before transmission.
+    const api = window as unknown as {
+      MediaStreamTrackProcessor: new (options: { track: MediaStreamTrack }) => {
+        readable: ReadableStream<VideoFrame>;
+      };
+      MediaStreamTrackGenerator: new (options: {
+        kind: "video";
+      }) => MediaStreamTrack & { writable: WritableStream<VideoFrame> };
+    };
+    const source = new api.MediaStreamTrackProcessor({ track });
+    const output = (this.output = new api.MediaStreamTrackGenerator({
+      kind: "video",
+    }));
+    const until = performance.now() + 600000;
+    const wall = Date.now() + 600000;
+    const filter = new TransformStream<VideoFrame, VideoFrame>({
+      transform: (frame, controller) => {
+        if (
+          this.expired() ||
+          performance.now() >= until ||
+          Date.now() >= wall ||
+          (!this.credential && track.getSettings().displaySurface !== "browser")
+        ) {
+          frame.close();
+          this.end("Sharing ended. Create a new invitation.");
+          return;
+        }
+        if (this.paused) {
+          frame.close();
+          return;
+        }
+        controller.enqueue(frame);
+      },
+    });
+    void source.readable
+      .pipeThrough(filter)
+      .pipeTo(output.writable)
+      .then(
+        () => this.end(),
+        () => this.end("Video forwarding stopped."),
+      );
+    return output;
+  }
   async accept() {
     if (this.expired() || !this.host || this.state.status !== "request") return;
     this.update({
       status: "connecting",
       secret: this.state.secret,
-      message: "Choose one window. Never share passwords or private content.",
+      message:
+        "Choose a browser tab. Never share passwords or private content.",
     });
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
+          displaySurface: this.credential ? "monitor" : "browser",
           frameRate: { ideal: 24, max: 30 },
           width: { ideal: this.credential ? screen.width : 1600 },
         },
@@ -303,16 +350,26 @@ export class Session {
       this.update({ stream });
       const [track] = stream.getVideoTracks();
       track.onended = () => this.end("Screen sharing stopped.");
-      track.contentHint = "detail";
+      if (
+        !this.credential &&
+        track.getSettings().displaySurface !== "browser"
+      ) {
+        this.end("Only browser tabs can be shared. Create a new invitation.");
+        return;
+      }
+      const outbound = this.forward(track);
+      outbound.contentHint = "detail";
       const pc = this.transport();
       pc.ondatachannel = (e) => this.bindChannel(e.channel);
       await pc.setRemoteDescription({ type: "offer", sdp: this.offer });
-      pc.addTrack(track, stream);
+      pc.addTrack(outbound, new MediaStream([outbound]));
       await pc.setLocalDescription(await pc.createAnswer());
       await gather(pc);
       await this.sendSignal(pc.localDescription!.sdp);
     } catch {
-      this.end("Sharing was cancelled or unavailable. No session is active.");
+      this.end(
+        "Sharing was cancelled or unavailable. Use current desktop Chrome or Edge.",
+      );
     }
   }
   private bindChannel(channel: RTCDataChannel) {
@@ -526,6 +583,7 @@ export class Session {
       this.action?.abort();
       clearTimeout(this.requestTimer);
     }
+    if (this.output) this.output.enabled = !this.paused;
     this.state.stream
       ?.getVideoTracks()
       .forEach((t) => (t.enabled = !this.paused));
@@ -547,6 +605,7 @@ export class Session {
     document.removeEventListener("visibilitychange", this.checkTime);
     window.removeEventListener("focus", this.checkTime);
     clearTimeout(this.timer);
+    this.output?.stop();
     this.state.stream?.getTracks().forEach((t) => t.stop());
     this.channel?.close();
     this.pc?.close();

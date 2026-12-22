@@ -37,7 +37,7 @@ const assert = require("node:assert/strict");
         window.synthetic = canvas.captureStream(12);
         const track = window.synthetic.getVideoTracks()[0];
         track.getSettings = () => ({
-          displaySurface: "monitor",
+          displaySurface: window.surface || "browser",
           width: screen.width,
           height: screen.height,
         });
@@ -78,6 +78,10 @@ const assert = require("node:assert/strict");
       console.log("Decline before capture passed");
       for (const role of ["Human", "AI Agent"]) {
         const input = role === "AI Agent";
+        await h.evaluate(
+          (value) => (window.surface = value),
+          input ? "monitor" : "browser",
+        );
         if (input) {
           await h.getByText("Optional local input companion").click();
           await h.getByLabel("Launcher token").fill("a".repeat(48));
@@ -153,6 +157,15 @@ const assert = require("node:assert/strict");
         );
         console.log(role, "pair, stream, pause, resume and disconnect passed");
       }
+      await pair("Human");
+      await click(h, "Approve and choose screen");
+      await h.getByText(/Only browser tabs/).waitFor();
+      await g.getByLabel("Connection ID").waitFor();
+      assert.equal(
+        await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
+        "ended",
+      );
+      await h.evaluate(() => (window.surface = "browser"));
       await pair("Human");
       await click(h, "Approve and choose screen");
       await g.waitForFunction(

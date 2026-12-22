@@ -18,7 +18,7 @@ import {
   Scan,
 } from "lucide-react";
 const repo = "https://github.com/ossamamehmood/remoq",
-  release = repo + "/releases/download/v1.2.0/";
+  release = repo + "/releases/latest/download/";
 const systems = [
   {
     icon: Monitor,
@@ -129,7 +129,7 @@ function Preview() {
 function Downloads() {
   return (
     <section>
-      <small>Desktop preview · 1.2.0</small>
+      <small>Desktop downloads</small>
       <h2>Choose your platform.</h2>
       <p>
         Each package includes the local agent command. Check your system
@@ -152,7 +152,7 @@ function Downloads() {
       <div className="actions">
         <a href={release + "remoq.exe"}>Windows CLI only ↗</a>
         <a href={release + "SHA256SUMS.txt"}>SHA-256 checksums ↗</a>
-        <a href={repo + "/releases/tag/v1.2.0"}>Release notes ↗</a>
+        <a href={repo + "/releases/latest"}>Release notes ↗</a>
       </div>
     </section>
   );
@@ -233,7 +233,7 @@ function Security() {
       {[
         [
           "Who can connect?",
-          "A local MCP client launches the server. Remoq opens no remote listener. A hosted chat cannot connect directly. Your client may forward the results to its provider.",
+          "A local MCP client launches the server. The desktop app opens no remote listener. Connect by ID is a separate, view-only browser session. A hosted chat cannot connect directly. Your client may forward the results to its provider.",
         ],
         [
           "What can an agent see?",

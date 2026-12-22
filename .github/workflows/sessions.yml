@@ -1,7 +1,8 @@
 name: Attended desktop tests
 on:
   push:
-    branches: [attended-sessions]
+    branches: [main, attended-sessions]
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read

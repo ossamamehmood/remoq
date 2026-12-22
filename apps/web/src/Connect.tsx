@@ -98,8 +98,8 @@ export default function Connect() {
     <section className="connect">
       {!active ? (
         <>
-          <small>Attended sessions · development build</small>
-          <h2>Connect a desktop.</h2>
+          <small>Attended sessions · WebRTC</small>
+          <h2>Connect by ID.</h2>
           {state && <p role="status">{state.message}</p>}
           <div className="panels">
             <form
@@ -158,7 +158,7 @@ export default function Connect() {
             </form>
             <div className="hostbox">
               <ShieldCheck />
-              <h3>Share this desktop</h3>
+              <h3>Share a browser tab</h3>
               <p>
                 Give someone a single-use ID and password. Confirm who they are
                 separately before you choose what to share.
@@ -187,9 +187,9 @@ export default function Connect() {
                 Create invitation
               </button>
               <p>
-                Browser sharing is view only. Input requires a separately
-                started local companion and individual approvals. Close private
-                windows first. Screens are unmasked.
+                Use desktop Chrome or Edge. Guests can view and record your
+                selected tab, including any page you open there. Keep private
+                information out of that tab.
               </p>
             </div>
           </div>
@@ -234,8 +234,8 @@ export default function Connect() {
             <div className="hostbox">
               <h3>{state.role} requests access</h3>
               <p>
-                Share one window where possible. Everything visible in the
-                selected surface can be recorded by the guest.
+                Choose a dedicated tab with no sensitive content. Everything
+                visible in the selected surface can be recorded by the guest.
               </p>
               <button className="cta" onClick={() => session.current?.accept()}>
                 Approve and choose screen
