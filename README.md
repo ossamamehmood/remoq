@@ -1,22 +1,22 @@
 # Remoq
 
-> **Development branch** — [Test Human and AI Agent connections](docs/sessions/README.md). These changes are separate from the published installers.
+> [Connect by ID](https://remoq.vercel.app/#connect) to share a dedicated browser tab with an approved human or browser agent. [Session guide](docs/sessions/README.md)
 
 [![Remoq motion preview. Click to play the film with sound.](apps/web/public/film/highlight.webp)](https://remoq.vercel.app/#film)
 
-[Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.2.0) · [Security](SECURITY.md)
+[Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.3.0) · [Security](SECURITY.md)
 
 Remoq connects a local MCP client to an attended desktop. You approve the connection and each screenshot, click or line of text separately. Sessions expire after ten minutes. The browser preview demonstrates setup without connecting to your computer.
 
-## Install the preview
+## Install Remoq
 
 Download your package and compare its SHA-256 with the release checksums before running it.
 
 | Platform | Package | Start |
 | --- | --- | --- |
-| Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/Remoq-Setup-x64.exe) or [portable CLI](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/remoq.exe) | Install for the current user, open Remoq, then select Open control center. The installer is unsigned. |
-| macOS Intel and Apple silicon | [Universal archive](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/Remoq-macOS-universal.tar.gz) | Extract, move Remoq.app to Applications and open it. Ad hoc signing does not provide Apple notarization. Gatekeeper may block the build. Check Accessibility, Screen Recording and Automation permissions. |
-| Linux x64, X11 | [Linux archive](https://github.com/ossamamehmood/remoq/releases/download/v1.2.0/Remoq-Linux-x64.tar.gz) | Extract and run `./desktop` in the folder. Install xdg-utils, zenity, imagemagick and xdotool. Requires a modern glibc distribution. Wayland sessions are unsupported. |
+| Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/download/v1.3.0/Remoq-Setup-x64.exe) or [portable CLI](https://github.com/ossamamehmood/remoq/releases/download/v1.3.0/remoq.exe) | Install for the current user, open Remoq, then select Open control center. The installer is unsigned. |
+| macOS Intel and Apple silicon | [Universal archive](https://github.com/ossamamehmood/remoq/releases/download/v1.3.0/Remoq-macOS-universal.tar.gz) | Extract, move Remoq.app to Applications and open it. Ad hoc signing does not provide Apple notarization. Gatekeeper may block the build. Check Accessibility, Screen Recording and Automation permissions. |
+| Linux x64, X11 | [Linux archive](https://github.com/ossamamehmood/remoq/releases/download/v1.3.0/Remoq-Linux-x64.tar.gz) | Extract and run `./desktop` in the folder. Install xdg-utils, zenity, imagemagick and xdotool. Requires a modern glibc distribution. Wayland sessions are unsupported. |
 
 ## Connect
 
@@ -26,7 +26,7 @@ Download your package and compare its SHA-256 with the release checksums before 
 4. Use `remoq_screenshot`, `remoq_click` with x and y, or `remoq_type` with 1–256 printable ASCII characters. Review the target and exact text before approving. Focus, display scaling and keyboard layouts can affect input.
 5. Use `remoq_disconnect` or stop the server process in your client. Closing the setup page alone leaves the server running.
 
-Hosted chats cannot connect directly. This preview has no relay, remote pairing or human-to-human remote desktop. The installed Windows launcher checks stable GitHub releases only. Preview, portable and Unix upgrades are manual.
+Browser guests can view a selected tab after approval. Hosted chats need browser access to join. Full desktop control remains local to the MCP client. The installed Windows launcher checks stable GitHub releases only. Portable and Unix upgrades are manual.
 
 ## Build
 

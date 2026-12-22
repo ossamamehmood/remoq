@@ -178,6 +178,22 @@ const assert = require("node:assert/strict");
         "ended",
       );
       console.log("Page freeze stopped the capture");
+      await pair("AI Agent");
+      await click(h, "Approve and choose screen");
+      await g.waitForFunction(
+        () => document.querySelector("video")?.videoWidth === 800,
+      );
+      await h.evaluate(() => {
+        window.originalNow = Date.now;
+        Date.now = () => window.originalNow() + 601000;
+      });
+      await g.getByLabel("Connection ID").waitFor();
+      assert.equal(
+        await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
+        "ended",
+      );
+      await h.evaluate(() => { Date.now = window.originalNow; });
+      console.log("Frame deadline closed the session without waiting for timers");
       await h.clock.install();
       await click(h, "Create invitation");
       await h.getByLabel("Your ID", { exact: true }).waitFor();

@@ -1,6 +1,6 @@
 # Testing attended desktop connections
 
-This branch is for disposable test desktops. The public v1.2.0 installer does not include this connection screen. [Research and release plan](PLAN.md) · [Review findings](REVIEW.md)
+Open [Connect by ID](https://remoq.vercel.app/#connect) or use the control center link. The public site supports attended, view-only tab sharing. Skip the source build and start at step 1 below when using the website. [Research and release plan](PLAN.md) · [Review findings](REVIEW.md)
 
 ## Start a browser host or viewer
 
@@ -17,12 +17,12 @@ Open http://127.0.0.1:4173/#connect in current desktop Chrome. Each test machine
 
 1. The host creates an invitation and sends the ID and password privately. Verify the caller over a separate trusted channel. Anyone with both values can request access. The invitation expires in five minutes or after one attempt.
 2. The guest selects Human or AI Agent, enters the host ID and password, and chooses Connect. The role is a label supplied by the caller. Both roles receive identical permissions.
-3. The host checks the request and chooses a single test window in the browser picker. The guest can see and record everything shared. Audio, clipboard sync and file transfer are disabled.
+3. The host checks the request and chooses a dedicated browser tab in the browser picker. The guest can see and record everything shared. Audio, clipboard sync and file transfer are disabled.
 4. Pause stops new visible frames. A guest may retain prior frames. Use Disconnect, the browser's stop-sharing control, or Ctrl+Shift+X while the page is focused. A dropped connection requires a new invitation. The intended limit is ten minutes.
 
 Default discovery uses public PeerJS and Google STUN. Participants and infrastructure can observe network metadata. Direct connections can fail across restrictive networks. There is no TURN fallback. Never expose the local HTTP service to other machines.
 
-## Optional reviewed input
+## Experimental reviewed input for isolated local development only
 
 On an isolated host with the existing Rust desktop prerequisites, run these commands from the checkout root.
 

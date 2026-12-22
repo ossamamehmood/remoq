@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- Added Connect by ID to the control center and website with human and agent guest labels.
+- Limited public sessions to approved, view-only browser tabs. Added per-frame expiry checks and pause, resume and disconnect controls.
+
 ## 1.2.0 preview
 
 - Added macOS and Linux X11 adapters, a local control center and a five-page website with an interactive demo.
