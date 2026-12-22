@@ -80,7 +80,9 @@ let host, guest, editor;
     );
     console.log("Real desktop stream and active control");
     await a.evaluate(({ screen }) => {
-      screen.emit("display-metrics-changed", {}, screen.getPrimaryDisplay(), ["workArea"]);
+      screen.emit("display-metrics-changed", {}, screen.getPrimaryDisplay(), [
+        "workArea",
+      ]);
     });
     if (linux) {
       editor = spawn("/usr/bin/python3", [path.join(__dirname, "scratch.py")], {
@@ -103,21 +105,22 @@ let host, guest, editor;
       await a.evaluate(async ({ BrowserWindow, screen, app }) => {
         const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
         const w = (global.scratchWindow = new BrowserWindow({
-          x: x + Math.floor(width / 2) - 240,
-          y: y + Math.floor(height / 2) - 140,
+          x: x + 24,
+          y: y + height - 370,
           width: 480,
           height: 280,
           frame: false,
           acceptFirstMouse: true,
+          alwaysOnTop: true,
           webPreferences: { sandbox: true, nodeIntegration: false },
         }));
         await w.loadURL(
           "data:text/html," +
             encodeURIComponent(
-              '<title>Scratch</title><textarea onclick="this.value+=&quot;click&quot;" style="position:fixed;inset:0;width:100%;height:100%"></textarea>',
+              '<title>Scratch</title><textarea onclick="this.value+=&quot;click&quot;" style="position:fixed;inset:0;width:100%;height:100%;background:#12d477"></textarea>',
             ),
         );
-        if (process.platform === "darwin") app.focus({steal:true});
+        if (process.platform === "darwin") app.focus({ steal: true });
         w.show();
         w.focus();
       });
@@ -131,21 +134,83 @@ let host, guest, editor;
               'document.querySelector("textarea").value',
             ),
           );
-    const diagnostics=async()=>{
-      if(linux)return;
-      const info=await a.evaluate(async ({screen})=>{
-        const w=global.scratchWindow;
-        return {display:screen.getPrimaryDisplay().bounds, scale:screen.getPrimaryDisplay().scaleFactor,
-          editor:w.getBounds(),focused:w.isFocused(),pointer:screen.getCursorScreenPoint(),field:await w.webContents.executeJavaScript("document.activeElement.tagName")}
+    const diagnostics = async () => {
+      if (linux) return;
+      const info = await a.evaluate(async ({ screen }) => {
+        const w = global.scratchWindow;
+        return {
+          display: screen.getPrimaryDisplay().bounds,
+          scale: screen.getPrimaryDisplay().scaleFactor,
+          editor: w.getBounds(),
+          focused: w.isFocused(),
+          pointer: screen.getCursorScreenPoint(),
+          field: await w.webContents.executeJavaScript(
+            "document.activeElement.tagName",
+          ),
+        };
       });
-      console.log("scratch",JSON.stringify(info));
+      console.log("scratch", JSON.stringify(info));
     };
     await diagnostics();
     const v = g.locator("video");
-    await v.hover();
+    // Aim at pixels from the synthetic editor in the actual incoming stream.
+    // Avoid center clicks into unrelated OS dialogs on hosted desktops.
+    const clickEditor = async () => {
+      if (linux) return v.click();
+      const handle = await g.waitForFunction(
+        () => {
+          const el = document.querySelector("video");
+          if (!el?.videoWidth) return false;
+          const canvas = document.createElement("canvas");
+          canvas.width = 320;
+          canvas.height = Math.round((320 * el.videoHeight) / el.videoWidth);
+          const c = canvas.getContext("2d");
+          c.drawImage(el, 0, 0, canvas.width, canvas.height);
+          const data = c.getImageData(0, 0, canvas.width, canvas.height).data;
+          const green = (x, y) => {
+            const i = 4 * (y * 320 + x);
+            return (
+              data[i] < 50 &&
+              data[i + 1] > 185 &&
+              Math.abs(data[i + 2] - 119) < 25
+            );
+          };
+          const r = el.getBoundingClientRect();
+          const w = Math.min(
+              r.width,
+              (r.height * el.videoWidth) / el.videoHeight,
+            ),
+            h = (w * el.videoHeight) / el.videoWidth;
+          for (let y = canvas.height - 24; y > 12; y -= 4)
+            for (let x = 18; x < 160; x += 4) {
+              if (
+                green(x, y) &&
+                green(x - 8, y) &&
+                green(x + 8, y) &&
+                green(x, y - 8) &&
+                green(x, y + 8)
+              ) {
+                const px = (r.width - w) / 2 + (w * x) / 320,
+                  py = (r.height - h) / 2 + (h * y) / canvas.height;
+                if (r.y + py < innerHeight - 4 && r.y + py > 4)
+                  return { x: px, y: py };
+              }
+            }
+          return false;
+        },
+        null,
+        { timeout: 14000, polling: 150 },
+      );
+      const position = await handle.jsonValue();
+      console.log("Found synthetic editor in live video", position);
+      await v.hover({ position });
+      await wait(200);
+      await v.click({ position, delay: 100 });
+    };
+    await v.scrollIntoViewIfNeeded();
     await wait(550);
     await diagnostics();
-    await v.click();
+    await clickEditor();
     await wait(450);
     await g.keyboard.type("remoq", { delay: 90 });
     await wait(2600);
@@ -154,9 +219,11 @@ let host, guest, editor;
     console.log("editor received", await read());
     assert.match(await read(), /click.*remoq/);
     if (process.env.REMOQ_DURATION_TEST === "1") {
-      console.log("Checking the live session after the previous ten-minute boundary");
+      console.log(
+        "Checking the live session after the previous ten-minute boundary",
+      );
       await wait(610000);
-      await v.click();
+      await clickEditor();
       await wait(450);
       await g.keyboard.type("later", { delay: 90 });
       await wait(1200);
@@ -171,7 +238,7 @@ let host, guest, editor;
     assert.doesNotMatch(await read(), /blocked/);
     await button(bar, "Resume");
     await g.getByText("Live · mouse and keyboard enabled").waitFor();
-    await v.click();
+    await clickEditor();
     await wait(450);
     await g.keyboard.type("again", { delay: 90 });
     await wait(800);
