@@ -9,9 +9,15 @@ import {
   Play,
   X,
 } from "lucide-react";
-import { Session, type Snapshot, type Role } from "./session";
+import { invitation, Session, type Snapshot, type Role } from "./session";
 import "./connect.css";
-type Launch = { host: boolean; role: Role; id: string; secret: string };
+type Launch = {
+  name?: string;
+  host: boolean;
+  role: Role;
+  id: string;
+  secret: string;
+};
 export default function Connect({ launch }: { launch?: Launch }) {
   const [role, setRole] = useState<Role>("Human"),
     [address, setAddress] = useState(""),
@@ -22,18 +28,34 @@ export default function Connect({ launch }: { launch?: Launch }) {
     [copied, copy] = useState(""),
     session = useRef<Session | null>(null),
     video = useRef<HTMLVideoElement>(null);
+  const [mine, rotate] = useState(invitation);
+  const [name, setName] = useState("");
+  const [desktop, allowDesktop] = useState(false);
+  const [full, setFull] = useState(false);
+  const [notice, setNotice] = useState("");
+  const viewer = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const changed = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
   const host = session.current?.host;
   const active = state && state.status !== "closed";
   const linked = state?.status === "live" || state?.status === "paused";
   const paused = state?.status === "paused";
   function start(host: boolean, initial?: Launch) {
+    const identity = initial ?? (host ? mine : undefined);
+    allowDesktop(false);
+    setNotice("");
+    if (host && !initial) rotate(invitation());
     const instance = new Session(
       host,
       set,
       initial?.role ?? role,
-      initial?.id ?? address.trim().toLowerCase(),
-      initial?.secret ?? password.trim().toLowerCase(),
-      !!initial,
+      identity?.id ?? address.trim().toLowerCase(),
+      identity?.secret ?? password.trim().toLowerCase(),
+      !!identity,
+      initial?.name ?? name,
     );
     session.current = instance;
     setPassword("");
@@ -62,6 +84,12 @@ export default function Connect({ launch }: { launch?: Launch }) {
   }, []);
   useEffect(() => {
     if (video.current) video.current.srcObject = state?.stream ?? null;
+    if (
+      !state?.stream &&
+      document.fullscreenElement === viewer.current &&
+      document.fullscreenElement
+    )
+      void document.exitFullscreen().catch(() => {});
   }, [state?.stream]);
   function detail(label: string, value: string) {
     return (
@@ -109,12 +137,22 @@ export default function Connect({ launch }: { launch?: Launch }) {
       </section>
     );
   return (
-    <section className="connect">
+    <section ref={viewer} className="connect">
       {!active ? (
         <>
           <small>Attended sessions · WebRTC</small>
           <h2>Connect by ID.</h2>
           {state && <p role="status">{state.message}</p>}
+          <label className="display-name">
+            Your display name (optional)
+            <input
+              maxLength={32}
+              value={name}
+              autoComplete="off"
+              placeholder="Name shown to the other participant"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
           <div className="panels">
             <form
               onSubmit={(e) => {
@@ -172,38 +210,44 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </form>
             <div className="hostbox">
               <ShieldCheck />
-              <h3>Share a browser tab</h3>
+              <h3>Share your screen</h3>
+              {detail("Your ID", mine.id)}
+              {detail("Your invitation password", mine.secret)}
               <p>
-                Give someone a single-use ID and password. Confirm who they are
-                separately before you choose what to share.
+                Start the invitation, then share these credentials privately.
+                Verify the caller separately.
               </p>
-              {location.hostname === "127.0.0.1" && (
-                <details>
-                  <summary>Optional local input companion</summary>
-                  <p>
-                    Enter the private launcher token before sharing. Hide the
-                    terminal. Use a single monitor and share the entire display
-                    at 100% scale to request input. Each request needs desktop
-                    confirmation.
-                  </p>
-                  <label>
-                    Launcher token
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      value={token}
-                      onChange={(e) => setToken(e.target.value)}
-                    />
-                  </label>
-                </details>
-              )}
-              <button className="cta" onClick={() => start(true)}>
-                Create invitation
-              </button>
+              {location.hostname === "127.0.0.1" &&
+                document.documentElement.dataset.panel !== "local" && (
+                  <details>
+                    <summary>Optional local input companion</summary>
+                    <p>
+                      Enter the private launcher token before sharing. Hide the
+                      terminal. Use a single monitor and share the entire
+                      display at 100% scale to request input. Each request needs
+                      desktop confirmation.
+                    </p>
+                    <label>
+                      Launcher token
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={token}
+                        onChange={(e) => setToken(e.target.value)}
+                      />
+                    </label>
+                  </details>
+                )}
+              <div className="actions">
+                <button className="cta" onClick={() => start(true)}>
+                  Create invitation
+                </button>
+                <button onClick={() => rotate(invitation())}>New ID</button>
+              </div>
               <p>
                 Use desktop Chrome or Edge. Guests can view and record your
-                selected tab, including any page you open there. Keep private
-                information out of that tab.
+                selected tab, window or display. Keep private content out of
+                view.
               </p>
             </div>
           </div>
@@ -217,9 +261,26 @@ export default function Connect({ launch }: { launch?: Launch }) {
         <>
           <div className="bar">
             <b>
-              {host ? "Sharing" : "Guest"} / {state.role}
+              {host ? "Host" : "Guest"} / {state.role}{" "}
+              {state.peerName && <bdi> · {state.peerName}</bdi>}
             </b>
             <span role="status">{state.message}</span>
+            {!host && linked && (
+              <button
+                onClick={async () => {
+                  try {
+                    if (full) await document.exitFullscreen();
+                    else await viewer.current!.requestFullscreen();
+                  } catch {
+                    setNotice(
+                      "Full screen is unavailable here. Use your browser’s full-screen command.",
+                    );
+                  }
+                }}
+              >
+                {full ? "Exit full screen" : "Full screen"}
+              </button>
+            )}
             {host && linked && (
               <button onClick={() => session.current?.pause()}>
                 {paused ? <Play /> : <Pause />}
@@ -231,7 +292,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {host && state.status === "request" ? "Decline" : "Disconnect"}
             </button>
           </div>
-          {linked && (
+          {notice && <p role="status">{notice}</p>}
+          {linked && !full && (
             <p>
               Ctrl + Shift + X disconnects while this page has focus. Sessions
               last up to ten minutes.
@@ -248,10 +310,26 @@ export default function Connect({ launch }: { launch?: Launch }) {
             <div className="hostbox">
               <h3>{state.role} requests access</h3>
               <p>
-                Choose a dedicated tab with no sensitive content. Everything
-                visible in the selected surface can be recorded by the guest.
+                This name and role are self-reported. Everything visible in the
+                selected surface can be recorded by the guest.
               </p>
-              <button className="cta" onClick={() => session.current?.accept()}>
+              <label className="permission">
+                <input
+                  type="checkbox"
+                  checked={desktop}
+                  onChange={(e) => allowDesktop(e.target.checked)}
+                />
+                Allow a window or an entire screen for this session
+              </label>
+              <p>
+                {desktop
+                  ? "Notifications, passwords and other apps may be visible. Close sensitive content before sharing."
+                  : "Tab only. The browser will ask what to share."}
+              </p>
+              <button
+                className="cta"
+                onClick={() => session.current?.accept(desktop)}
+              >
                 Approve and choose screen
               </button>
             </div>

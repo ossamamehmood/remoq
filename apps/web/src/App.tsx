@@ -26,7 +26,7 @@ const systems = [
     arch: "x64",
     file: "Remoq-Setup-x64.exe",
     setup:
-      "Run setup as a standard user. Open Remoq from Start, then choose Open control center.",
+      "Run setup as a standard user. Open Remoq from Start, then choose Start invitation or connect with the host’s ID.",
     note: "Includes the agent CLI. Windows may warn about an unsigned publisher.",
   },
   {
@@ -233,7 +233,7 @@ function Security() {
       {[
         [
           "Who can connect?",
-          "A local MCP client launches the server. The desktop app opens no remote listener. Connect by ID is a separate, view-only browser session. A hosted chat cannot connect directly. Your client may forward the results to its provider.",
+          "A local MCP client launches the server. The desktop app opens no remote listener. Connect by ID starts view-only. The optional local companion requires individual approval for every click and text request. A hosted chat cannot connect directly. Your client may forward the results to its provider.",
         ],
         [
           "What can an agent see?",

@@ -19,7 +19,21 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --workspace
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: bash packaging/unix.sh
+      - run: |
+          cd apps/web
+          if [ "$RUNNER_OS" = macOS ]; then
+            export CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+            export PANEL="../../Remoq-macOS-universal/Remoq.app/Contents/MacOS/desktop"
+          else
+            export CHROME=/usr/bin/google-chrome
+            export PANEL="../../Remoq-Linux-x64/desktop"
+          fi
+          node tests/panel.cjs
+          if [ "$RUNNER_OS" = Linux ]; then PACKAGED=1 node tests/host.cjs; fi
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -57,6 +71,9 @@ jobs:
           cargo build --locked --release --target x86_64-pc-windows-gnu
           mkdir -p dist
           cp target/x86_64-pc-windows-gnu/release/{remoq,desktop}.exe dist/
+          (cd apps/web && node panel.mjs)
+          cp apps/web/build/panel.html dist/
+          cp apps/web/host.mjs dist/reviewed-host.mjs
           docker run --rm -v "$PWD/packaging:/packaging:ro" -v "$PWD/dist:/dist" debian:trixie-slim sh -ec 'apt-get update && apt-get install -y nsis && makensis /packaging/windows.nsi'
           cd dist
           sha256sum Remoq-Setup-x64.exe remoq.exe > SHA256SUMS.txt

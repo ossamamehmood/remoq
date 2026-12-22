@@ -3,7 +3,77 @@
 mod setup;
 #[cfg(not(windows))]
 fn main() -> std::io::Result<()> {
-    setup::open()
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--setup")) {
+        return setup::open();
+    }
+    #[cfg(target_os = "macos")]
+    let opener = "/usr/bin/open";
+    #[cfg(target_os = "linux")]
+    let opener = "/usr/bin/xdg-open";
+    let exe = std::env::current_exe()?;
+    #[cfg(target_os = "macos")]
+    let panel = exe.with_file_name("..").join("Resources/panel.html");
+    #[cfg(target_os = "linux")]
+    let panel = exe.with_file_name("panel.html");
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        time::{Duration, Instant},
+    };
+    let page = std::fs::read(panel)?;
+    // Serve just the package resource. No commands, user data, or credential endpoints.
+    let listener = TcpListener::bind(("127.0.0.1", 0))?;
+    let addr = listener.local_addr()?;
+    listener.set_nonblocking(true)?;
+    let url = format!("http://{addr}/");
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--print-url")) {
+        println!("{url}");
+        std::io::stdout().flush()?;
+    } else {
+        std::process::Command::new(opener).arg(&url).spawn()?;
+    }
+    let deadline = Instant::now() + Duration::from_secs(45);
+    while Instant::now() < deadline {
+        let mut conn = match listener.accept() {
+            Ok((stream, _)) => stream,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        conn.set_nonblocking(false)?;
+        conn.set_read_timeout(Some(Duration::from_secs(2)))?;
+        conn.set_write_timeout(Some(Duration::from_secs(4)))?;
+        let mut hdr = [0u8; 8192];
+        let mut n = 0;
+        while n < hdr.len() && !hdr[..n].ends_with(b"\r\n\r\n") && Instant::now() < deadline {
+            match conn.read(&mut hdr[n..]) {
+                Ok(0) | Err(_) => break,
+                Ok(count) => n += count,
+            }
+        }
+        let request = std::str::from_utf8(&hdr[..n]).unwrap_or_default();
+        if !request.starts_with("GET / HTTP/1.1\r\n")
+            || !request.ends_with("\r\n\r\n")
+            || !request
+                .lines()
+                .any(|l| l.eq_ignore_ascii_case(&format!("Host: {addr}")))
+        {
+            let _ = conn.write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+            continue;
+        }
+        write!(
+            conn,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+            page.len()
+        )?;
+        return conn.write_all(&page);
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        "Open the Remoq app again to load the panel",
+    ))
 }
 #[cfg(windows)]
 fn main() {
@@ -244,7 +314,7 @@ mod ui {
         let n = unsafe { GetWindowTextW(GetDlgItem(hwnd, id), value.as_mut_ptr(), 128) };
         String::from_utf16_lossy(&value[..n as usize])
             .trim()
-            .to_ascii_lowercase()
+            .to_string()
     }
     fn fresh(hwnd: HWND) {
         if let (Some(id), Some(password)) = (random::<10>(), random::<16>()) {
@@ -266,8 +336,8 @@ mod ui {
         }
     }
     fn launch(hwnd: HWND, host: bool) -> Result<(), &'static str> {
-        let id = field(hwnd, if host { 10 } else { 14 });
-        let secret = field(hwnd, if host { 11 } else { 15 });
+        let id = field(hwnd, if host { 10 } else { 14 }).to_ascii_lowercase();
+        let secret = field(hwnd, if host { 11 } else { 15 }).to_ascii_lowercase();
         if id.len() != 20
             || secret.len() != 32
             || !id
@@ -278,7 +348,11 @@ mod ui {
             return Err("Enter the 20-character ID and 32-character password from your host.");
         }
         let agent = !host && unsafe { SendMessageW(GetDlgItem(hwnd, 16), BM_GETCHECK, 0, 0) } == 1;
-        let body = serde_json::json!({"host":host,"role":if agent{"AI Agent"}else{"Human"},"id":id,"secret":secret});
+        let name = field(hwnd, 23);
+        if name.encode_utf16().count() > 32 || name.chars().any(char::is_control) {
+            return Err("Use a display name of up to 32 characters.");
+        }
+        let body = serde_json::json!({"name":name,"host":host,"role":if agent{"AI Agent"}else{"Human"},"id":id,"secret":secret});
         let key = random::<24>().ok_or("Secure randomness unavailable.")?;
         let url = super::handoff::serve(key, body.to_string())
             .map_err(|_| "Cannot start the local session page.")?;
@@ -420,7 +494,7 @@ mod ui {
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 842,
-                542,
+                582,
                 null_mut(),
                 null_mut(),
                 instance,
@@ -511,7 +585,7 @@ mod ui {
             );
             draw(
                 "STATIC",
-                "Share a browser tab",
+                "Share your screen",
                 24,
                 84,
                 376,
@@ -620,7 +694,7 @@ mod ui {
                 "STATIC",
                 "View only   /   Chrome or Edge handles approval, tab selection and video. Keep the session page open.\r\nDisconnect in that page to stop sharing. Closing this launcher or creating a new ID does not stop an active session.",
                 24,
-                418,
+                457,
                 772,
                 60,
                 0,
@@ -628,6 +702,19 @@ mod ui {
                 15,
                 400,
             );
+            draw(
+                "STATIC",
+                "Your display name (optional)",
+                24,
+                410,
+                245,
+                34,
+                0,
+                0,
+                16,
+                500,
+            );
+            draw("EDIT", "", 270, 406, 300, 30, 23, edit, 16, 500);
             fresh(hwnd);
             ShowWindow(hwnd, SW_SHOW);
             start(hwnd, false);

@@ -1,47 +1,36 @@
-# Testing attended desktop connections
+# Attended sharing and browser agents
 
-Open [Connect by ID](https://remoq.vercel.app/#connect) or use the control center link. The public site supports attended, view-only tab sharing. Skip the source build and start at step 1 below when using the website. [Research and release plan](PLAN.md) · [Review findings](REVIEW.md)
+## Host or join
 
-## Start a browser host or viewer
+1. Open [Connect by ID](https://remoq.vercel.app/#connect), Remoq.app on macOS, the Windows launcher or `./desktop` from the extracted Linux folder. Use a current desktop Chrome or Edge browser for hosting. Use System Settings on macOS to grant screen recording to the browser when prompted.
+2. Enter an optional display name. Remoq generates a random ID and a one-time password. Start the invitation and wait for the private invitation screen. Share the pair privately with the intended guest. Never send a launcher token or local URL.
+3. The guest opens Connect, enters the host ID and password, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
+4. Sharing defaults to a browser tab. To share a window or desktop, check **Allow a window or an entire screen for this session**, approve, then choose the correct surface in the browser. Turn off notifications and close private applications first. There is no automatic masking. Sharing the display can expose passwords and other windows. A guest can record what they see. The app does not share audio, synchronize clipboards or transfer files.
+5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
+6. Invitations expire after five minutes or one attempt. Sessions end after ten minutes or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
 
-Use Node 22 in a checkout of the attended-sessions branch. Run these commands on each test machine.
+A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google STUN. Those services and participants can observe network metadata. Direct WebRTC can fail on restrictive networks. There is no relay or unattended reconnect.
 
-```sh
-cd apps/web
-npm ci
-npm run build
-npm run preview -- --host 127.0.0.1 --port 4173
-```
+## Optional host companion for reviewed input
 
-Open http://127.0.0.1:4173/#connect in current desktop Chrome. Each test machine opens its own local copy. Keep the server bound to loopback.
+The normal viewer cannot send input. An owner at the computer can explicitly start the bundled companion with Node.js 22. Run it as an ordinary user. Use a single display, 100% display scaling and 100% browser zoom. Try a disposable desktop first. Multiple monitors and HiDPI displays may remain view-only. Linux input requires X11, Zenity and xdotool. Mac input requires Accessibility and Automation permissions.
 
-1. The host creates an invitation and sends the ID and password privately. Verify the caller over a separate trusted channel. Anyone with both values can request access. The invitation expires in five minutes or after one attempt.
-2. The guest selects Human or AI Agent, enters the host ID and password, and chooses Connect. The role is a label supplied by the caller. Both roles receive identical permissions.
-3. The host checks the request and chooses a dedicated browser tab in the browser picker. The guest can see and record everything shared. Audio, clipboard sync and file transfer are disabled.
-4. Pause stops new visible frames. A guest may retain prior frames. Use Disconnect, the browser's stop-sharing control, or Ctrl+Shift+X while the page is focused. A dropped connection requires a new invitation. The intended limit is ten minutes.
+| System | Launch command |
+| --- | --- |
+| Windows PowerShell | `node "$env:LOCALAPPDATA\Programs\Remoq\reviewed-host.mjs"` |
+| macOS Terminal | `node /Applications/Remoq.app/Contents/Resources/reviewed-host.mjs` |
+| Linux terminal in the extracted folder | `node ./reviewed-host.mjs` |
 
-Default discovery uses public PeerJS and Google STUN. Participants and infrastructure can observe network metadata. Direct connections can fail across restrictive networks. There is no TURN fallback. Never expose the local HTTP service to other machines.
+Open the printed loopback address on the host. Expand **Optional local input companion**, enter the private launcher token and hide the terminal. Create the invitation there. Use the regular website for the guest. When the request arrives, allow a screen, then choose the entire monitor. Select **Enable reviewed input** and confirm locally. If the button is absent the browser or display does not qualify.
 
-## Experimental reviewed input for isolated local development only
+The guest may propose a left click or up to 256 printable ASCII characters. Check the coordinates or text. Choose Deny or Review on desktop, switch to the intended window within three seconds and inspect the separate OS prompt. Deny if focus or the target is uncertain. Never approve security prompts, shell commands or secrets. Pause cancels queued requests. An action already delivered to the OS cannot be recalled. Ctrl+C stops the companion. Stop browser sharing separately. Restart the companion before another input session.
 
-On an isolated host with the existing Rust desktop prerequisites, run these commands from the checkout root.
+## Muse, Dots, Duet and other agents
 
-```sh
-cargo build --release --locked --bin remoq
-cd apps/web
-npm ci
-npm run build
-npm run host
-```
+A provider needs an interactive WebRTC browser that can view video, fill forms and handle confirmations. A hosted chat alone is insufficient. These named clients have no verified end-to-end integration here. A phone can only direct an existing agent session if the provider supports it. The host must remain present. Do not send account credentials or private launcher tokens to an agent.
 
-Use the printed loopback URL on the host. Expand Optional local input companion, enter the private launcher token and hide the terminal before creating the invitation. Never send this token to a guest. Restart the launcher for a new input session.
+For a first trial, open a blank editor on a disposable desktop and ask a browser agent to identify its title. If the host enabled input, ask it to propose typing a harmless word. Verify the target before approving. The separate local MCP tools use stdio on the same computer as the desktop.
 
-Use a single disposable display at 100% scaling and browser zoom. Full monitor capture is required for coordinate mapping. The browser must report one non-extended screen with matching dimensions. Close private apps and disable notifications. Choose Enable reviewed input and confirm on the desktop. The guest may propose one click or up to 256 printable ASCII characters. Inspect the request, choose Deny or Review on desktop, switch to the intended window within three seconds and check the native prompt. Deny if focus or target is uncertain. Pause cancels queued requests. Actions already delivered to the OS cannot be recalled. Ctrl+C in the launcher stops the companion. Stop video separately.
+## Verification
 
-## Agent compatibility
-
-A browser agent needs its own interactive WebRTC desktop browser, video perception, form interaction and access to the invitation. The guest needs no native Remoq program when using a hosted copy of this frontend. Test with harmless synthetic data. The browser tests automate the UI, without invoking a named model. ChatGPT Dots, Claude Duet, Grok, Muse and Hermes have no verified end-to-end session here. Local MCP clients can launch `remoq agent mcp` on the same machine as the controlled desktop. Stdio alone does not bridge a hosted chat to a remote computer.
-
-## Reproduce tests
-
-The [workflow](../../.github/workflows/sessions.yml) starts a private loopback broker and two Chrome contexts with synthetic canvas capture and an intercepted companion. The test uses browser WebRTC and requires local ICE connectivity. No network policy changes are required by the app. After building the binary and web assets on Linux, run `node tests/host.cjs` from apps/web for the separate real companion denial checks. Test accepted native input manually on isolated OS desktops before promotion.
+[Session tests](../../.github/workflows/sessions.yml) use a private broker, two browser contexts, synthetic video and a simulated companion. [Packaging checks](../../.github/workflows/ci.yml) exercise the installed Windows controls, packaged Mac and Linux panels with simulated signaling, and a real Linux companion denial path. They do not establish named-agent support, performance under WAN conditions or OS input accuracy on a particular desktop.

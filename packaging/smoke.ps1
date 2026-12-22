@@ -5,7 +5,7 @@ if (Test-Path $dir) { throw 'Run this test on a clean Windows runner.' }
 function Install-Remoq {
     $setup = Start-Process $installer -ArgumentList '/S' -Wait -PassThru
     if ($setup.ExitCode -ne 0) { throw 'Install failed' }
-    foreach ($file in 'remoq.exe','desktop.exe') {
+    foreach ($file in 'remoq.exe','desktop.exe','panel.html','reviewed-host.mjs') {
         if ((Get-FileHash "dist\$file").Hash -ne (Get-FileHash "$dir\$file").Hash) {
             throw "Unexpected installed file $file"
         }
@@ -43,7 +43,7 @@ public static class RemoqWindow {
     $connectionId = [RemoqWindow]::Read($window,10)
     $password = [RemoqWindow]::Read($window,11)
     if ($connectionId -notmatch '^[a-f0-9]{20}$' -or $password -notmatch '^[a-f0-9]{32}$') { throw "Invalid host credential lengths $($connectionId.Length), $($password.Length)" }
-    foreach ($control in 12,13,14,15,16,17,18,19) {
+    foreach ($control in 12,13,14,15,16,17,18,19,23) {
         if ([RemoqWindow]::GetDlgItem($window,$control) -eq [IntPtr]::Zero) { throw 'Missing connection control' }
     }
     [RemoqWindow]::Click($window,13)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Added Mac and Linux connection panels, optional display names, host-approved whole-screen sharing and a full-screen viewer.
+- Included a separately launched Node companion for reviewed click and text requests.
+- Added platform panel, permission, display-source and full-screen tests.
+
 ## 1.3.1
 
 - Windows now opens directly to host credentials, guest fields and a Human or AI Agent choice. Kept MCP configuration available separately.

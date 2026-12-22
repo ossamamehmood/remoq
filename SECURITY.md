@@ -1,4 +1,6 @@
-# Remoq preview security
+# Remoq security
+
+Browser sharing starts view-only. Names and roles do not verify identity. An entire screen requires additional consent and can include sensitive windows. Use a dedicated tab whenever possible. The optional Node companion binds only to loopback and checks origin, host and a private token. It requires separate desktop approval for each supported action. Never expose its address, token or terminal to the guest. See the [session guide](docs/sessions/README.md).
 
 Run Remoq as an ordinary user. Only configure trusted local MCP clients. A program already running under your account may have other ways to control the desktop. Remoq does not sandbox other applications.
 

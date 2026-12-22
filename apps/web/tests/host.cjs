@@ -3,10 +3,18 @@ const { spawn } = require("node:child_process");
 const assert = require("node:assert/strict");
 const { createInterface } = require("node:readline");
 (async () => {
-  const child = spawn(process.execPath, ["host.mjs"], {
-    env: { ...process.env, DISPLAY: "", WAYLAND_DISPLAY: "" },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  const child = spawn(
+    process.execPath,
+    [
+      process.env.PACKAGED
+        ? "../../Remoq-Linux-x64/reviewed-host.mjs"
+        : "host.mjs",
+    ],
+    {
+      env: { ...process.env, DISPLAY: "", WAYLAND_DISPLAY: "" },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
   try {
     const lines = createInterface({ input: child.stdout })[
       Symbol.asyncIterator
@@ -28,7 +36,12 @@ const { createInterface } = require("node:readline");
         })
       ).status;
     }
-    assert.equal((await fetch(origin)).status, 200);
+    const res = await fetch(origin);
+    assert.equal(res.status, 200);
+    if (process.env.PACKAGED) {
+      assert.match(await res.text(), /data-panel="reviewed"/);
+      assert.equal((await fetch(origin + "/remoq")).status, 404);
+    }
     assert.equal(
       await post("connect", { origin: "https://invalid.example" }),
       403,

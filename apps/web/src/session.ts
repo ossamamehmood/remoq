@@ -15,6 +15,7 @@ export type Snapshot = {
   id: string;
   secret: string;
   role: Role;
+  peerName?: string;
   stream?: MediaStream;
   request?: Action;
   control: boolean;
@@ -26,6 +27,7 @@ const random = (n: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
+export const invitation = () => ({ id: random(10), secret: random(16) });
 const bytes = new TextEncoder();
 const localBroker = import.meta.env.VITE_SIGNAL_HOST;
 const config: RTCConfiguration = {
@@ -94,6 +96,7 @@ export class Session {
     id = "",
     secret = "",
     nativeInvitation = false,
+    private readonly displayName = "",
   ) {
     this.state = {
       status: "starting",
@@ -248,11 +251,20 @@ export class Session {
   private async sendSignal(sdp: string) {
     const { role, secret } = this.state;
     const tag = await proof(secret, this.body(sdp, role, this.host));
-    if (!this.expired()) this.signal!.send(JSON.stringify({ role, sdp, tag }));
+    const name = this.displayName
+      .trim()
+      .replace(/[\p{Cc}\p{Cf}]/gu, "")
+      .slice(0, 32);
+    // Optional metadata is independently authenticated for older peers.
+    const nameTag = name
+      ? await proof(secret, JSON.stringify(["remoq-name", tag, name]))
+      : undefined;
+    if (!this.expired())
+      this.signal!.send(JSON.stringify({ role, sdp, tag, name, nameTag }));
   }
   private async receiveSignal(data: unknown) {
     if (typeof data !== "string" || data.length > 48000) return this.fail();
-    const { role, sdp, tag } = JSON.parse(data);
+    const { role, sdp, tag, name = "", nameTag } = JSON.parse(data);
     if (
       !["Human", "AI Agent"].includes(role) ||
       typeof sdp !== "string" ||
@@ -269,6 +281,25 @@ export class Session {
       this.expired()
     )
       return this.fail();
+    if (
+      typeof name !== "string" ||
+      name.length > 32 ||
+      /[\p{Cc}\p{Cf}]/u.test(name)
+    )
+      return this.fail();
+    if (
+      name &&
+      (typeof nameTag !== "string" ||
+        nameTag.length !== 44 ||
+        !(await proof(
+          this.state.secret,
+          JSON.stringify(["remoq-name", tag, name]),
+          nameTag,
+        )))
+    )
+      return this.fail();
+    if (this.expired()) return;
+    this.update({ peerName: name });
     if (this.host) {
       this.offer = sdp;
       this.update({
@@ -283,7 +314,7 @@ export class Session {
     }
   }
   private output?: MediaStreamTrack;
-  private forward(track: MediaStreamTrack) {
+  private forward(track: MediaStreamTrack, surface: string) {
     // Fail closed on browsers that cannot inspect each frame before transmission.
     const api = window as unknown as {
       MediaStreamTrackProcessor: new (options: { track: MediaStreamTrack }) => {
@@ -305,7 +336,7 @@ export class Session {
           this.expired() ||
           performance.now() >= until ||
           Date.now() >= wall ||
-          (!this.credential && track.getSettings().displaySurface !== "browser")
+          track.getSettings().displaySurface !== surface
         ) {
           frame.close();
           this.end("Sharing ended. Create a new invitation.");
@@ -327,20 +358,22 @@ export class Session {
       );
     return output;
   }
-  async accept() {
+  async accept(allowDesktop = false) {
     if (this.expired() || !this.host || this.state.status !== "request") return;
     this.update({
       status: "connecting",
       secret: this.state.secret,
       message:
-        "Choose a browser tab. Never share passwords or private content.",
+        "Choose the surface you approved. Keep private content out of view.",
     });
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
-          displaySurface: this.credential ? "monitor" : "browser",
+          displaySurface: allowDesktop ? "monitor" : "browser",
           frameRate: { ideal: 24, max: 30 },
-          width: { ideal: this.credential ? screen.width : 1600 },
+          width: {
+            ideal: this.credential ? screen.width : allowDesktop ? 1920 : 1600,
+          },
         },
         audio: false,
       });
@@ -351,14 +384,21 @@ export class Session {
       this.update({ stream });
       const [track] = stream.getVideoTracks();
       track.onended = () => this.end("Screen sharing stopped.");
+      const surface = track.getSettings().displaySurface;
       if (
-        !this.credential &&
-        track.getSettings().displaySurface !== "browser"
+        !surface ||
+        !(
+          allowDesktop ? ["browser", "window", "monitor"] : ["browser"]
+        ).includes(surface)
       ) {
-        this.end("Only browser tabs can be shared. Create a new invitation.");
+        this.end(
+          allowDesktop
+            ? "Could not verify the shared surface. Try Chrome or Edge."
+            : "Only browser tabs can be shared without extra approval. Create a new invitation.",
+        );
         return;
       }
-      const outbound = this.forward(track);
+      const outbound = this.forward(track, surface);
       outbound.contentHint = "detail";
       const pc = this.transport();
       pc.ondatachannel = (e) => this.bindChannel(e.channel);

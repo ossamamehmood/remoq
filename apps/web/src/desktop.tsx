@@ -4,6 +4,12 @@ import Connect from "./Connect";
 import "./index.css";
 
 async function launch() {
+  if (
+    ["local", "reviewed"].includes(document.documentElement.dataset.panel ?? "")
+  ) {
+    createRoot(document.getElementById("root")!).render(<Connect />);
+    return;
+  }
   const key = location.hash.slice(1);
   history.replaceState(null, "", "/");
   if (!/^[a-f0-9]{48}$/.test(key)) throw Error();

@@ -6,15 +6,22 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { extname } from "node:path";
+// Installed companions can only start the matching local CLI from the package.
+const packaged = import.meta.url.endsWith("/reviewed-host.mjs");
+const nativeDir = packaged
+  ? process.platform === "darwin"
+    ? "../MacOS/"
+    : "./"
+  : "../../target/release/";
 const binary = fileURLToPath(
   new URL(
-    "../../target/release/remoq" + (process.platform === "win32" ? ".exe" : ""),
+    nativeDir + (process.platform === "win32" ? "remoq.exe" : "remoq"),
     import.meta.url,
   ),
 );
 await access(binary);
-const base = new URL("./dist/", import.meta.url);
-await access(new URL("index.html", base));
+const base = new URL(packaged ? "./" : "./dist/", import.meta.url);
+await access(new URL(packaged ? "panel.html" : "index.html", base));
 const key = randomBytes(24).toString("hex");
 let session,
   pending,
@@ -91,6 +98,18 @@ const server = http.createServer(
     if (req.headers.host !== authority) return send(403);
     try {
       if (req.method === "GET") {
+        if (packaged) {
+          if (req.url !== "/") return send(404);
+          const panel = await readFile(new URL("panel.html", base), "utf8");
+          res.setHeader("X-Frame-Options", "DENY");
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          return send(
+            200,
+            panel
+              .replace('data-panel="local"', 'data-panel="reviewed"')
+              .replace("connect-src https:", "connect-src 'self' https:"),
+          );
+        }
         const path = req.url === "/" ? "index.html" : req.url.slice(1);
         const mime = types[extname(path)];
         if (!mime || !/^((assets|film)\/)?[a-zA-Z0-9_.-]+$/.test(path))
@@ -118,6 +137,7 @@ const server = http.createServer(
       for await (const chunk of req) body += chunk;
       const { kind, x, y, text } = JSON.parse(body);
       if (kind === "stop") {
+        used = true;
         stop();
         return send(204);
       }

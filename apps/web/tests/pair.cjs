@@ -54,8 +54,15 @@ const assert = require("node:assert/strict");
     const click = (p, name) =>
       p.getByRole("button", { name, exact: true }).click();
     async function pair(role, bad = false) {
+      const before = await h
+        .getByLabel("Your ID", { exact: true })
+        .inputValue();
+      await h.getByLabel(/Your display name/).fill("Test host");
+      await g.getByLabel(/Your display name/).fill("Test guest");
       await click(h, "Create invitation");
+      await h.getByText("Private invitation").waitFor();
       const id = await h.getByLabel("Your ID", { exact: true }).inputValue();
+      assert.equal(id, before);
       const secret = await h
         .getByLabel("One-time password", { exact: true })
         .inputValue();
@@ -88,10 +95,17 @@ const assert = require("node:assert/strict");
         }
         await pair(role);
         await h.getByText(role + " requests access").waitFor();
+        await h.locator("bdi").filter({ hasText: "Test guest" }).waitFor();
+        if (input) await h.getByRole("checkbox").check();
         await click(h, "Approve and choose screen");
         await g.waitForFunction(
           () => document.querySelector("video")?.videoWidth === 800,
         );
+        await g.locator("bdi").filter({ hasText: "Test host" }).waitFor();
+        await click(g, "Full screen");
+        await g.waitForFunction(() => !!document.fullscreenElement);
+        await click(g, "Exit full screen");
+        await g.waitForFunction(() => !document.fullscreenElement);
         const request = async () => {
           await g.getByRole("textbox").fill("sample");
           await click(g, "Request typing");
@@ -165,6 +179,18 @@ const assert = require("node:assert/strict");
         await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
         "ended",
       );
+      await pair("Human");
+      await h.getByRole("checkbox").check();
+      await click(h, "Approve and choose screen");
+      await g.waitForFunction(
+        () => document.querySelector("video")?.videoWidth === 800,
+      );
+      assert.equal(await h.getByText("Enable reviewed input").count(), 0);
+      await h.evaluate(() => (window.surface = "window"));
+      await g.getByLabel("Connection ID").waitFor();
+      console.log(
+        "Explicit monitor approval, full screen and source switch cutoff passed",
+      );
       await h.evaluate(() => (window.surface = "browser"));
       await pair("Human");
       await click(h, "Approve and choose screen");
@@ -192,11 +218,15 @@ const assert = require("node:assert/strict");
         await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
         "ended",
       );
-      await h.evaluate(() => { Date.now = window.originalNow; });
-      console.log("Frame deadline closed the session without waiting for timers");
+      await h.evaluate(() => {
+        Date.now = window.originalNow;
+      });
+      console.log(
+        "Frame deadline closed the session without waiting for timers",
+      );
       await h.clock.install();
       await click(h, "Create invitation");
-      await h.getByLabel("Your ID", { exact: true }).waitFor();
+      await h.getByText("Private invitation").waitFor();
       await h.clock.fastForward(301000);
       await h.getByText("Invitation expired.").waitFor();
       console.log("Unused invitation expired");

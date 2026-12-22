@@ -41,13 +41,15 @@ next:
   ClearErrors
   File "../dist/remoq.exe"
   File "../dist/desktop.exe"
+  File "../dist/panel.html"
+  File "../dist/reviewed-host.mjs"
   IfErrors failed
   Delete "$INSTDIR\remoq.previous"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Remoq.lnk" "$INSTDIR\desktop.exe"
   CreateShortcut "$DESKTOP\Remoq.lnk" "$INSTDIR\desktop.exe"
   WriteRegStr HKCU "${ARP}" "DisplayName" "Remoq"
-  WriteRegStr HKCU "${ARP}" "DisplayVersion" "1.3.1"
+  WriteRegStr HKCU "${ARP}" "DisplayVersion" "1.4.0"
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   IfSilent silent launch
 silent:
@@ -75,6 +77,8 @@ Section "Uninstall"
   Abort
   Delete "$SMPROGRAMS\Remoq.lnk"
   Delete "$DESKTOP\Remoq.lnk"
+  Delete "$INSTDIR\panel.html"
+  Delete "$INSTDIR\reviewed-host.mjs"
   Delete "$INSTDIR\desktop.exe"
   Delete "$INSTDIR\remoq.previous"
   Delete "$INSTDIR\Uninstall.exe"

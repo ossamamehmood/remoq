@@ -48,7 +48,7 @@ fn handle(mut socket: TcpStream, authority: &str, key: &str, body: &str) -> io::
     } else if request.starts_with("GET / HTTP/1.1\r\n") {
         write!(
             socket,
-            "HTTP/1.1 200 OK\r\n{headers}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n\r\n<!doctype html><meta charset=utf-8><title>Remoq · Session</title><style>{CSS}</style><header><strong>Remoq</strong> View-only tab sharing</header><main id=root>Opening session…</main><script>{JS}</script>"
+            "HTTP/1.1 200 OK\r\n{headers}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n\r\n<!doctype html><meta charset=utf-8><title>Remoq · Session</title><style>{CSS}</style><header><strong>Remoq</strong> Attended sharing</header><main id=root>Opening session…</main><script>{JS}</script>"
         )?;
     } else {
         write!(socket, "HTTP/1.1 403 Forbidden\r\n{headers}\r\n\r\n")?;
