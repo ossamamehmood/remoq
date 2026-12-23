@@ -11,7 +11,7 @@ const rooms = new Map();
 const MiB = 1024 * 1024;
 const sockets = new WebSocketServer({
   server, maxPayload: 192 * 1024, perMessageDeflate: false,
-  verifyClient: ({origin}) => ["null", "https://remoq.vercel.app"].includes(origin) ||
+  verifyClient: ({origin}) => ["file://", "https://remoq.vercel.app"].includes(origin) ||
     (!process.env.VERCEL && ["http://127.0.0.1:5194", "http://127.0.0.1:5178"].includes(origin))
 });
 let windowStart = Date.now(), traffic = 0;
