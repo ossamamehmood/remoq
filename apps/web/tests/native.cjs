@@ -64,6 +64,19 @@ let host, guest, editor;
     if (process.env.FORCE_RELAY) await h.getByText(/Encrypted relay via Vercel/).waitFor();
     console.log("Pair reached permission dialog");
     await h.getByRole("checkbox").check();
+    if (!process.env.FORCE_RELAY) {
+      // Drop the initial grant notification to verify guest-initiated sync.
+      await h.evaluate(() => {
+        const send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function (value) {
+          if (this.label === "remoq" && typeof value === "string" && JSON.parse(value).kind === "state") {
+            RTCDataChannel.prototype.send = send;
+            return;
+          }
+          return send.call(this,value);
+        };
+      });
+    }
     await button(h, "Accept");
     await g
       .getByText("Live · mouse and keyboard enabled")

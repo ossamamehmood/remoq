@@ -858,11 +858,13 @@ export class Session {
           : "Live · view only",
       });
       if (this.host && this.direct) this.sync();
+      // Either endpoint can observe open first. Request the authoritative
+      // state once the guest has installed its receiver as well.
+      if (!this.host && !this.relay) this.send({kind:"permissions"});
       // Once the authenticated transport is up, discovery is no longer needed.
       this.peer?.disconnect();
     };
     channel.onopen = ready;
-    if (channel.readyState === "open") ready();
     channel.onclose = () => this.end("Disconnected.");
     channel.onerror = this.fail;
     channel.onmessage = (e) => {
@@ -871,6 +873,10 @@ export class Session {
       try {
         if (channel !== this.channel) return;
         const m = JSON.parse(e.data);
+        if (this.host && m.kind === "permissions") {
+          if (this.direct && !this.state.recovering) this.sync();
+          return;
+        }
         if (this.host && !this.relay && m.kind === "resync") {
           if (!this.state.recovering) this.suspend("guest WebRTC interrupted");
           this.recoveryTimer ??= window.setTimeout(() =>
@@ -972,6 +978,7 @@ export class Session {
         this.end("Invalid message.");
       }
     };
+    if (channel.readyState === "open") ready();
   }
   private send(data: object) {
     if (this.channel?.readyState === "open")
