@@ -19,6 +19,33 @@ type Launch = {
   id: string;
   secret: string;
 };
+function Diagnostics({session}: {session: Session}) {
+  const [report, show] = useState("");
+  const [label, setLabel] = useState("Copy diagnostics");
+  const refresh = () => {
+    const value = session.trace.report();
+    show(value);
+    setLabel("Copy diagnostics");
+    return value;
+  };
+  return (
+    <details className="relay" onToggle={event => { if (event.currentTarget.open) refresh(); }}>
+      <summary>Connection diagnostics</summary>
+      <p>Local network events only. IP addresses, names, invitation details and relay credentials are excluded.</p>
+      <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{report}</pre>
+      <div className="actions">
+        <button type="button" onClick={refresh}>Refresh</button>
+        <button type="button" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(refresh());
+            setLabel("Copied");
+          } catch { setLabel("Select and copy the text above"); }
+        }}>{label}</button>
+      </div>
+    </details>
+  );
+}
+
 export default function Connect({ launch }: { launch?: Launch }) {
   const [role, setRole] = useState<Role>("Human"),
     [address, setAddress] = useState(""),
@@ -288,6 +315,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           )}
           <h2>Connect by ID.</h2>
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
+          {state?.status === "closed" && session.current && <Diagnostics session={session.current} />}
           <div className="session-hint">
             <ShieldCheck aria-hidden="true" />
             <span>{native
@@ -309,6 +337,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
           <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Never enter your invitation password here. Close this section to connect directly.</p>
+            <button type="button" onClick={() => {
+              const fields = relay.current?.querySelectorAll("input");
+              if (!fields) return;
+              fields[0].value = "turns:turn.cloudflare.com:443?transport=tcp";
+              fields[1].value = fields[2].value = "";
+              fields[1].focus();
+            }}>Use Cloudflare TURN address</button>
+            <p>Requires temporary TURN credentials from your provider. Never use an API token. Configure both devices when both networks restrict WebRTC.</p>
             <label>TURN over TLS<input autoComplete="off" spellCheck={false} placeholder="turns:relay.example.org:443?transport=tcp" /></label>
             <label>Relay username<input autoComplete="off" spellCheck={false} /></label>
             <label>Temporary relay credential<input type="password" autoComplete="off" /></label>
@@ -429,7 +465,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
         <>
           <div className="bar">
             <b>
-              {host ? "Host" : "Guest"} / {state.role}{" "}
+              {host && (state.status === "starting" || state.status === "waiting")
+                ? "Host / Human or AI Agent"
+                : (host ? "Host / " : "Guest / ") + state.role}{" "}
               {state.peerName && <bdi> · {state.peerName}</bdi>}
             </b>
             <span role="status">{state.message}</span>
@@ -486,6 +524,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {detail("One-time password", state.secret)}
             </div>
           )}
+          {session.current && ((host && state.status === "waiting") || (linked && statsOpen)) &&
+            <Diagnostics session={session.current} />}
           {!host && state.status === "waiting" && (
             <dialog
               className="invite"
@@ -495,6 +535,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               <small>Outgoing connection</small>
               <h3>{state.sent ? "Waiting for approval" : "Connecting to host"}</h3>
               <p>{state.id} · {state.message}</p>
+              {session.current && <Diagnostics session={session.current} />}
               <button className="stop" onClick={() => session.current?.end()}>
                 Cancel
               </button>

@@ -9,21 +9,30 @@ For live control, use the [native desktop host](../../apps/native/README.md) and
 3. The guest opens Connect, enters the host ID and password, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
 4. Sharing defaults to a browser tab. To share a window or desktop, check **Allow a window or an entire screen for this session**, approve, then choose the correct surface in the browser. Turn off notifications and close private applications first. There is no automatic masking. Sharing the display can expose passwords and other windows. A guest can record what they see. The app does not share audio, synchronize clipboards or transfer files.
 5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
-6. Invitations expire after five minutes or one attempt. Sessions end after eight hours or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
+6. Invitations expire after five minutes. A route failure before a credential message arrives leaves the same invitation available for the remaining time. An invalid credential message, denial, or disconnect after verification ends it. Sessions end after eight hours or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
 
 A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google and Cloudflare STUN. Those services and participants can observe network metadata. There is no unattended reconnect.
 
 ## When the host gets no request
 
-- **Offline ID** — The initial ID only becomes reachable after the host clicks **Start invitation**. Keep **Private invitation** open. Each attempt uses the current ID and password.
+- **Offline ID** — Human and AI Agent guests use the same host invitation. The initial ID only becomes reachable after the host clicks **Start invitation**. Keep **Private invitation** open. Each attempt uses the current ID and password.
 - **Connecting to host** — Remoq is establishing a network route. The guest has not yet sent an approval request. If the pairing service is unavailable, check whether the network permits secure WebSockets to `0.peerjs.com`.
 - **Waiting for approval** — The guest sent a request. Check the host window for the prompt. Verify the caller before granting access.
 - **No WebRTC route** — Try a network that permits WebRTC, or use an authorized relay. A working website alone does not guarantee a route for video.
 - **Approved but no video** — Check the host's screen recording permission and surface selection. Browser hosts default to tab sharing.
 
+### Connection diagnostics
+
+In version 1.7.1 or later, expand **Connection diagnostics** on the invitation, while connecting, after a failure, or under **Connection stats**. **Copy diagnostics** refreshes and copies the latest local events. Capture both sides before starting another session. Reports contain relative times, signaling errors, ICE state, candidate types and selected pair types when available. They omit names, addresses, IDs, passwords, server URLs and SDP. No screen is captured for diagnostics.
+
+- **gathered none** means this browser found no usable local candidates. The guest checks the media offer before dialing a nine-digit ID.
+- **host** is a local candidate, **srflx** a server-reflexive candidate, **prflx** a peer-reflexive candidate and **relay** a TURN candidate. A gathered relay is only used if selected.
+- **host still listening** means the original ID is available until the original deadline. A stalled attempt can take up to 30 seconds to clear.
+- A missing selected pair cannot by itself distinguish a firewall from NAT or a browser policy. Repeating an identical attempt on a blocked network may fail again.
+
 ### Optional relay
 
-The current web client and desktop app starting with version 1.6 accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Enter your provider's TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply a public relay.
+The current web client and desktop app starting with version 1.6 accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Choose **Use Cloudflare TURN address** only with temporary credentials issued by [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/). For another provider enter its TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply a public relay.
 
 ### Public pairing smoke test
 

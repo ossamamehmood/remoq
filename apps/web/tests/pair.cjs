@@ -82,7 +82,7 @@ const assert = require("node:assert/strict");
     await Promise.all([h.goto(url), g.goto(url)]);
     const click = (p, name) =>
       p.getByRole("button", { name, exact: true }).click();
-    async function pair(role, bad = false) {
+    async function pair(role, bad = false, advance = 0) {
       const before = await h
         .getByLabel("Your ID", { exact: true })
         .inputValue();
@@ -90,6 +90,7 @@ const assert = require("node:assert/strict");
       await g.getByLabel(/Your display name/).fill("Test guest");
       await click(h, "Start invitation");
       await h.getByText("Private invitation").waitFor();
+      if (advance) await h.clock.fastForward(advance);
       const id = await h.getByLabel("Your ID", { exact: true }).inputValue();
       assert.equal(id, before);
       const secret = await h
@@ -101,8 +102,43 @@ const assert = require("node:assert/strict");
         .getByLabel("One-time password")
         .fill(bad ? "0".repeat(32) : secret);
       await click(g, "Connect");
+      return {id, secret};
+    }
+    // Close just the first pairing channel before the signed offer leaves.
+    async function interrupt() {
+      await g.evaluate(() => {
+        const send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function (data) {
+          RTCDataChannel.prototype.send = send;
+          this.close();
+        };
+      });
+    }
+    async function waiting() {
+      await h.getByText(/invitation is still active/).waitFor();
+      await g.getByLabel("Connection ID").waitFor();
     }
     try {
+      await interrupt();
+      const {id, secret} = await pair("AI Agent");
+      await waiting();
+      assert(id === await h.getByLabel("Your ID", {exact: true}).inputValue());
+      assert(secret === await h.getByLabel("One-time password", {exact:true}).inputValue());
+      await h.getByText("Connection diagnostics").click();
+      const log = h.locator("details pre").filter({hasText:"host still listening"});
+      await log.waitFor();
+      const text = await log.innerText();
+      for (const item of [id, secret, "Test guest", "a=candidate:", "127.0.0.1"])
+        assert(!text.includes(item));
+      await g.getByLabel("Connection ID").fill(id);
+      await g.getByLabel("One-time password").fill(secret);
+      await click(g, "Connect");
+      await h.getByText("AI Agent requests access").waitFor();
+      await h.getByText("Test guest", {exact:false}).first().waitFor();
+      await click(h, "Deny");
+      await g.getByLabel("Connection ID").waitFor();
+      assert(id !== await h.getByLabel("Your ID", {exact:true}).inputValue());
+      console.log("Interrupted route retained invitation, named AI retry reached approval, denial rotated ID");
       await pair("AI Agent", true);
       await h.getByText(/Connection failed/).waitFor();
       await g.getByLabel("Connection ID").waitFor();
@@ -267,14 +303,17 @@ const assert = require("node:assert/strict");
         "Frame deadline closed the session without waiting for timers",
       );
       await h.clock.install();
-      await click(h, "Start invitation");
-      await h.getByText("Private invitation").waitFor();
-      await h.clock.fastForward(301000);
+      // Use part of the five-minute window before the interrupted attempt.
+      const issue = h.getByRole("button", {name:"Start invitation",exact:true});
+      await issue.waitFor();
+      await interrupt();
+      await pair("AI Agent", false, 240000);
+      await waiting();
+      await h.clock.fastForward(61000);
       await h.getByText("Invitation expired.").waitFor();
-      console.log("Unused invitation expired");
+      console.log("Interrupted invitation expired on its original schedule");
     } catch (e) {
-      for (const p of [h, g])
-        console.log((await p.locator("main").innerText()).slice(0, 350));
+      console.error("Pairing regression failed. Session contents omitted.");
       throw e;
     }
   } finally {

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { RouteTrace } from "./routes";
 const SESSION_MS = 8 * 60 * 60 * 1000;
 import type { DataConnection, Peer } from "peerjs";
 declare global {
@@ -64,7 +65,7 @@ export function invitation() {
 const bytes = new TextEncoder();
 const localBroker = import.meta.env.VITE_SIGNAL_HOST;
 const routeFailure =
-  "Could not establish a WebRTC route. Try a different network or configure a trusted TURN relay, then start a fresh invitation.";
+  "Could not establish a WebRTC route. Try another network or a trusted TURN relay. If the host still shows Private invitation, retry with the same details.";
 function network(relay?: RTCIceServer): RTCConfiguration {
   const iceServers: RTCIceServer[] = localBroker ? [] : [
     { urls: "stun:stun.l.google.com:19302" },
@@ -105,7 +106,7 @@ async function gather(pc: RTCPeerConnection) {
       pc.removeEventListener("icegatheringstatechange", listen);
       resolve();
     };
-    const timer = setTimeout(done, 4500);
+    const timer = setTimeout(done, pc.getConfiguration().iceServers?.some(s => String(s.urls).includes("turns:")) ? 12000 : 4500);
     const listen = () => {
       if (pc.iceGatheringState === "complete") done();
     };
@@ -113,6 +114,8 @@ async function gather(pc: RTCPeerConnection) {
   });
 }
 export class Session {
+  readonly trace = new RouteTrace();
+  private attemptTimer?: number;
   private peer?: Peer;
   private config: RTCConfiguration;
   private signal?: DataConnection;
@@ -144,6 +147,7 @@ export class Session {
     relay?: RTCIceServer,
   ) {
     this.config = network(relay);
+    this.trace.note((host ? "host" : "guest") + (relay ? " TURN configured" : " direct only"));
     const credentials =
       host && !nativeInvitation ? invitation() : { id, secret };
     this.state = {
@@ -214,6 +218,18 @@ export class Session {
       ));
       peer.on("error", (error) => {
         if (this.closed || this.channel?.readyState === "open") return;
+        this.trace.note("signaling error " + error.type);
+        // PeerJS also sends EXPIRE to a host when a guest disappears.
+        // An expired candidate for a previous guest must not cancel a retry.
+        if (this.host && (error.type === "peer-unavailable" || error.type === "webrtc")) {
+          const conn = this.signal;
+          if (conn && !conn.open && error.type === "peer-unavailable" &&
+              error.message === "Could not connect to peer " + conn.peer)
+            this.routeLost(conn, "guest unavailable");
+          // Unscoped WebRTC errors are handled by the connection's own
+          // events and attempt deadline, never by destroying the listener.
+          return;
+        }
         if (error.type === "peer-unavailable")
           return this.end("This ID is offline. Ask the host to click Start invitation and keep Private invitation open. Copy the current ID and password.");
         if (error.type === "unavailable-id")
@@ -223,15 +239,20 @@ export class Session {
         if (error.type === "webrtc") return this.end(routeFailure);
         this.fail();
       });
+      peer.on("disconnected", () => {
+        if (!this.closed && this.channel?.readyState !== "open")
+          this.end("Pairing service disconnected. Please reconnect and start a new invitation.");
+      });
       peer.on("call", (c) => c.close());
       peer.on("connection", (c) => {
-        if (!this.host || this.signal || this.expired()) {
+        if (!this.host || this.signal || this.state.status !== "waiting" || this.expired()) {
           c.close();
           return;
         }
         this.bind(c);
       });
-      peer.on("open", () => {
+      peer.on("open", async () => {
+        this.trace.note("signaling ready");
         if (this.expired()) return;
         if (this.host) {
           this.update({
@@ -245,17 +266,41 @@ export class Session {
             status: "waiting",
             message: "Finding the host and checking the network…",
           });
-          this.bind(
-            peer.connect("remoq-" + this.state.id, {
-              reliable: true,
-              serialization: "raw",
-            }),
-          );
+          try {
+            // Gather the actual media offer before contacting the host. If
+            // the guest has no route, even an older host keeps its invitation.
+            if (this.state.id.length === 9) {
+              await this.prepareOffer();
+              if (this.expired()) return;
+              if (!this.offer.includes("a=candidate:")) {
+                this.trace.note("no guest candidates before dialing");
+                return this.end(routeFailure);
+              }
+            }
+            this.bind(peer.connect("remoq-" + this.state.id, {
+              reliable: true, serialization: "raw",
+            }));
+          } catch { this.fail(); }
         }
       });
     } catch {
       this.fail();
     }
+  }
+  private routeLost(conn: DataConnection, reason: string) {
+    if (this.signal !== conn || this.expired() || this.channel?.readyState === "open") return;
+    this.trace.note("pair failed: " + reason);
+    if (!this.host || this.consumed || this.state.status !== "waiting") {
+      this.end(reason === "closed" ? "The invitation was declined or the connection ended." : routeFailure);
+      return;
+    }
+    // Invalidate before close, since close can synchronously emit more events.
+    // Never reset the original five-minute timeout or rearm a used password.
+    this.signal = undefined;
+    clearTimeout(this.attemptTimer);
+    conn.close();
+    this.trace.note("host still listening");
+    this.update({ message: "Guest could not connect. This invitation is still active. Retry with the same ID and password before it expires." });
   }
   private bind(conn: DataConnection) {
     if (this.expired()) {
@@ -263,41 +308,49 @@ export class Session {
       return;
     }
     this.signal = conn;
-    this.timeout(30000, routeFailure);
-    if (this.host) this.update({ message: "Checking the incoming connection before approval…" });
+    const current = () => this.signal === conn && !this.expired();
+    const fail = (reason: string) => this.routeLost(conn, reason);
+    if (this.host) {
+      this.update({ message: "Checking the incoming connection before approval…" });
+      this.attemptTimer = window.setTimeout(() => fail("attempt timeout"), 30000);
+    } else this.timeout(30000, routeFailure);
     const pc = conn.peerConnection;
-    // A managed browser can complete gathering without any usable candidates.
+    this.trace.watch(pc, "pair");
     pc.addEventListener("icegatheringstatechange", () => {
       if (pc.iceGatheringState === "complete" && !conn.open &&
           pc.localDescription && !pc.localDescription.sdp.includes("a=candidate:"))
-        this.end(routeFailure);
+        fail("no candidates");
+    });
+    pc.addEventListener("signalingstatechange", () => {
+      if (pc.signalingState === "closed") fail("closed");
     });
     conn.on("open", () => {
-      if (!this.expired()) this.timeout(90000, "Pairing timed out. Create a fresh invitation.");
+      if (!current()) return;
+      this.trace.note("pair open");
+      if (!this.host) {
+        this.timeout(90000, "Pairing timed out. Check the invitation and try again.");
+        this.offerGuest().catch(this.fail);
+      }
     });
-    conn.on("error", () => {
-      if (this.channel?.readyState !== "open") this.end(routeFailure);
-    });
-    conn.on("close", () => {
-      if (this.channel?.readyState !== "open" && !this.expired())
-        this.end("The invitation was declined or the connection ended.");
-    });
-    if (!this.host) conn.on("open", () => this.offerGuest().catch(this.fail));
+    conn.on("error", () => fail("data channel error"));
+    conn.on("close", () => fail("closed"));
     conn.on("data", (data) => {
-      if (this.consumed || this.expired()) return;
+      if (!current() || this.consumed) return;
+      clearTimeout(this.attemptTimer);
       this.consumed = true;
       this.receiveSignal(data).catch(this.fail);
     });
   }
   private transport() {
     const pc = (this.pc = new RTCPeerConnection(this.config));
+    this.trace.watch(pc, "media");
     pc.onconnectionstatechange = () => {
       if (["failed", "closed", "disconnected"].includes(pc.connectionState))
         this.end("Connection lost. Reconnect with a new invitation.");
     };
     return pc;
   }
-  private async offerGuest() {
+  private async prepareOffer() {
     const pc = this.transport();
     pc.addTransceiver("video", { direction: "recvonly" });
     pc.ontrack = (event) =>
@@ -306,6 +359,10 @@ export class Session {
     await pc.setLocalDescription(await pc.createOffer());
     await gather(pc);
     this.offer = pc.localDescription!.sdp;
+  }
+  private async offerGuest() {
+    if (!this.offer) await this.prepareOffer();
+    if (this.expired()) return;
     await this.sendSignal(this.offer);
     if (!this.expired() && this.state.status === "waiting")
       this.update({ sent: true, message: "Request sent. Waiting for host approval…" });
@@ -372,6 +429,8 @@ export class Session {
     if (this.expired()) return;
     this.update({ peerName: name });
     if (this.host) {
+      this.trace.note("credentials verified, awaiting approval");
+      this.timeout(90000, "Approval timed out. Create a fresh invitation.");
       this.offer = sdp;
       this.update({
         role,
@@ -818,6 +877,8 @@ export class Session {
   }
   end(message = "Disconnected.") {
     if (this.closed) return;
+    this.trace.note("ended: " + message);
+    clearTimeout(this.attemptTimer);
     this.closed = true;
     window.remoq?.end();
     document.removeEventListener("freeze", this.freeze);
