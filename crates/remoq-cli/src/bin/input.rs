@@ -73,9 +73,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     continue;
                 };
                 if v["down"] == true {
-                    // Send the browser's printable character as one UTF-16 input
-                    // pair on Windows. Preserve ordinary shortcut key presses.
-                    #[cfg(target_os = "windows")]
+                    // Preserve the exact printable character on Windows and
+                    // macOS while keeping shortcuts as physical key presses.
+                    #[cfg(any(target_os = "windows", target_os = "macos"))]
                     if matches!(k, Key::Unicode(_))
                         && !keys.contains(&Key::Control)
                         && !keys.contains(&Key::Alt)
