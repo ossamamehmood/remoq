@@ -6,7 +6,7 @@ window.remoq.status((s) => {
       ? (s.recovering ? "Reconnecting" : s.paused ? "Paused" : s.control ? "Control" : "Viewing") + " · "
       : "") + s.name;
   const button = document.querySelector("#pause");
-  if (button) button.disabled = s.recovering;
+  if (button) button.disabled = s.recovering && paused;
   document.querySelector("#message").disabled = s.recovering;
   if (button) button.textContent = paused ? "Resume" : "Pause";
 });

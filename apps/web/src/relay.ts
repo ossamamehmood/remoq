@@ -40,7 +40,7 @@ export class Relay {
   private stream?: MediaStream;
   private deadline = Date.now() + 20000;
   private backlog = 0;
-  private lastVideo = 0;
+  private lastVideo = -Infinity;
   private spacing = 0;
   private frames = 0;
   private skipped = 0;
@@ -189,19 +189,22 @@ export class Relay {
 
   async video(track: MediaStreamTrack, permitted: () => boolean) {
     const Processor = (window as unknown as {
-      MediaStreamTrackProcessor: new(init:{track:MediaStreamTrack})=>{readable:ReadableStream<VideoFrame>}
+      MediaStreamTrackProcessor: new(init:{track:MediaStreamTrack,maxBufferSize:number})=>{readable:ReadableStream<VideoFrame>}
     }).MediaStreamTrackProcessor;
-    const reader = this.reader = new Processor({track}).readable.getReader();
+    const reader = this.reader = new Processor({track,maxBufferSize:1}).readable.getReader();
     const canvas = new OffscreenCanvas(1,1);
     const context = canvas.getContext("2d")!;
     while (this.readyState === "open") {
+      // Wait before reading. The processor retains the latest frame, even if
+      // the display stops changing during the pacing interval.
+      const wait = this.spacing - (performance.now() - this.lastVideo);
+      if (wait > 0) await new Promise(resolve => setTimeout(resolve,wait));
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
         if (!permitted()) continue;
         const now = performance.now();
-        // Drop superseded frames instead of sleeping with an old screenshot.
-        if (this.bufferedAmount > 96 * 1024 || now - this.lastVideo < this.spacing) {
+        if (this.bufferedAmount > 96 * 1024) {
           this.skipped++;
           continue;
         }
@@ -220,7 +223,7 @@ export class Relay {
         if (blob.size > 180000) blob = await encode(0.12);
         if (blob.size > 180000) throw Error("Frame too large");
         // Pace by recent payload size and queue depth. Leave room for control.
-        this.spacing = Math.max(17, Math.min(300, (blob.size + this.bufferedAmount) / 600));
+        this.spacing = Math.max(18, Math.min(300, (blob.size + this.bufferedAmount) / 600));
         const data = new Uint8Array(await blob.arrayBuffer());
         if (permitted()) { this.frames++; this.traffic += data.length; this.enqueue(data,1); }
       } finally { frame.close(); }

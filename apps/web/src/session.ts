@@ -1089,7 +1089,12 @@ export class Session {
       this.expired()
     )
       return;
-    if (this.state.recovering) return;
+    if (this.state.recovering) {
+      this.paused = true;
+      window.remoq?.pause(true);
+      this.update({message:"Paused · will stay paused after reconnection."});
+      return;
+    }
     this.paused = !this.paused;
     this.epoch++;
     window.remoq?.pause(this.paused);
@@ -1120,7 +1125,9 @@ export class Session {
   }
   end(message = "Disconnected.") {
     if (this.closed) return;
-    this.trace.note("ended: " + message);
+    this.trace.note("ended: " + (message === "Disconnected." ?
+      this.host ? this.state.status === "request" ? "authorization_denied" : "host_ended" : "guest_ended"
+      : message));
     clearTimeout(this.attemptTimer);
     this.closed = true;
     window.remoq?.end();

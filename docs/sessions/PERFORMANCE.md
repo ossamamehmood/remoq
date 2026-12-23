@@ -25,6 +25,10 @@ These checks do not establish a speed advantage over another remote desktop prod
 
 ## Compatibility relay
 
-When WebRTC gathers no guest candidates, Remoq 1.8 can carry encrypted JPEG frames and control messages over WebSockets. Encoding is capped at 1280 × 900, ten frames per second and a target of 240,000 image bytes per second. Detailed screens may update less frequently. Ordered delivery can increase latency under packet loss. Prefer direct video where available.
+Version 1.9 retains the 1280 × 900 JPEG envelope. The sender adjusts pacing using compressed frame size and buffered bytes and reads from a single-frame queue. Statistics separately label encoded and decoded FPS. RTT includes transport, queueing and scheduling. It cannot establish input-to-display latency.
 
-The relay limits each session to four minutes including setup, 64 MiB from the host and 4 MiB from the guest. Rooms live on one function instance. The instance limits of 32 sockets and 512 MiB per hour do not cap total deployment spend across instances. Monitor Vercel usage and apply an account budget before large rollouts.
+A local Chromium comparison replayed an 800 × 450 scrolling image of Wikipedia's Remote desktop software article over a loopback relay for six seconds per build. The source requested 30 FPS. The guest counted video frame callbacks and read a timestamp embedded at the source. Version 1.8 rendered 16 frames (2.7 FPS) with 133 ms median and 1042 ms p95 frame age. The updated build rendered 51 (8.5 FPS) with 38 ms median and 58 ms p95. These single samples include timestamp and callback overhead. They do not measure a remote Windows desktop or provider-specific performance. YouTube playback was unavailable on the test network.
+
+The Vercel function requests a 300-second execution window. Infrastructure can close a socket. Both endpoints need 1.9 for automatic recovery. In-memory rooms require the same function instance. If routing prevents reconnection, move the existing WebSocket handler to a long-lived service with room affinity and update the endpoint and desktop CSP together.
+
+The relay enforces per-second byte and packet limits, a 32-socket instance limit and an 8 MiB/s instance ceiling. These are not a spending cap. Monitor Vercel bandwidth and set an account budget before scaling. Run `node tests/relay-budget.mjs` in apps/web for the cumulative traffic regression.

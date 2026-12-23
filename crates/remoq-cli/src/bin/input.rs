@@ -55,9 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     io::stdout().flush()?;
     loop {
         let mut line = String::new();
-        if input.by_ref().take(512).read_line(&mut line)? == 0
-            || !line.ends_with('\n')
-        {
+        if input.by_ref().take(512).read_line(&mut line)? == 0 || !line.ends_with('\n') {
             break;
         }
         let v: Value = serde_json::from_str(&line)?;

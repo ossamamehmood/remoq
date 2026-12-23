@@ -388,7 +388,7 @@ try {
   ipcMain.on("command", (e, cmd) => {
     if (!sender(e, active?.bar, "toolbar.html")) return;
     if (cmd === "stop") finish(true);
-    if (active?.recovering) return;
+    if (active?.recovering && cmd !== "pause") return;
     if (cmd === "pause" || cmd === "resume") {
       pause(cmd === "pause");
       notify(cmd);

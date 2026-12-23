@@ -244,6 +244,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       window.remoq?.action((cmd) => {
         if (cmd === "disconnect") session.current?.end();
         if (
+          (cmd === "pause" && state?.recovering) ||
           ((cmd === "pause" || cmd === "message") && !paused) ||
           (cmd === "resume" && paused)
         )
@@ -254,7 +255,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           setNotice("");
         }
       }),
-    [paused],
+    [paused,state?.recovering],
   );
   function detail(label: string, value: string) {
     return (
@@ -492,7 +493,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 showStats(!statsOpen);
               }}>Connection stats</button>
             )}
-            {!host && linked && !state.recovering && (
+            {!host && linked && (
               <button
                 onClick={async () => {
                   try {
@@ -507,6 +508,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
               >
                 {full ? "Exit full screen" : "Full screen"}
               </button>
+            )}
+            {host && linked && state.recovering && (
+              <button onClick={() => session.current?.pause()}>Keep paused</button>
             )}
             {host && linked && !state.recovering && (
               <button onClick={() => session.current?.pause()}>
