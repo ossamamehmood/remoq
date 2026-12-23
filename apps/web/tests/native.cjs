@@ -214,12 +214,13 @@ let host, guest, editor;
     await diagnostics();
     await clickEditor();
     await wait(450);
-    await g.keyboard.type("remoq", { delay: 90 });
+    await g.keyboard.type("remoqRC", { delay: 90 });
+    await g.keyboard.press("Shift+KeyR");
     await wait(2600);
 
     await diagnostics();
     console.log("editor received", await read());
-    assert.match(await read(), /click.*remoq/);
+    assert.match(await read(), /click.*remoqRCR/);
     if (process.env.REMOQ_DURATION_TEST === "1") {
       console.log(
         "Checking the live session after the previous ten-minute boundary",

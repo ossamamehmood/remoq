@@ -19,6 +19,13 @@ const assert = require("node:assert/strict");
     }
     await h.addInitScript(() => {
       window.captures = 0;
+      const Peer = RTCPeerConnection;
+      window.RTCPeerConnection = class extends Peer {
+        addTrack(...args) {
+          window.mediaConnection = this;
+          return super.addTrack(...args);
+        }
+      };
       Object.defineProperty(screen, "isExtended", {
         get: () => !!window.multiDisplay,
       });
@@ -168,7 +175,7 @@ const assert = require("node:assert/strict");
         );
         await g.locator(".bar bdi").filter({ hasText: "Test host" }).waitFor();
         await click(g, "Connection stats");
-        await g.getByRole("group", {name: "WebRTC measurements"}).waitFor();
+        await g.getByRole("group", {name: "Connection measurements"}).waitFor();
         await g.locator(".session-stats span").first().waitFor();
         await click(g, "Connection stats");
         assert.equal(await g.locator(".session-stats").count(), 0);
@@ -279,6 +286,21 @@ const assert = require("node:assert/strict");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth === 800,
       );
+      // Simulate ICE state transitions on the actual authenticated channel.
+      await h.evaluate(() => {
+        const pc = window.mediaConnection;
+        Object.defineProperty(pc,"connectionState",{configurable:true,value:"disconnected"});
+        pc.dispatchEvent(new Event("connectionstatechange"));
+      });
+      await h.getByText(/reconnecting to the approved/).waitFor();
+      await h.evaluate(() => {
+        const pc = window.mediaConnection;
+        delete pc.connectionState;
+        pc.dispatchEvent(new Event("connectionstatechange"));
+      });
+      await h.getByText("Live · view only").waitFor();
+      await g.getByText("Live · view only").waitFor();
+      console.log("Original WebRTC channel recovered with a decoded frame");
       await h.evaluate(() => {
         window.originalNow = Date.now;
         Date.now = () => window.originalNow() + 601000;
@@ -291,16 +313,15 @@ const assert = require("node:assert/strict");
       await h.evaluate(() => {
         Date.now = () => window.originalNow() + 8 * 3600000 + 1000;
       });
+      await h.waitForTimeout(550);
+      assert.equal(await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),"live");
+      await click(h,"Disconnect");
       await g.getByLabel("Connection ID").waitFor();
-      assert.equal(
-        await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
-        "ended",
-      );
       await h.evaluate(() => {
         Date.now = window.originalNow;
       });
       console.log(
-        "Frame deadline closed the session without waiting for timers",
+        "Approved session survived the previous eight-hour cutoff",
       );
       await h.clock.install();
       // Use part of the five-minute window before the interrupted attempt.

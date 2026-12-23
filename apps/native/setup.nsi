@@ -7,7 +7,7 @@ InstallDir "$LOCALAPPDATA\Programs\Remoq"
 SetCompressor zlib
 !include FileFunc.nsh
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Remoq"
-!define APP "Desktop-1.8.0"
+!define APP "Desktop-1.9.0"
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
@@ -30,7 +30,7 @@ normal:
   CreateShortcut "$SMPROGRAMS\Remoq.lnk" "$INSTDIR\${APP}\Remoq.exe"
   CreateShortcut "$DESKTOP\Remoq.lnk" "$INSTDIR\${APP}\Remoq.exe"
   WriteRegStr HKCU "${ARP}" "DisplayName" "Remoq"
-  WriteRegStr HKCU "${ARP}" "DisplayVersion" "1.8.0"
+  WriteRegStr HKCU "${ARP}" "DisplayVersion" "1.9.0"
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   IfErrors failed
   IfSilent silent launch

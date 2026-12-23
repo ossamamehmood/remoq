@@ -12,8 +12,10 @@ const MiB = 1024 * 1024;
 const sockets = new WebSocketServer({
   server, maxPayload: 192 * 1024, perMessageDeflate: false,
   verifyClient: ({origin}) => ["file://", "https://remoq.vercel.app"].includes(origin) ||
+    (process.env.VERCEL_ENV === "preview" && origin === "https://" + process.env.VERCEL_URL) ||
     (!process.env.VERCEL && ["http://127.0.0.1:5194", "http://127.0.0.1:5178"].includes(origin))
 });
+// Bound instantaneous egress without charging a long-lived room for past traffic.
 let windowStart = Date.now(), traffic = 0;
 sockets.on("connection", ws => {
   ws.on("error", () => ws.terminate());
@@ -24,12 +26,11 @@ sockets.on("connection", ws => {
     if (other?.readyState === WebSocket.OPEN) other.close(code);
   };
   const timer = setTimeout(() => close(4001), 25000);
-  const limit = setTimeout(() => close(4002), 255000);
+
   ws.once("close", code => {
     clearTimeout(timer);
-    clearTimeout(limit);
     if (rooms.get(room) === ws) rooms.delete(room);
-    close(code === 4002 ? code : 1000);
+    close([4100,4101,4102,4002].includes(code) ? code : 4003);
   });
   ws.on("message", (data, binary) => {
     if (!room) {
@@ -37,7 +38,7 @@ sockets.on("connection", ws => {
       room = data.toString().slice(1);
       waiting = data[0] === 103;
       if (waiting) {
-        if (rooms.has(room)) return close(1008);
+        if (rooms.has(room)) return close(4004);
         rooms.set(room, ws);
         ws.send("ready");
       } else {
@@ -54,12 +55,12 @@ sockets.on("connection", ws => {
     if (!other || other.readyState !== WebSocket.OPEN || !binary ||
         (waiting && data.length > 4096)) return close(1008);
     const now = Date.now();
-    if (now - tick >= 1000) { tick = now; packets = 0; }
-    if (now - windowStart >= 3600000) { windowStart = now; traffic = 0; }
+    if (now - tick >= 1000) { tick = now; packets = total = 0; }
+    if (now - windowStart >= 1000) { windowStart = now; traffic = 0; }
     total += data.length;
     traffic += data.length;
-    if (++packets > (waiting ? 200 : 60) || total > (waiting ? 4 : 64) * MiB ||
-        traffic > 512 * MiB || other.bufferedAmount > MiB) return close(4002);
+    if (++packets > (waiting ? 200 : 60) || total > (waiting ? 0.5 : 2) * MiB ||
+        traffic > 8 * MiB || other.bufferedAmount > MiB) return close(4002);
     other.send(data, {binary:true});
   });
   ws.once("paired", host => {

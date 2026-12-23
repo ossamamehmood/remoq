@@ -15,6 +15,18 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         s.on("socketerror",()=>console.error("socket error"));
       }});
     }
+    await g.addInitScript(()=>{
+      const Base=WebSocket;
+      window.WebSocket=class extends Base {
+        constructor(url,...args) {
+          super(url,...args);
+          if(String(url).includes("/api/relay")) {
+            window.relaySocket=this;
+            if(window.down) this.close();
+          }
+        }
+      };
+    });
     await h.addInitScript(()=>{
       window.actions=[]; window.captures=0;
       window.remoq = {name:"Test host",checkUpdate:async()=>"",action(){},prepare(v){window.control=v.control},
@@ -82,10 +94,35 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       await g.keyboard.press("a");
       if(input)await h.waitForFunction(()=>window.actions.some(e=>e.op==="button")&&window.actions.some(e=>e.op==="key"));
       else assert.equal(await h.evaluate(()=>window.actions.length),0);
+      if(input) {
+        await g.evaluate(()=>{window.down=true;window.relaySocket.close(4003)});
+        await h.getByText(/reconnecting to the approved/).waitFor();
+        await g.getByText(/reconnecting to the approved/).waitFor();
+        const count=await h.evaluate(()=>window.actions.length);
+        await g.keyboard.type("blocked");
+        await g.waitForTimeout(16000);
+        assert.equal(await h.evaluate(()=>window.actions.length),count);
+        await g.evaluate(()=>{window.down=false;window.dispatchEvent(new Event("online"))});
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        await g.locator("video").click();
+        await g.keyboard.press("r");
+        await h.waitForFunction(()=>window.actions.some(e=>e.key==="r"));
+        console.log("Recovered after 16 seconds, input restored");
+      }
       await click(h,"Pause");
       await g.getByText("Host paused sharing.").waitFor();
+      if(input) {
+        await g.evaluate(()=>window.relaySocket.close(4003));
+        await h.getByText(/reconnecting to the approved/).waitFor();
+        await g.getByText("Host paused sharing.").waitFor();
+      }
       await click(h,"Resume");
       await g.getByText(input?"Live · mouse and keyboard enabled":"Live · view only").waitFor();
+      if(input) {
+        await g.locator("video").click();
+        await g.keyboard.press("z");
+        await h.waitForFunction(()=>window.actions.some(e=>e.key==="z"));
+      }
       await click(h,"Disconnect");
       await g.getByLabel("Connection ID").waitFor();
       assert.equal(await h.evaluate(()=>window.synthetic.getVideoTracks()[0].readyState),"ended");

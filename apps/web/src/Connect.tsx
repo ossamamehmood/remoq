@@ -126,6 +126,15 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const active = state && state.status !== "closed";
   const linked = state?.status === "live" || state?.status === "paused";
   const paused = state?.status === "paused";
+  const [elapsed, setElapsed] = useState(0);
+  const started = state?.started;
+  useEffect(() => {
+    if (!started) return;
+    const tick = () => setElapsed(Math.max(0,Math.floor((Date.now()-started)/1000)));
+    tick();
+    const id = setInterval(tick,1000);
+    return () => clearInterval(id);
+  }, [started]);
   const [statsOpen, showStats] = useState(false);
   const [metrics, display] = useState<string[]>([]);
   useEffect(() => {
@@ -235,6 +244,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       window.remoq?.action((cmd) => {
         if (cmd === "disconnect") session.current?.end();
         if (
+          (cmd === "pause" && state?.recovering) ||
           ((cmd === "pause" || cmd === "message") && !paused) ||
           (cmd === "resume" && paused)
         )
@@ -245,7 +255,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           setNotice("");
         }
       }),
-    [paused],
+    [paused,state?.recovering],
   );
   function detail(label: string, value: string) {
     return (
@@ -464,7 +474,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses PeerJS signaling and Google and Cloudflare STUN. These services and the other participant may see your network address. If the guest finds no WebRTC candidates, Remoq tries an encrypted WebSocket relay on Vercel. It can see network metadata. Relay sessions are limited to four minutes or 64 MiB of host traffic.
+            Pairing uses PeerJS signaling and Google and Cloudflare STUN. These services and the other participant may see your network address. If the guest finds no WebRTC candidates, Remoq tries an encrypted WebSocket relay on Vercel. It can see network metadata. Brief relay outages pause input while Remoq tries to reconnect.
           </p>
         </>
       ) : (
@@ -499,7 +509,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 {full ? "Exit full screen" : "Full screen"}
               </button>
             )}
-            {host && linked && (
+            {host && linked && state.recovering && (
+              <button onClick={() => session.current?.pause()}>Keep paused</button>
+            )}
+            {host && linked && !state.recovering && (
               <button onClick={() => session.current?.pause()}>
                 {paused ? <Play /> : <Pause />}
                 {paused ? "Resume" : "Pause"}
@@ -511,7 +524,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </button>
           </div>
           {linked && statsOpen && (
-            <div className="session-stats" aria-label="WebRTC measurements" role="group">
+            <div className="session-stats" aria-label="Connection measurements" role="group">
               {paused ? "Paused" : metrics.length ? metrics.map(value => <span key={value}>{value}</span>)
                 : "Waiting for browser measurements…"}
             </div>
@@ -519,7 +532,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           {notice && <p role="status">{notice}</p>}
           {linked && !full && (
             <p>
-              Ctrl + Shift + X disconnects while this page has focus. {state.relayed ? "Encrypted relay · up to four minutes or 64 MiB." : "Sessions last up to eight hours."}
+              Ctrl + Shift + X disconnects while this page has focus. {state.relayed ? "Encrypted relay" : "WebRTC"}{started && " · " + Math.floor(elapsed/60) + ":" + String(elapsed%60).padStart(2,"0")}
             </p>
           )}
           {host && state.status === "waiting" && (
@@ -553,7 +566,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onCancel={() => session.current?.end()}
             >
               <small>{state.role} requests access</small>
-              {state.relayed && <p>Encrypted relay via Vercel · up to 4 minutes or 64 MiB. Verify the caller before allowing access.</p>}
+              {state.relayed && <p>Encrypted relay via Vercel. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>
               </h3>

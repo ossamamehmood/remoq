@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
-const SESSION_MS = 8 * 60 * 60 * 1000;
 import type { DataConnection, Peer } from "peerjs";
 declare global {
   interface Window {
@@ -14,6 +13,7 @@ declare global {
       prepare: (value: object) => void;
       sharing: () => Promise<boolean>;
       input: (value: object) => void;
+      recovering?: (flag: boolean) => void;
       pause: (paused: boolean) => void;
       end: () => void;
       action: (fn: (cmd: string) => void) => () => void;
@@ -38,6 +38,8 @@ export type Snapshot = {
   peerName?: string;
   sent?: boolean;
   relayed?: boolean;
+  recovering?: boolean;
+  started?: number;
   stream?: MediaStream;
   request?: Action;
   control: boolean;
@@ -124,7 +126,7 @@ export class Session {
   private pc?: RTCPeerConnection;
   private channel?: Link;
   private relay?: Relay;
-  private relayDeadline = Infinity;
+
   private relayTimer?: number;
   private timer?: number;
   private offer = "";
@@ -223,7 +225,7 @@ export class Session {
         },
       ));
       peer.on("error", (error) => {
-        if (this.closed || this.channel?.readyState === "open") return;
+        if (this.closed || this.state.started || this.channel?.readyState === "open") return;
         this.trace.note("signaling error " + error.type);
         // PeerJS also sends EXPIRE to a host when a guest disappears.
         // An expired candidate for a previous guest must not cancel a retry.
@@ -247,7 +249,7 @@ export class Session {
         this.fail();
       });
       peer.on("disconnected", () => {
-        if (!this.closed && !this.state.relayed && this.channel?.readyState !== "open")
+        if (!this.closed && !this.state.started && !this.state.relayed && this.channel?.readyState !== "open")
           this.end("Pairing service disconnected. Please reconnect and start a new invitation.");
       });
       peer.on("call", (c) => c.close());
@@ -337,31 +339,111 @@ export class Session {
     if (this.expired() || this.signal || this.relay || this.consumed || this.state.status !== "waiting") return;
     this.connectRelay(room, () => {});
   }
-  private connectRelay(room: string, announce: () => void) {
+  // The resume capability is generated only after approval, exchanged inside
+  // the encrypted channel and kept in memory for this attended session only.
+  private resumeKey = "";
+  private resumeRoom = "";
+  private recoveryTimer?: number;
+  private retryTimer?: number;
+  private retries = 0;
+  private offline = () => {
+    if (this.relay && this.resumeKey && this.channel) this.recover(this.relay,"network_lost");
+  };
+  private online = () => {
+    if (this.state.recovering && !this.relay && this.resumeKey) this.retry();
+  };
+  private suspend(reason: string) {
+    this.trace.note(reason);
+    this.epoch++;
+    this.action?.abort();
+    clearTimeout(this.requestTimer);
+    if (this.host) window.remoq?.recovering?.(true);
+    this.update({recovering:true, status:"paused", request:undefined,
+      message:"Paused · reconnecting to the approved participant…"});
+  }
+  private restored() {
+    clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = undefined;
+    this.retries = 0;
+    this.trace.note("authenticated transport restored");
+    if (this.host) window.remoq?.recovering?.(false);
+    this.update({recovering:false, status:this.paused ? "paused" : "live",
+      message:this.paused ? "Paused · video blacked out" : this.direct ?
+        "Live · mouse and keyboard enabled" : "Live · view only"});
+    if (this.host) this.sync();
+  }
+  private recover(link: Relay, reason: string) {
+    if (this.closed || link !== this.relay) return;
+    link.close();
+    this.relay = undefined;
+    this.channel = undefined;
+    this.suspend(reason);
+    if (!this.recoveryTimer) this.recoveryTimer = window.setTimeout(() =>
+      this.end("Recovery timed out. Start a new invitation."), 90000);
+    clearTimeout(this.relayTimer);
+    const delay = Math.min(5000, 350 * 2 ** this.retries++) + Math.random()*250;
+    this.retryTimer = window.setTimeout(() => this.retry(),delay);
+  }
+  private retry() {
+    if (this.closed || this.relay || !this.resumeKey || !this.state.recovering) return;
+    clearTimeout(this.retryTimer);
+    this.connectRelay(this.resumeRoom, () => {}, true);
+  }
+  private startVideo(link: Relay) {
+    const track = this.output!.clone();
+    track.enabled = true;
+    void link.video(track, () => this.relay === link && !this.paused && !this.closed)
+      .catch(() => { if (link === this.relay) this.end("Relay video stopped."); })
+      .finally(() => track.stop());
+  }
+  private connectRelay(room: string, announce: () => void, resume = false) {
     this.trace.note("opening encrypted compatibility relay");
-    this.relayDeadline = Date.now() + 240000;
-    const failed = (reason: string) => {
+    const failed = (reason: string, retry = false) => {
       if (this.closed || this.relay !== link) return;
+      if (retry && this.resumeKey && this.state.started) return this.recover(link,reason);
       this.trace.note(reason);
       if (this.host && !this.consumed && this.state.status === "waiting") {
         link.close();
         this.relay = undefined;
         clearTimeout(this.relayTimer);
         this.update({message: "Relay attempt ended. The invitation is still active."});
-      } else this.end(reason + " Check the invitation and reconnect.");
+      } else this.end(reason);
     };
-    const link = new Relay(this.host, room, this.state.secret, announce, () => {
+    const link = new Relay(this.host, room, resume ? this.resumeKey : this.state.secret, announce, () => {
+      if (resume) {
+        link.send(JSON.stringify({resume:this.host ? "host" : "guest"}));
+        return;
+      }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
       const m = JSON.parse(value);
+      if (resume) {
+        if (m.resume !== (this.host ? "guest" : "host")) throw Error();
+        clearTimeout(this.relayTimer);
+        link.telemetry = true;
+        const stream = link.open();
+        if (stream) {
+          this.update({stream});
+          link.firstFrame = () => {
+            if (this.relay === link) this.send({kind:"fresh"});
+          };
+        }
+        this.bindChannel(link);
+        if (this.host) {
+          if (this.paused) this.restored();
+          this.startVideo(link);
+        }
+        return;
+      }
       if (this.host) {
         if (this.consumed || !["Human","AI Agent"].includes(m.role) ||
             typeof m.name !== "string" || m.name.length > 32 || /[\p{Cc}\p{Cf}]/u.test(m.name))
           throw Error("Invalid request");
         clearTimeout(this.relayTimer);
+        link.telemetry = m.recovery === true;
         this.consumed = true;
         this.timeout(90000, "Approval timed out. Create a fresh invitation.");
         this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
@@ -371,12 +453,17 @@ export class Session {
         this.timeout(90000, "Approval timed out.");
         this.update({sent:true, relayed:true, message:"Encrypted relay connected. Waiting for host approval…"});
       } else if (m.accepted === true && this.state.sent) {
+        if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
+          link.telemetry = true;
+          this.resumeKey = m.resumeKey;
+          this.resumeRoom = m.room;
+        }
         this.update({stream:link.open()});
         this.bindChannel(link);
       } else throw Error("Unexpected reply");
     }, failed);
     this.relay = link;
-    if (this.host) this.relayTimer = window.setTimeout(() => failed("Relay handshake timed out."), 20000);
+    if (this.host || resume) this.relayTimer = window.setTimeout(() => failed("Relay handshake timed out.",resume), resume ? 12000 : 20000);
     link.connect();
   }
   private routeLost(conn: DataConnection, reason: string) {
@@ -433,12 +520,39 @@ export class Session {
       this.receiveSignal(data).catch(this.fail);
     });
   }
+  private waitForFrame(epoch: number) {
+    const pc = this.pc;
+    if (!pc) return;
+    let baseline: number | undefined;
+    const sample = async () => {
+      if (this.closed || !this.state.recovering || epoch !== this.epoch) return;
+      const stats = await pc.getStats();
+      let count = 0;
+      stats.forEach(s => {
+        if (s.type === "inbound-rtp" && s.kind === "video") count += s.framesDecoded || 0;
+      });
+      baseline ??= count;
+      if (count > baseline && pc.connectionState === "connected")
+        this.send({kind:"fresh",epoch});
+      else window.setTimeout(() => void sample().catch(this.fail),100);
+    };
+    void sample().catch(this.fail);
+  }
   private transport() {
     const pc = (this.pc = new RTCPeerConnection(this.config));
     this.trace.watch(pc, "media");
     pc.onconnectionstatechange = () => {
-      if (["failed", "closed", "disconnected"].includes(pc.connectionState))
-        this.end("Connection lost. Reconnect with a new invitation.");
+      if (this.closed || pc !== this.pc) return;
+      if (pc.connectionState === "disconnected" && this.state.started) {
+        this.suspend("WebRTC disconnected");
+        this.recoveryTimer ??= window.setTimeout(() =>
+          this.end("WebRTC recovery timed out."), 90000);
+      } else if (pc.connectionState === "connected" && this.state.recovering) {
+        // Only the original authenticated DTLS channel can recover in place.
+        if (this.host) this.sync();
+        else this.send({kind:"resync"});
+      } else if (["failed","closed"].includes(pc.connectionState))
+        this.end("WebRTC transport failed. Reconnect with a new invitation.");
     };
     return pc;
   }
@@ -449,7 +563,9 @@ export class Session {
       this.update({ stream: new MediaStream([event.track]) });
     this.bindChannel(pc.createDataChannel("remoq"));
     await pc.setLocalDescription(await pc.createOffer());
+    const began = performance.now();
     await gather(pc);
+    this.trace.note("guest gathering " + pc.iceGatheringState + " after " + Math.round(performance.now()-began) + "ms");
     this.offer = pc.localDescription!.sdp;
   }
   private async offerGuest() {
@@ -540,7 +656,7 @@ export class Session {
   private output?: MediaStreamTrack;
   // Expose only aggregate measurements. Never forward addresses or candidate IDs.
   async measurements() {
-    if (this.relay) return ["Encrypted WebSocket relay", "Up to 10 fps"];
+    if (this.relay) return this.relay.measurements();
     if (!this.pc || this.state.status !== "live") return [];
     const report = await this.pc.getStats();
     const values: string[] = [];
@@ -589,6 +705,7 @@ export class Session {
       kind: "state",
       control: !!this.token,
       paused: this.paused,
+      recovering: this.state.recovering === true,
       direct: this.direct,
       epoch: this.epoch,
     });
@@ -607,14 +724,10 @@ export class Session {
     const output = (this.output = new api.MediaStreamTrackGenerator({
       kind: "video",
     }));
-    const until = performance.now() + SESSION_MS;
-    const wall = Date.now() + SESSION_MS;
     const filter = new TransformStream<VideoFrame, VideoFrame>({
       transform: (frame, controller) => {
         if (
           this.expired() ||
-          performance.now() >= until ||
-          Date.now() >= wall ||
           track.getSettings().displaySurface !== surface
         ) {
           frame.close();
@@ -657,7 +770,7 @@ export class Session {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           displaySurface: allowDesktop ? "monitor" : "browser",
-          frameRate: { ideal: 24, max: 30 },
+          frameRate: { ideal: this.relay ? 30 : 60 },
           width: {
             ideal: this.credential ? screen.width : allowDesktop ? 1920 : 1600,
           },
@@ -694,11 +807,12 @@ export class Session {
       const outbound = this.forward(track, surface);
       if (this.relay) {
         const link = this.relay;
-        link.send('{"accepted":true}');
+        if (link.telemetry) this.resumeKey = random(32);
+        this.resumeRoom = random(32);
+        link.send(JSON.stringify({accepted:true,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
-        void link.video(outbound, () => !this.paused && !this.expired() && this.state.status === "live")
-          .catch(() => this.end("Relay video stopped."));
+        this.startVideo(link);
         return;
       }
       outbound.contentHint = "detail";
@@ -725,8 +839,12 @@ export class Session {
     this.channel = channel;
     const ready = () => {
       if (this.expired() || this.state.status === "live") return;
-      if (this.relay) this.timeout(Math.max(0, this.relayDeadline - Date.now()), "Relay time limit reached. Pair again to continue.");
-      else this.timeout(SESSION_MS, "Eight-hour limit reached. Pair again to continue.");
+      if (this.state.recovering) return;
+      clearTimeout(this.timer);
+      this.deadline = Infinity;
+      window.addEventListener("offline", this.offline);
+      window.addEventListener("online", this.online);
+      this.update({started:Date.now()});
       this.update({
         secret: "",
         status: "live",
@@ -747,7 +865,20 @@ export class Session {
       if (this.expired() || typeof e.data !== "string" || e.data.length > 2048)
         return;
       try {
+        if (channel !== this.channel) return;
         const m = JSON.parse(e.data);
+        if (this.host && !this.relay && m.kind === "resync") {
+          if (!this.state.recovering) this.suspend("guest WebRTC interrupted");
+          this.recoveryTimer ??= window.setTimeout(() =>
+            this.end("WebRTC recovery timed out."), 90000);
+          if (this.pc?.connectionState === "connected") this.sync();
+          return;
+        }
+        if (this.state.recovering && this.host) {
+          if (m.kind === "fresh" && (this.relay || (m.epoch === this.epoch &&
+              this.pc?.connectionState === "connected"))) this.restored();
+          return;
+        }
         if (!this.host) {
           if (
             m.kind === "instruction" &&
@@ -760,6 +891,14 @@ export class Session {
             typeof m.paused === "boolean" &&
             typeof m.control === "boolean"
           ) {
+            if (!this.relay && m.recovering) {
+              if (!this.state.recovering) this.suspend("host WebRTC interrupted");
+              this.epoch = m.epoch;
+              if (m.paused) this.send({kind:"fresh",epoch:m.epoch});
+              else this.waitForFrame(m.epoch);
+              return;
+            }
+            if (this.state.recovering) this.restored();
             this.epoch = m.epoch;
             this.update({
               liveInput: m.direct === true,
@@ -950,6 +1089,12 @@ export class Session {
       this.expired()
     )
       return;
+    if (this.state.recovering) {
+      this.paused = true;
+      window.remoq?.pause(true);
+      this.update({message:"Paused · will stay paused after reconnection."});
+      return;
+    }
     this.paused = !this.paused;
     this.epoch++;
     window.remoq?.pause(this.paused);
@@ -980,7 +1125,9 @@ export class Session {
   }
   end(message = "Disconnected.") {
     if (this.closed) return;
-    this.trace.note("ended: " + message);
+    this.trace.note("ended: " + (message === "Disconnected." ?
+      this.host ? this.state.status === "request" ? "authorization_denied" : "host_ended" : "guest_ended"
+      : message));
     clearTimeout(this.attemptTimer);
     this.closed = true;
     window.remoq?.end();
@@ -989,7 +1136,12 @@ export class Session {
     window.removeEventListener("focus", this.checkTime);
     clearTimeout(this.timer);
     clearTimeout(this.relayTimer);
-    this.relay?.close();
+    clearTimeout(this.recoveryTimer);
+    clearTimeout(this.retryTimer);
+    window.removeEventListener("offline",this.offline);
+    window.removeEventListener("online",this.online);
+    this.resumeKey = this.resumeRoom = "";
+    this.relay?.close(this.host ? this.state.status === "request" ? 4102 : 4100 : 4101);
     this.output?.stop();
     this.state.stream?.getTracks().forEach((t) => t.stop());
     this.channel?.close();
