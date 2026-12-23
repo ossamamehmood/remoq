@@ -1,4 +1,3 @@
-import Connect from "./Connect";
 import React, { useState, useEffect, useRef } from "react";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -17,6 +16,7 @@ import {
   Keyboard,
   Scan,
 } from "lucide-react";
+const Connect = React.lazy(() => import("./Connect"));
 const repo = "https://github.com/ossamamehmood/remoq",
   release = repo + "/releases/latest/download/";
 const systems = [
@@ -128,14 +128,14 @@ function Preview() {
         </p>
       </div>
       <div className="shell">
-        <iframe title="Interactive Remoq setup preview" src="/console.html" />
+        <iframe loading="lazy" title="Interactive Remoq setup preview" src="/console.html" />
       </div>
     </section>
   );
 }
 function Downloads() {
   return (
-    <section>
+    <section className="downloads">
       <small>Desktop downloads</small>
       <h2>Choose your platform.</h2>
       <p>
@@ -147,18 +147,20 @@ function Downloads() {
           <Icon />
           <div>
             <h3>
-              {name} <small>{arch}</small>
+              {name} <small>{name === "macOS" ? "Apple silicon + Intel" : arch}</small>
             </h3>
             <p>{note}</p>
           </div>
-          <a className="cta" href={release + file}>
-            <ArrowDownToLine /> Download {name}
-          </a>
+          <div className="platform-links">
+            <a className="cta" href={release + file}>
+              <ArrowDownToLine /> {name === "macOS" ? arch : "Download " + name}
+            </a>
+            {name === "macOS" && <a href={release + "Remoq-macOS-x64.tar.gz"}>Intel Mac <ArrowDownToLine /></a>}
+            {name === "Windows" && <a href={release + "Remoq-Windows-x64.zip"}>Portable ZIP <ArrowDownToLine /></a>}
+          </div>
         </article>
       ))}
       <div className="actions">
-        <a href={release + "Remoq-macOS-x64.tar.gz"}>macOS Intel ↗</a>
-        <a href={release + "Remoq-Windows-x64.zip"}>Portable Windows ↗</a>
         <a href={release + "Remoq-Voice.zip"}>
           Remoq Voice for Chrome and Edge ↗
         </a>
@@ -295,15 +297,16 @@ function Home() {
   return (
     <>
       <section className="hero">
-        <small>Attended desktop tools</small>
+        <div className="hero-copy">
+        <small>Remote desktop for people and agents</small>
         <h1>
-          Remote control.
+          Your desktop.
           <br />
           <em>Your call.</em>
         </h1>
         <p>
-          Invite a person or a browser agent to your desktop. Choose what they
-          can do and pause whenever you need to.
+          Join from a browser or share your screen from the app. Give a trusted
+          guest mouse and keyboard access, then pause or disconnect at any time.
         </p>
         <div className="actions">
           <a className="cta" href="#downloads">
@@ -312,6 +315,48 @@ function Home() {
           <a href="#connect">
             Connect by ID <ArrowUpRight />
           </a>
+        </div>
+        </div>
+        <div className="art" aria-hidden="true">
+          <svg viewBox="0 0 500 374" fill="none">
+            <defs>
+              <linearGradient id="sky" x2=".25" y2="1">
+                <stop stopColor="#152c31"/><stop offset="1" stopColor="#7cafa0"/>
+              </linearGradient>
+              <linearGradient id="ridge" x2=".3" y2="1">
+                <stop stopColor="#baff64"/><stop offset="1" stopColor="#26523d"/>
+              </linearGradient>
+              <clipPath id="viewport"><rect x="30" y="54" width="440" height="270" rx="9"/></clipPath>
+            </defs>
+            <rect x="20" y="14" width="460" height="320" rx="18" fill="#191f20" stroke="#56635f"/>
+            <g fill="#84908e"><circle cx="42" cy="34" r="4"/><circle cx="55" cy="34" r="4"/><circle cx="68" cy="34" r="4"/></g>
+            <text x="250" y="39" textAnchor="middle" fontSize="13" fill="#eef7ee">Studio desktop</text>
+            <g clipPath="url(#viewport)">
+              <path fill="url(#sky)" d="M30 54h440v270H30z"/>
+              <circle cx="334" cy="163" r="68" fill="#e3ffb6"/>
+              <path fill="#386357" d="M0 217L91 132L121 151L151 142L225 198L285 183L380 218L500 157V345H0Z"/>
+              <path fill="url(#ridge)" d="M0 297Q105 170 218 212T500 127V350H0Z"/>
+              <path fill="#123730" d="M0 207Q94 194 215 265T500 256V350H0Z"/>
+              <path fill="#0e2120" d="M0 271Q150 365 328 243T510 193V340H0Z"/>
+              {Array.from({length:15},(_,i) =>
+                <path key={i} transform={"translate(0 " + i*6 + ")"} opacity=".32" stroke="#80b697"
+                  d="M0 271Q150 365 328 243T510 193"/>)}
+              <g className="art-pointer" transform="translate(176 139)">
+                <path fill="#bcff55" stroke="#122411" strokeWidth="2" d="M0 0L9 32L15 17L30 12Z"/>
+                <rect x="18" y="20" width="79" height="28" rx="8" fill="#bcff55"/>
+                <text x="57" y="39" textAnchor="middle" fontWeight="600" fontSize="14" fill="#101817">Guest</text>
+              </g>
+            </g>
+            <g transform="translate(84 298)">
+              <rect width="332" height="54" rx="14" fill="#202728" stroke="#53605c"/>
+              <circle cx="22" cy="27" r="5" fill="#bcff55"/>
+              <g fontSize="14" fontWeight="500" fill="#f6faf5">
+                <text x="37" y="32">Sharing</text><text x="151" y="32">Pause</text>
+                <text x="221" y="32" fill="#ffb0a3">Disconnect</text>
+              </g>
+              <path d="M134 21v12m6-12v12" stroke="white" strokeWidth="3"/>
+            </g>
+          </svg>
         </div>
       </section>
       <Film />
@@ -354,8 +399,15 @@ export default function App() {
       open(false);
       window.scrollTo(0, 0);
     };
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") open(false);
+    };
+    addEventListener("keydown", close);
     addEventListener("hashchange", fn);
-    return () => removeEventListener("hashchange", fn);
+    return () => {
+      removeEventListener("keydown", close);
+      removeEventListener("hashchange", fn);
+    };
   }, []);
   const idx = Math.max(
     0,
@@ -363,15 +415,16 @@ export default function App() {
   );
   useEffect(() => {
     document.title = "Remoq · " + links[idx];
-  }, [idx]);
+    if (page === "film") document.getElementById("film")?.scrollIntoView();
+  }, [idx, page]);
   return (
     <>
       <header>
         <a href="#product" className="brand">
-          <img alt="" width="40" src="/mark.svg" />
+          <img alt="" width="40" height="40" src="/mark.svg" />
           Remoq
         </a>
-        <nav className={menu ? "open" : ""}>
+        <nav aria-label="Main" id="site-nav" className={menu ? "open" : ""}>
           {links.map((l, i) => (
             <a
               key={l}
@@ -389,7 +442,8 @@ export default function App() {
         <button
           className="menu"
           aria-expanded={menu}
-          aria-label="Navigation"
+          aria-label={menu ? "Close navigation" : "Open navigation"}
+          aria-controls="site-nav"
           onClick={() => open(!menu)}
         >
           {menu ? <X /> : <Menu />}
@@ -403,7 +457,7 @@ export default function App() {
             <Setup />,
             <Security />,
             <Downloads />,
-            <Connect />,
+            <React.Suspense fallback={<p role="status">Opening connection panel…</p>}><Connect /></React.Suspense>,
           ][idx]
         }
       </main>

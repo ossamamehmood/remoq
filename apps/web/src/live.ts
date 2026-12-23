@@ -6,7 +6,15 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
     options = { signal: guard.signal };
   const held = new Map<string, string>();
   const send = (event: object) => session.transmit(event);
+  let frame = 0;
+  let latest: PointerEvent | undefined;
+  function cancelMove() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    latest = undefined;
+  }
   const reset = () => {
+    cancelMove();
     held.clear();
     send({ op: "reset" });
   };
@@ -25,6 +33,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
     (e) => {
       const pos = point(e);
       if (!pos) return;
+      cancelMove();
       video.focus({ preventScroll: true });
       video.setPointerCapture(e.pointerId);
       send({ op: "button", down: true, button: e.button, ...pos });
@@ -35,29 +44,39 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
     "pointerup",
     (e) => {
       const pos = point(e);
+      cancelMove();
       if (!pos) return reset();
       send({ op: "button", down: false, button: e.button, ...pos });
     },
     options,
   );
   video.addEventListener("pointercancel", reset, options);
-  let last = 0;
-  video.addEventListener(
-    "pointermove",
-    (e) => {
-      const pos = point(e),
-        now = performance.now();
-      if (!pos || now - last < 12) return;
-      last = now;
-      send({ op: "move", ...pos });
-    },
-    options,
-  );
+  // Keep only the newest sample and read layout once per rendered frame.
+  // Buttons and wheel events carry their own coordinates and take precedence.
+  let last = -Infinity;
+  function flush(now: number) {
+    frame = 0;
+    if (!latest) return;
+    if (now - last < 11) {
+      frame = requestAnimationFrame(flush);
+      return;
+    }
+    const pos = point(latest);
+    latest = undefined;
+    if (!pos) return;
+    last = now;
+    send({ op: "move", ...pos });
+  }
+  video.addEventListener("pointermove", (e) => {
+    latest = e;
+    if (!frame) frame = requestAnimationFrame(flush);
+  }, options);
   video.addEventListener(
     "wheel",
     (e) => {
       const pos = point(e);
       if (!pos || !e.deltaY) return;
+      cancelMove();
       e.preventDefault();
       send({ op: "wheel", dy: Math.sign(e.deltaY), ...pos });
     },

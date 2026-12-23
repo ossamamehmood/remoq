@@ -8,6 +8,10 @@ Remoq Voice uses the current tab only when you invoke the extension. Verify the 
 
 Browser sharing starts view-only. Names and roles do not verify identity. An entire screen requires additional consent and can include sensitive windows. Use a dedicated tab whenever possible. The optional Node companion binds only to loopback and checks origin, host and a private token. It requires separate desktop approval for each supported action. Never expose its address, token or terminal to the guest. See the [session guide](docs/sessions/README.md).
 
+## Diagnostic information
+
+The connection statistics view shows aggregate WebRTC measurements on the local device. The app does not save the report or send it to an analytics service. This does not hide peer network metadata from the services used to establish a call. When reporting a problem, provide your browser, operating system and the approximate connection readings. Remove IDs, passwords, private video frames and chat content.
+
 ## Local tools and updates
 
 Run Remoq as an ordinary user. Only configure trusted local MCP clients. A program already running under your account may have other ways to control the desktop. Remoq does not sandbox other applications.

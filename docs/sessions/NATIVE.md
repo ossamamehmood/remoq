@@ -13,6 +13,12 @@ The desktop program loads a bundled panel in a sandboxed renderer. The main proc
 
 The host can pause or disconnect using a separate topmost toolbar. Focus loss releases held keys and buttons. Changing displays, locking the desktop, suspending or losing the renderer closes the session. A local voice or text draft goes to the connected viewer only when the user chooses Send message. Copy for chat copies the draft to the local clipboard. The optional Remoq Voice browser extension is scoped to a user-selected tab and needs confirmation before submission. It is not a provider API. No automatic Muse, Dots or Duet login or chat submission has been verified.
 
+## Live input and diagnostics
+
+The viewer keeps the most recent pointer sample until the next eligible animation frame. Button and wheel messages include their own position and discard pending motion. Resetting keyboard focus also clears queued movement. The host retains the session and permission checks for every forwarded input event.
+
+[Connection stats](PERFORMANCE.md) reads numeric measurements locally. Neither candidate addresses nor the raw WebRTC report are sent to the guest as diagnostics.
+
 ## Verification limits
 
-An isolated Linux X11 check used two independent app instances on virtual displays and private signaling. The test accepted an AI-role guest, clicked into an independent Tk text field and entered a known word. It paused, checked that further text was absent, resumed and disconnected. This does not establish compatibility with any specific AI service. The GitHub desktop fixtures also use an isolated editor on Windows and Intel macOS. These tests substitute the native confirmation dialog in a disposable runner and use private signaling. They do not measure internet reliability, restricted networks, OS permission setup on a fresh machine or eight hours of continuous activity. The deadline test advances the host clock past ten minutes and eight hours.
+An isolated Linux X11 check used two independent app instances on virtual displays and private signaling. The test accepted an AI-role guest, clicked into an independent Tk text field and entered a known word. It paused, checked that further text was absent, resumed and disconnected. This does not establish compatibility with any specific AI service. The GitHub desktop fixtures also use an isolated editor on Windows, Intel macOS and Apple silicon. These tests substitute the native confirmation dialog in a disposable runner and use private signaling. They do not measure internet reliability, restricted networks, OS permission setup on a fresh machine or eight hours of continuous activity. The deadline test advances the host clock past ten minutes and eight hours.

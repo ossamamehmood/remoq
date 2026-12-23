@@ -1,12 +1,23 @@
 # Remoq
 
-> [Connect by ID](https://remoq.vercel.app/#connect) to share a tab, window or desktop with an approved human or browser agent. [Session guide](docs/sessions/README.md)
+**Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
+
+[Connect by ID](https://remoq.vercel.app/#connect) · [Download the desktop app](https://remoq.vercel.app/#downloads) · [Read the session guide](docs/sessions/README.md)
 
 [![Remoq motion preview. Click to play the film with sound.](apps/web/public/film/highlight.webp)](https://remoq.vercel.app/#film)
 
 [Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.5.0) · [Security](SECURITY.md)
 
-Remoq lets a trusted person or an interactive browser agent operate a single desktop with your approval. Choose view only or allow live mouse and keyboard input. Your floating toolbar can pause, resume or end the connection.
+## Which side needs the app?
+
+| What you want to do | Use | Access |
+| --- | --- | --- |
+| Let someone operate your computer | Desktop app on a single display | Explicit approval for live input. The guest can act as you until you pause or disconnect. |
+| Help someone remotely | [Browser viewer](https://remoq.vercel.app/#connect) or desktop app | Use the host’s ID and one-time password. Click the video to focus input. |
+| Show a tab or window | Browser host | Video only. The guest cannot control the operating system. |
+| Ask a local agent to act | [Local MCP](#local-mcp-setup) | Separate approval for each screenshot, click or text request. |
+
+**New on the web and in source builds** · Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings. The existing v1.5.0 desktop downloads predate these changes.
 
 ## Get started
 
@@ -45,4 +56,4 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [engineering and verification notes](docs/RELEASE-1.2.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.5.md) and the [security policy](SECURITY.md).

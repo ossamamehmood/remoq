@@ -59,10 +59,34 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const active = state && state.status !== "closed";
   const linked = state?.status === "live" || state?.status === "paused";
   const paused = state?.status === "paused";
+  const [statsOpen, showStats] = useState(false);
+  const [metrics, display] = useState<string[]>([]);
+  useEffect(() => {
+    const current = session.current;
+    if (!linked || !statsOpen || paused || !current) return;
+    let done = false;
+    let timer: number;
+    async function sample() {
+      if (done || !current) return;
+      if (!document.hidden) {
+        try {
+          const values = await current.measurements();
+          if (!done) display(values);
+        } catch {
+          if (!done) display([]);
+        }
+      }
+      if (!done) timer = window.setTimeout(sample, 2000);
+    }
+    void sample();
+    return () => { done = true; clearTimeout(timer); };
+  }, [statsOpen, linked, paused]);
   function start(host: boolean, initial?: Launch) {
     const identity = initial ?? (host ? mine : undefined);
     allowDesktop(false);
     permission(false);
+    showStats(false);
+    display([]);
     write(false);
     compose("");
     setNotice("");
@@ -217,6 +241,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
           {upgrade === "offline" && <small>Could not check for updates</small>}
           <h2>Connect by ID.</h2>
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
+          <div className="session-hint">
+            <ShieldCheck aria-hidden="true" />
+            <span>{native
+              ? "You decide who gets control. Verify the guest before you accept."
+              : "Join here to control an approved desktop. To give control, host from the desktop app."}</span>
+            {!native && document.documentElement.dataset.panel !== "local" && location.protocol === "https:" &&
+              <a href="#downloads">Get the app <ArrowUpRight /></a>}
+          </div>
           <label className="display-name">
             Your display name
             <input
@@ -272,6 +304,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 One-time password
                 <input
                   type="password"
+                  placeholder="Enter the host’s password"
                   required
                   value={password}
                   autoComplete="off"
@@ -348,6 +381,12 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {state.peerName && <bdi> · {state.peerName}</bdi>}
             </b>
             <span role="status">{state.message}</span>
+            {linked && (
+              <button aria-expanded={statsOpen} onClick={() => {
+                display([]);
+                showStats(!statsOpen);
+              }}>Connection stats</button>
+            )}
             {!host && linked && (
               <button
                 onClick={async () => {
@@ -375,6 +414,12 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {host && state.status === "request" ? "Decline" : "Disconnect"}
             </button>
           </div>
+          {linked && statsOpen && (
+            <div className="session-stats" aria-label="WebRTC measurements" role="group">
+              {paused ? "Paused" : metrics.length ? metrics.map(value => <span key={value}>{value}</span>)
+                : "Waiting for browser measurements…"}
+            </div>
+          )}
           {notice && <p role="status">{notice}</p>}
           {linked && !full && (
             <p>

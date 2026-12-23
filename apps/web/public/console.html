@@ -1,6 +1,26 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Remoq · Control center</title>
 <style>
-*{box-sizing:border-box}body{background:#0e1013;color:#f3f4f6;font:15px/1.5 system-ui;margin:0}main{max-width:920px;margin:auto;padding:30px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}strong{font-size:24px;letter-spacing:-1px}i{color:#baff57;font-style:normal}small,label{font:12px monospace;color:#acb2bb}nav{justify-content:start;border-bottom:1px solid #33373c;margin:24px 0 32px}button{font:inherit;background:none;color:#b6b9c1;border:0;padding:12px 15px;cursor:pointer;border-bottom:2px solid transparent}button:hover,button[aria-pressed=true]{color:white;border-color:#bbff57}button:focus-visible{outline:2px solid #bbff57}h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.05em;margin:8px 0}p{color:#b6b9c0;margin:6px 0 24px;max-width:60ch}article{border:1px solid #33373c;border-radius:12px;background:#171a1e;padding:22px;margin-top:16px}textarea{display:block;background:#101215;color:#cdf59a;width:100%;padding:16px;resize:vertical;border:1px solid #33373c;border-radius:6px;font:14px/1.55 monospace;margin-top:16px}#copy{background:#bbff57;color:#111;font-weight:600;padding:9px 15px;border-radius:6px}summary{cursor:pointer;padding:16px 0}details{border-bottom:1px solid #33373c}footer{margin-top:24px;color:#a9aeb6;font-size:13px}b{font-weight:550} @media(max-width:520px){main{padding:16px}nav{gap:0}button{font-size:14px;padding:10px}article{padding:14px}.line{flex-wrap:wrap}}
+/* Retain native scrolling, including OS overlay and high-contrast modes. */
+:root { scrollbar-gutter: stable; }
+@media (forced-colors: none) {
+  * { scrollbar-color: #a8dc66 #111715; scrollbar-width: thin; }
+  @supports selector(::-webkit-scrollbar) {
+    * { scrollbar-width: auto; scrollbar-color: auto; }
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: #111715; }
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid #111715;
+      border-radius: 20px;
+      background: linear-gradient(#bcff55, #79bd84);
+      min-height: 40px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: #d2ff8c; }
+    ::-webkit-scrollbar-thumb:active { background: #efffd6; }
+  }
+}
+
+*{box-sizing:border-box}body{background:#0e1013;color:#f3f4f6;font:15px/1.5 system-ui;margin:0}main{max-width:920px;overflow-wrap:anywhere;margin:auto;padding:30px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}strong{font-size:24px;letter-spacing:-1px}i{color:#baff57;font-style:normal}small,label{font:12px monospace;color:#acb2bb}nav{justify-content:start;border-bottom:1px solid #33373c;margin:24px 0 32px}button{font:inherit;background:none;color:#b6b9c1;border:0;padding:12px 15px;cursor:pointer;border-bottom:2px solid transparent}button:hover,button[aria-pressed=true]{color:white;border-color:#bbff57}button:focus-visible{outline:2px solid #bbff57}h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.05em;margin:8px 0}p{color:#b6b9c0;margin:6px 0 24px;max-width:60ch}article{border:1px solid #33373c;border-radius:12px;background:#171a1e;padding:22px;margin-top:16px}textarea{display:block;background:#101215;color:#cdf59a;width:100%;padding:16px;resize:vertical;border:1px solid #33373c;border-radius:6px;font:14px/1.55 monospace;margin-top:16px}#copy{background:#bbff57;color:#111;font-weight:600;padding:9px 15px;border-radius:6px}summary{cursor:pointer;padding:16px 0}details{border-bottom:1px solid #33373c}footer{margin-top:24px;color:#a9aeb6;font-size:13px}b{font-weight:550} @media(max-width:520px){main{padding:16px}nav{gap:0}button{font-size:14px;padding:10px}article{padding:14px}.line{flex-wrap:wrap}}
+@media(max-width:540px){main{padding:14px}nav{overflow:auto}nav button{flex:none}.line{flex-wrap:wrap}pre{overflow:auto;max-width:100%}}
 </style></head><body><main><header><strong><i>◩</i> Remoq</strong><small id="os">INTERACTIVE PREVIEW</small></header>
 <nav><button aria-pressed="true">Setup</button><button>Permissions</button><button>Diagnostics</button></nav>
 <section><small>01 / LOCAL MCP</small><h1>Connect your agent</h1><p>Merge this entry into your client's MCP settings. Restart the client and request <code>remoq_connect</code>.</p>

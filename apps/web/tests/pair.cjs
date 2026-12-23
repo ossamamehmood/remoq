@@ -50,6 +50,27 @@ const assert = require("node:assert/strict");
       calls.push(route.request().postDataJSON());
       await route.fulfill({ status: 204 });
     });
+    const ui = await browser.newPage({ reducedMotion: "reduce" });
+    ui.setDefaultTimeout(12000);
+    try {
+      await ui.goto(url.split("#")[0]);
+      await ui.locator("h1").waitFor();
+      assert.equal(await ui.locator("iframe").getAttribute("loading"), "lazy");
+      assert.equal(await ui.evaluate(() => performance.getEntriesByType("resource")
+        .some(r => /\/Connect-[^/]+\.js/.test(r.name))), false);
+      for (const width of [360, 768, 1024, 1440]) {
+        await ui.setViewportSize({width, height: 820});
+        for (const route of ["product","downloads","setup","security","connect"]) {
+          await ui.evaluate(route => {location.hash = route}, route);
+          await ui.waitForFunction(route => document.title.toLowerCase().endsWith(route), route);
+          if (route === "connect") await ui.getByLabel("Connection ID").waitFor();
+          await ui.evaluate(() => document.fonts.ready);
+          assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+            "Unexpected horizontal overflow on " + route + " at " + width);
+        }
+      }
+      console.log("Route loading and viewport checks passed");
+    } finally { await ui.close(); }
     await Promise.all([h.goto(url), g.goto(url)]);
     const click = (p, name) =>
       p.getByRole("button", { name, exact: true }).click();
@@ -102,6 +123,11 @@ const assert = require("node:assert/strict");
           () => document.querySelector("video")?.videoWidth === 800,
         );
         await g.locator(".bar bdi").filter({ hasText: "Test host" }).waitFor();
+        await click(g, "Connection stats");
+        await g.getByRole("group", {name: "WebRTC measurements"}).waitFor();
+        await g.locator(".session-stats span").first().waitFor();
+        await click(g, "Connection stats");
+        assert.equal(await g.locator(".session-stats").count(), 0);
         await click(g, "Full screen");
         await g.waitForFunction(() => !!document.fullscreenElement);
         await click(g, "Exit full screen");

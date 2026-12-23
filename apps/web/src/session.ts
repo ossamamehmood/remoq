@@ -351,6 +351,27 @@ export class Session {
     }
   }
   private output?: MediaStreamTrack;
+  // Expose only aggregate measurements. Never forward addresses or candidate IDs.
+  async measurements() {
+    if (!this.pc || this.state.status !== "live") return [];
+    const report = await this.pc.getStats();
+    const values: string[] = [];
+    report.forEach((item) => {
+      if (item.type === "transport") {
+        const pair = report.get(item.selectedCandidatePairId);
+        if (Number.isFinite(pair?.currentRoundTripTime))
+          values.push(Math.round(1000 * pair.currentRoundTripTime) + " ms round trip");
+      }
+      if (item.type === (this.host ? "outbound-rtp" : "inbound-rtp") && item.kind === "video") {
+        if (item.frameWidth && item.frameHeight)
+          values.push(item.frameWidth + " × " + item.frameHeight);
+        if (Number.isFinite(item.framesPerSecond))
+          values.push(Math.round(item.framesPerSecond) + " fps");
+      }
+    });
+    return [...new Set(values)];
+  }
+
   transmit(event: object) {
     if (
       this.host ||

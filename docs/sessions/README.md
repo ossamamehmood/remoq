@@ -5,13 +5,19 @@ For live control, use the [native desktop host](../../apps/native/README.md) and
 ## Host or join
 
 1. Open [Connect by ID](https://remoq.vercel.app/#connect), Remoq.app on macOS, the Windows launcher or `./Remoq` from the extracted Linux folder. Use a current desktop Chrome or Edge browser for hosting. Use System Settings on macOS to grant screen recording to the browser when prompted.
-2. Enter an optional display name. Remoq generates a random ID and a one-time password. Start the invitation and wait for the private invitation screen. Share the pair privately with the intended guest. Never send a launcher token or local URL.
+2. Enter a display name to join. The desktop app suggests your computer name, which you can change before connecting. Remoq generates a random ID and a one-time password. Start the invitation and wait for the private invitation screen. Share the pair privately with the intended guest. Never send a launcher token or local URL.
 3. The guest opens Connect, enters the host ID and password, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
 4. Sharing defaults to a browser tab. To share a window or desktop, check **Allow a window or an entire screen for this session**, approve, then choose the correct surface in the browser. Turn off notifications and close private applications first. There is no automatic masking. Sharing the display can expose passwords and other windows. A guest can record what they see. The app does not share audio, synchronize clipboards or transfer files.
 5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
 6. Invitations expire after five minutes or one attempt. Sessions end after eight hours or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
 
 A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google STUN. Those services and participants can observe network metadata. Direct WebRTC can fail on restrictive networks. There is no relay or unattended reconnect.
+
+## If a session feels slow
+
+Choose **Connection stats** on the web or a current source build. Compare the displayed resolution and frame rate with the amount of movement on screen. A static desktop may send few frames by design. A high round-trip time can make control feel delayed even when video looks smooth. See [how to interpret measurements](PERFORMANCE.md).
+
+If the guest sees video but cannot click, confirm the host is using the desktop app on one supported display. End the session and only approve a new invitation with live control if you trust the guest. For unexpected input, disconnect immediately.
 
 ## Optional host companion for reviewed input
 
@@ -31,7 +37,7 @@ The guest may propose a left click or up to 256 printable ASCII characters. Chec
 
 A provider needs an interactive WebRTC browser that can view video, fill forms and handle confirmations. A hosted chat alone is insufficient. These named clients have no verified end-to-end integration here. A phone can only direct an existing agent session if the provider supports it. The host must remain present. Do not send account credentials or private launcher tokens to an agent.
 
-For a first trial, open a blank editor on a disposable desktop and ask a browser agent to identify its title. If the host enabled input, ask it to propose typing a harmless word. Verify the target before approving. The separate local MCP tools use stdio on the same computer as the desktop.
+For a first trial, open a blank editor on a disposable desktop and ask a browser agent to identify its title. For live control, verify the guest and target before granting input, then ask it to type a harmless word. Individual clicks do not require fresh approval during live control. The separate local MCP tools use stdio on the same computer as the desktop.
 
 ## Verification
 
