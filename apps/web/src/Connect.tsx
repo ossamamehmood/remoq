@@ -30,12 +30,50 @@ export default function Connect({ launch }: { launch?: Launch }) {
     session = useRef<Session | null>(null),
     video = useRef<HTMLVideoElement>(null);
   const relay = useRef<HTMLDetailsElement>(null);
-  const [upgrade, showUpgrade] = useState("");
+  const [upgrade, showUpgrade] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const prompted = useRef(false);
+  const busy = useRef(false);
+  const activeSession = useRef(false);
+  const hasUpdate = !!upgrade && upgrade !== "offline";
+  async function install() {
+    if (!window.remoq || busy.current || activeSession.current) return;
+    busy.current = true;
+    setUpdating(true);
+    try {
+      await window.remoq.installUpdate();
+    } catch {
+      showUpgrade("offline");
+    } finally {
+      busy.current = false;
+      setUpdating(false);
+    }
+  }
+  async function check() {
+    if (!window.remoq || busy.current || activeSession.current) return;
+    busy.current = true;
+    setChecking(true);
+    let result = "offline";
+    try {
+      result = await window.remoq.checkUpdate();
+    } catch {
+      // Keep the manual retry button available.
+    } finally {
+      busy.current = false;
+      setChecking(false);
+    }
+    if (activeSession.current) return;
+    showUpgrade(result);
+    if (result && result !== "offline" && !prompted.current) {
+      prompted.current = true;
+      await install();
+    }
+  }
   useEffect(() => {
     if (!window.remoq || (state && state.status !== "closed")) return;
-    const check = () => void window.remoq?.checkUpdate().then(showUpgrade);
-    check();
+    activeSession.current = false;
+    void check();
     const timer = setInterval(check, 6 * 60 * 60 * 1000);
     return () => clearInterval(timer);
   }, [state?.status]);
@@ -83,6 +121,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     return () => { done = true; clearTimeout(timer); };
   }, [statsOpen, linked, paused]);
   function start(host: boolean, initial?: Launch) {
+    if (updating) return;
     let server: RTCIceServer | undefined;
     if (relay.current?.open) {
       const [url, user, key] = relay.current.querySelectorAll("input");
@@ -94,6 +133,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       }
       server = { urls: url.value.trim(), username: user.value.trim(), credential: key.value };
     }
+    activeSession.current = true;
     const identity = initial ?? (host ? mine : undefined);
     allowDesktop(false);
     permission(false);
@@ -230,28 +270,22 @@ export default function Connect({ launch }: { launch?: Launch }) {
           <small>
             {native ? "Remoq / Desktop" : "Attended sessions · WebRTC"}
           </small>
-          {upgrade && upgrade !== "offline" && (
-            <button
-              disabled={updating}
-              onClick={async () => {
-                setUpdating(true);
-                try {
-                  await window.remoq?.installUpdate();
-                } finally {
-                  setUpdating(false);
-                }
-              }}
-            >
-              {updating
-                ? "Checking update…"
-                : "Update available · " +
-                  upgrade +
-                  (window.remoq?.windows
-                    ? " · Install and restart"
-                    : " · View downloads")}
-            </button>
+          {native && (
+            <div className="updates">
+              <span role="status">
+                {updating ? "Preparing update… Keep Remoq open." :
+                  checking ? "Checking for updates…" :
+                  hasUpdate ? "Remoq " + upgrade + " available" :
+                  upgrade === "offline" ? "Could not check for updates" :
+                  upgrade === "" ? "Up to date" : "Desktop updates"}
+              </span>
+              <button type="button" className={hasUpdate ? "cta" : ""}
+                disabled={checking || updating}
+                onClick={hasUpdate ? install : check}>
+                {updating ? "Updating…" : hasUpdate ? "Update and restart" : "Check for updates"}
+              </button>
+            </div>
           )}
-          {upgrade === "offline" && <small>Could not check for updates</small>}
           <h2>Connect by ID.</h2>
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
           <div className="session-hint">
@@ -335,7 +369,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   maxLength={32}
                 />
               </label>
-              <button className="cta">
+              <button disabled={updating} className="cta">
                 Connect <ArrowUpRight />
               </button>
               <p>
@@ -375,7 +409,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   </details>
                 )}
               <div className="actions">
-                <button className="cta" onClick={() => start(true)}>
+                <button className="cta" disabled={updating} onClick={() => start(true)}>
                   Start invitation
                 </button>
                 <button onClick={() => rotate(invitation())}>New ID</button>

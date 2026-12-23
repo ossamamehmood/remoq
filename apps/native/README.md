@@ -8,6 +8,12 @@ Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the ex
 4. Guests click the video to focus it. Escape releases keyboard focus. Select Full screen to enlarge the session. The toolbar shows the guest and lets the host pause or disconnect. Ctrl+Shift+X stops sharing globally on Windows and Linux. Use Command+Shift+X on macOS. Always disconnect before leaving.
 5. Voice / text pauses sharing and opens a private draft. Windows offers local dictation if a compatible speech recognizer is installed. Use system dictation or type on other systems. Send message delivers the draft to the connected viewer. It does not submit to a provider chat or run any commands.
 
+## Desktop updates
+
+Starting in 1.7, a newer stable release triggers a startup prompt. Choose **Later** to keep working, **Check for updates** to retry, or **Update and restart** to download, verify and apply the package. End active sessions first. Checks repeat every six hours while idle. Close other copies and local MCP clients before updating.
+
+Windows runs the per-user installer silently. This also converts portable use to an installed copy. Mac and Linux require a writable parent folder and the original Remoq.app or Remoq-linux-x64 name. Keep personal files outside these folders. After a successful update, the previous copy stays in a hidden .remoq-previous-* folder next to the installation. If the new version fails to open, quit Remoq, move the new copy aside and rename the previous copy back to its original name. Remove old backups after verifying the new version works.
+
 ## Connection quality
 
 Choose **Connection stats** in a connected viewer. The panel samples WebRTC measurements every two seconds while open and visible. Missing values depend on your browser and the active stream. Close it to stop sampling. The original 1.5.0 desktop packages do not contain the new panel.

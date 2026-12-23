@@ -17,11 +17,13 @@
 | Show a tab or window | Browser host | Video only. The guest cannot control the operating system. |
 | Ask a local agent to act | [Local MCP](#local-mcp-setup) | Separate approval for each screenshot, click or text request. |
 
-**New in 1.6.0** · Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings. Restricted networks can use an [optional private TURN relay](docs/sessions/README.md#optional-relay).
+**New in 1.7.0** · Remoq checks for updates at startup. Choose **Update and restart** or use **Check for updates** on the idle desktop panel. [Upgrade instructions](docs/RELEASE-1.7.md#getting-170)
+
+Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings. Restricted networks can use an [optional private TURN relay](docs/sessions/README.md#optional-relay).
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.6.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.7.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
@@ -31,7 +33,7 @@
 | Browser guest | [Connect](https://remoq.vercel.app/#connect) | Use an interactive Chrome or Edge browser. |
 | Voice | [Chrome and Edge extension](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Voice.zip) | Dictate a draft for the selected chat and confirm before sending. |
 
-Compare SHA-256 checksums before installing. Windows packages are unsigned. Mac apps are ad hoc signed without notarization. Keep OS protections enabled. The 1.4 updater cannot handle the larger package. Install this upgrade manually.
+Compare SHA-256 checksums before installing. Windows packages are unsigned. Mac apps are ad hoc signed without notarization. Keep OS protections enabled. Install 1.7 manually once on older Mac and Linux builds or on Windows 1.4 and earlier.
 
 1. On the host desktop, select **Start invitation**. Privately share the nine-digit ID and one-time password. Invitations expire after five minutes.
 2. The guest enters their name and credentials, chooses **Human** or **AI Agent**, then selects **Connect**. Verify their identity independently.
@@ -56,4 +58,4 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.6.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.7.md) and the [security policy](SECURITY.md).
