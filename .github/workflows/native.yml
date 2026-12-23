@@ -83,16 +83,19 @@ jobs:
         timeout-minutes: 5
         run: |
           cd apps/web
-          export VITE_SIGNAL_HOST=127.0.0.1 VITE_SIGNAL_PORT=9012
+          export VITE_RELAY_URL=ws://127.0.0.1:9099/api/relay VITE_SIGNAL_HOST=127.0.0.1 VITE_SIGNAL_PORT=9012
           npm run build
           npm run build:desktop
           node panel.mjs
-          sed 's|https://0.peerjs.com wss://0.peerjs.com|http://127.0.0.1:9012 ws://127.0.0.1:9012|' build/panel.html > ../native/panel.html
+          sed 's|https://0.peerjs.com wss://0.peerjs.com|http://127.0.0.1:9012 ws://127.0.0.1:9012|;s|wss://remoq.vercel.app|ws://127.0.0.1:9099|' build/panel.html > ../native/panel.html
           cargo build --locked -p remoq-cli --features enigo --bin remoq-input
           node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 &
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           node tests/native.cjs
+          node --input-type=module -e "import app from './api/relay.js'; app.listen(9099,'127.0.0.1')" &
+          sleep 1
+          FORCE_RELAY=1 node tests/native.cjs
 
   installer:
     needs: package
@@ -128,7 +131,7 @@ jobs:
           $installer = Resolve-Path apps/native/dist/Remoq-Setup-x64.exe
           $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Install failed" }
-          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq\Desktop-1.7.1\Remoq.exe" -PassThru
+          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq\Desktop-1.8.0\Remoq.exe" -PassThru
           try {
             Start-Sleep -Seconds 8
             $p.Refresh()
@@ -141,13 +144,13 @@ jobs:
           if ($update.ExitCode -ne 0) { throw "Silent update failed" }
           Start-Sleep -Seconds 8
           $restarted = Get-Process -Name Remoq -ErrorAction SilentlyContinue | Where-Object {
-            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq\Desktop-1.7.1\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
+            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq\Desktop-1.8.0\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
           }
           if (-not $restarted) { throw "Update did not restart Remoq" }
           $restarted | ForEach-Object { $null = $_.CloseMainWindow() }
 
   draft:
-    if: (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') || (github.ref == 'refs/heads/native-sessions' && contains(github.event.head_commit.message, '[stage-v1.7.1]'))
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') || (github.ref == 'refs/heads/native-sessions' && contains(github.event.head_commit.message, '[stage-v1.8.0]'))
     needs: install-check
     permissions:
       contents: write
@@ -165,17 +168,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(node -p "require('./apps/native/package.json').version")" = 1.7.1
+          test "$(node -p "require('./apps/native/package.json').version")" = 1.8.0
           (cd apps/voice && zip ../../artifacts/Remoq-Voice.zip manifest.json activate.js voice.js README.md)
           cd artifacts
           for f in remoq.exe Remoq-Setup-x64.exe Remoq-Windows-x64.zip Remoq-macOS-{x64,arm64}.tar.gz Remoq-Linux-x64.tar.gz; do test -s "$f"; done
           unzip -tq Remoq-Windows-x64.zip
           for f in *.tar.gz; do gzip -t "$f"; done
           sha256sum *.exe *.zip *.tar.gz > SHA256SUMS.txt
-          if gh release view v1.7.1 >/dev/null 2>&1; then
-            test "$(gh release view v1.7.1 --json isDraft -q .isDraft)" = true
-            gh release upload v1.7.1 --clobber *.exe *.zip *.tar.gz SHA256SUMS.txt
-            gh release edit v1.7.1 --draft --target "$GITHUB_SHA" --notes-file ../docs/RELEASE-1.7.1.md
+          if gh release view v1.8.0 >/dev/null 2>&1; then
+            test "$(gh release view v1.8.0 --json isDraft -q .isDraft)" = true
+            gh release upload v1.8.0 --clobber *.exe *.zip *.tar.gz SHA256SUMS.txt
+            gh release edit v1.8.0 --draft --target "$GITHUB_SHA" --notes-file ../docs/RELEASE-1.8.md
             exit 0
           fi
-          gh release create v1.7.1 --target "$GITHUB_SHA" --draft --title "Remoq 1.7.1 — Invitation retries and connection diagnostics" --notes-file ../docs/RELEASE-1.7.1.md *.exe *.zip *.tar.gz SHA256SUMS.txt
+          gh release create v1.8.0 --target "$GITHUB_SHA" --draft --title "Remoq 1.8.0 — Encrypted compatibility relay" --notes-file ../docs/RELEASE-1.8.md *.exe *.zip *.tar.gz SHA256SUMS.txt

@@ -22,3 +22,9 @@ The viewer combines high-frequency pointer movement and retains the last sample.
 4. Compare a static document, scrolling, dragging and a video on both a local and a residential network. Record median and 95th-percentile input-to-display times separately from network round trip. Never include credentials or screenshots of private work.
 
 These checks do not establish a speed advantage over another remote desktop product. Blocked direct connections may require an [optional private relay](README.md#optional-relay).
+
+## Compatibility relay
+
+When WebRTC gathers no guest candidates, Remoq 1.8 can carry encrypted JPEG frames and control messages over WebSockets. Encoding is capped at 1280 × 900, ten frames per second and a target of 240,000 image bytes per second. Detailed screens may update less frequently. Ordered delivery can increase latency under packet loss. Prefer direct video where available.
+
+The relay limits each session to four minutes including setup, 64 MiB from the host and 4 MiB from the guest. Rooms live on one function instance. The instance limits of 32 sockets and 512 MiB per hour do not cap total deployment spend across instances. Monitor Vercel usage and apply an account budget before large rollouts.

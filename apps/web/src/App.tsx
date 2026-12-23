@@ -219,7 +219,7 @@ function Setup() {
         Voice / text pauses sharing. Send a note to the viewer or use{" "}
         <a href={repo + "/tree/main/apps/voice"}>Remoq Voice</a> on your chosen
         chat tab. Review the draft before sending. A cloud agent needs its own
-        browser that can interact with WebRTC video. Provider support varies.
+        browser that can interact with live video. Provider support varies.
       </p>
       <h3>Optional · Local MCP client</h3>
       <p>

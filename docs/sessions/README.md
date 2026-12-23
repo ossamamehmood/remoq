@@ -9,7 +9,7 @@ For live control, use the [native desktop host](../../apps/native/README.md) and
 3. The guest opens Connect, enters the host ID and password, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
 4. Sharing defaults to a browser tab. To share a window or desktop, check **Allow a window or an entire screen for this session**, approve, then choose the correct surface in the browser. Turn off notifications and close private applications first. There is no automatic masking. Sharing the display can expose passwords and other windows. A guest can record what they see. The app does not share audio, synchronize clipboards or transfer files.
 5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
-6. Invitations expire after five minutes. A route failure before a credential message arrives leaves the same invitation available for the remaining time. An invalid credential message, denial, or disconnect after verification ends it. Sessions end after eight hours or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
+6. Invitations expire after five minutes. A route failure before a credential message arrives leaves the same invitation available for the remaining time. An invalid credential message, denial, or disconnect after verification ends it. WebRTC sessions end after eight hours or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
 
 A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google and Cloudflare STUN. Those services and participants can observe network metadata. There is no unattended reconnect.
 
@@ -30,9 +30,15 @@ In version 1.7.1 or later, expand **Connection diagnostics** on the invitation, 
 - **host still listening** means the original ID is available until the original deadline. A stalled attempt can take up to 30 seconds to clear.
 - A missing selected pair cannot by itself distinguish a firewall from NAT or a browser policy. Repeating an identical attempt on a blocked network may fail again.
 
+### Compatibility relay
+
+Update both sides to 1.8 or later. If diagnostics show **gathered none**, Remoq automatically tries the encrypted WebSocket relay. If candidates exist but the connection fails, select **Use compatibility relay first** on the guest and retry while the invitation remains active. Both roles use the same flow. A failed handshake before the verified request leaves the invitation open until its original expiry.
+
+This route needs secure WebSockets to both `0.peerjs.com` and `remoq.vercel.app` and a browser with WebRTC signaling support. No TURN credentials are required. The relay can see network metadata. It allows up to four minutes from connection setup or 64 MiB of host traffic. Capacity and instance routing can prevent pairing. For longer sessions use WebRTC with a direct route or private TURN.
+
 ### Optional relay
 
-The current web client and desktop app starting with version 1.6 accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Choose **Use Cloudflare TURN address** only with temporary credentials issued by [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/). For another provider enter its TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply a public relay.
+The current web client and desktop app starting with version 1.6 accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Choose **Use Cloudflare TURN address** only with temporary credentials issued by [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/). For another provider enter its TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply TURN credentials.
 
 ### Public pairing smoke test
 

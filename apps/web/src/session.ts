@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 const SESSION_MS = 8 * 60 * 60 * 1000;
 import type { DataConnection, Peer } from "peerjs";
@@ -36,6 +37,7 @@ export type Snapshot = {
   role: Role;
   peerName?: string;
   sent?: boolean;
+  relayed?: boolean;
   stream?: MediaStream;
   request?: Action;
   control: boolean;
@@ -65,7 +67,7 @@ export function invitation() {
 const bytes = new TextEncoder();
 const localBroker = import.meta.env.VITE_SIGNAL_HOST;
 const routeFailure =
-  "Could not establish a WebRTC route. Try another network or a trusted TURN relay. If the host still shows Private invitation, retry with the same details.";
+  "Could not establish a WebRTC route. Try Use compatibility relay first or a trusted TURN relay. If the host still shows Private invitation, retry with the same details.";
 function network(relay?: RTCIceServer): RTCConfiguration {
   const iceServers: RTCIceServer[] = localBroker ? [] : [
     { urls: "stun:stun.l.google.com:19302" },
@@ -120,7 +122,10 @@ export class Session {
   private config: RTCConfiguration;
   private signal?: DataConnection;
   private pc?: RTCPeerConnection;
-  private channel?: RTCDataChannel;
+  private channel?: Link;
+  private relay?: Relay;
+  private relayDeadline = Infinity;
+  private relayTimer?: number;
   private timer?: number;
   private offer = "";
   private closed = false;
@@ -145,9 +150,10 @@ export class Session {
     nativeInvitation = false,
     private readonly displayName = "",
     relay?: RTCIceServer,
+    private forceRelay = false,
   ) {
     this.config = network(relay);
-    this.trace.note((host ? "host" : "guest") + (relay ? " TURN configured" : " direct only"));
+    this.trace.note((host ? "host" : "guest") + (relay ? " TURN configured" : " WebRTC first"));
     const credentials =
       host && !nativeInvitation ? invitation() : { id, secret };
     this.state = {
@@ -221,6 +227,7 @@ export class Session {
         this.trace.note("signaling error " + error.type);
         // PeerJS also sends EXPIRE to a host when a guest disappears.
         // An expired candidate for a previous guest must not cancel a retry.
+        if (this.relay && (error.type === "webrtc" || this.state.relayed)) return;
         if (this.host && (error.type === "peer-unavailable" || error.type === "webrtc")) {
           const conn = this.signal;
           if (conn && !conn.open && error.type === "peer-unavailable" &&
@@ -240,13 +247,17 @@ export class Session {
         this.fail();
       });
       peer.on("disconnected", () => {
-        if (!this.closed && this.channel?.readyState !== "open")
+        if (!this.closed && !this.state.relayed && this.channel?.readyState !== "open")
           this.end("Pairing service disconnected. Please reconnect and start a new invitation.");
       });
       peer.on("call", (c) => c.close());
       peer.on("connection", (c) => {
-        if (!this.host || this.signal || this.state.status !== "waiting" || this.expired()) {
+        if (!this.host || this.signal || this.relay || this.state.status !== "waiting" || this.expired()) {
           c.close();
+          return;
+        }
+        if (c.metadata?.transport === "remoq-wss-1") {
+          void this.joinRelay(c).catch(() => c.close());
           return;
         }
         this.bind(c);
@@ -270,11 +281,12 @@ export class Session {
             // Gather the actual media offer before contacting the host. If
             // the guest has no route, even an older host keeps its invitation.
             if (this.state.id.length === 9) {
+              if (this.forceRelay) return await this.startRelay();
               await this.prepareOffer();
               if (this.expired()) return;
               if (!this.offer.includes("a=candidate:")) {
                 this.trace.note("no guest candidates before dialing");
-                return this.end(routeFailure);
+                return await this.startRelay();
               }
             }
             this.bind(peer.connect("remoq-" + this.state.id, {
@@ -286,6 +298,86 @@ export class Session {
     } catch {
       this.fail();
     }
+  }
+  private async startRelay() {
+    if (!this.peer || (localBroker && !import.meta.env.VITE_RELAY_URL)) return this.end(routeFailure);
+    // Discard the unused WebRTC offer without firing its terminal callbacks.
+    if (this.pc) this.pc.onconnectionstatechange = null;
+    if (this.channel) this.channel.onopen = this.channel.onclose = this.channel.onerror = null;
+    this.channel?.close();
+    this.channel = undefined;
+    this.pc?.close();
+    this.pc = undefined;
+    this.offer = "";
+    const room = random(32);
+    const tag = await proof(this.state.secret, "remoq-wss-1/" + this.state.id + "/" + room);
+    if (this.expired()) return;
+    this.timeout(25000, "Relay did not reach the host. Check the invitation and update both sides to Remoq 1.8 or later.");
+    this.update({message: "Trying the encrypted compatibility relay…"});
+    this.connectRelay(room, () => {
+      if (this.expired()) return;
+      // PeerJS delivers metadata on the signaling socket before ICE completes.
+      this.peer!.connect("remoq-" + this.state.id, {
+        serialization: "raw", reliable: true,
+        metadata: {transport: "remoq-wss-1", room, tag},
+      })?.on("error", () => {});
+    });
+  }
+  private async joinRelay(conn: DataConnection) {
+    const {room, tag} = conn.metadata;
+    conn.on("error", () => {});
+    if ((localBroker && !import.meta.env.VITE_RELAY_URL) ||
+        typeof room !== "string" || !/^[0-9a-f]{64}$/.test(room) ||
+        typeof tag !== "string" || tag.length !== 44 ||
+        !(await proof(this.state.secret, "remoq-wss-1/" + this.state.id + "/" + room, tag))) {
+      conn.close();
+      return;
+    }
+    conn.close();
+    if (this.expired() || this.signal || this.relay || this.consumed || this.state.status !== "waiting") return;
+    this.connectRelay(room, () => {});
+  }
+  private connectRelay(room: string, announce: () => void) {
+    this.trace.note("opening encrypted compatibility relay");
+    this.relayDeadline = Date.now() + 240000;
+    const failed = (reason: string) => {
+      if (this.closed || this.relay !== link) return;
+      this.trace.note(reason);
+      if (this.host && !this.consumed && this.state.status === "waiting") {
+        link.close();
+        this.relay = undefined;
+        clearTimeout(this.relayTimer);
+        this.update({message: "Relay attempt ended. The invitation is still active."});
+      } else this.end(reason + " Check the invitation and reconnect.");
+    };
+    const link = new Relay(this.host, room, this.state.secret, announce, () => {
+      if (!this.host && !this.expired()) {
+        link.send(JSON.stringify({role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+      }
+    }, value => {
+      if (this.expired() || this.relay !== link) return;
+      const m = JSON.parse(value);
+      if (this.host) {
+        if (this.consumed || !["Human","AI Agent"].includes(m.role) ||
+            typeof m.name !== "string" || m.name.length > 32 || /[\p{Cc}\p{Cf}]/u.test(m.name))
+          throw Error("Invalid request");
+        clearTimeout(this.relayTimer);
+        this.consumed = true;
+        this.timeout(90000, "Approval timed out. Create a fresh invitation.");
+        this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
+          message:"Password verified. Confirm the caller separately before sharing."});
+        link.send('{"pending":true}');
+      } else if (m.pending === true && !this.state.sent) {
+        this.timeout(90000, "Approval timed out.");
+        this.update({sent:true, relayed:true, message:"Encrypted relay connected. Waiting for host approval…"});
+      } else if (m.accepted === true && this.state.sent) {
+        this.update({stream:link.open()});
+        this.bindChannel(link);
+      } else throw Error("Unexpected reply");
+    }, failed);
+    this.relay = link;
+    if (this.host) this.relayTimer = window.setTimeout(() => failed("Relay handshake timed out."), 20000);
+    link.connect();
   }
   private routeLost(conn: DataConnection, reason: string) {
     if (this.signal !== conn || this.expired() || this.channel?.readyState === "open") return;
@@ -448,6 +540,7 @@ export class Session {
   private output?: MediaStreamTrack;
   // Expose only aggregate measurements. Never forward addresses or candidate IDs.
   async measurements() {
+    if (this.relay) return ["Encrypted WebSocket relay", "Up to 10 fps"];
     if (!this.pc || this.state.status !== "live") return [];
     const report = await this.pc.getStats();
     const values: string[] = [];
@@ -599,6 +692,15 @@ export class Session {
           return this.end("Unexpected sharing scope.");
       }
       const outbound = this.forward(track, surface);
+      if (this.relay) {
+        const link = this.relay;
+        link.send('{"accepted":true}');
+        link.open();
+        this.bindChannel(link);
+        void link.video(outbound, () => !this.paused && !this.expired() && this.state.status === "live")
+          .catch(() => this.end("Relay video stopped."));
+        return;
+      }
       outbound.contentHint = "detail";
       const pc = this.transport();
       pc.ondatachannel = (e) => this.bindChannel(e.channel);
@@ -615,7 +717,7 @@ export class Session {
       );
     }
   }
-  private bindChannel(channel: RTCDataChannel) {
+  private bindChannel(channel: Link) {
     if (this.expired() || this.channel || channel.label !== "remoq") {
       channel.close();
       return;
@@ -623,7 +725,8 @@ export class Session {
     this.channel = channel;
     const ready = () => {
       if (this.expired() || this.state.status === "live") return;
-      this.timeout(SESSION_MS, "Eight-hour limit reached. Pair again to continue.");
+      if (this.relay) this.timeout(Math.max(0, this.relayDeadline - Date.now()), "Relay time limit reached. Pair again to continue.");
+      else this.timeout(SESSION_MS, "Eight-hour limit reached. Pair again to continue.");
       this.update({
         secret: "",
         status: "live",
@@ -885,6 +988,8 @@ export class Session {
     document.removeEventListener("visibilitychange", this.checkTime);
     window.removeEventListener("focus", this.checkTime);
     clearTimeout(this.timer);
+    clearTimeout(this.relayTimer);
+    this.relay?.close();
     this.output?.stop();
     this.state.stream?.getTracks().forEach((t) => t.stop());
     this.channel?.close();

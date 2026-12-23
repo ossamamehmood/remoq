@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Remoq Voice",
   "description": "Dictate a single instruction for the chat you select. Review before sending.",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "permissions": ["activeTab", "scripting"],
   "action": {"default_title": "Remoq Voice · Use this chat"},
   "background": {"service_worker": "activate.js"}

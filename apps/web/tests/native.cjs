@@ -58,8 +58,10 @@ let host, guest, editor;
         await h.getByLabel("One-time password", { exact: true }).inputValue(),
       );
     await button(g, "AI Agent");
+    if (process.env.FORCE_RELAY) await g.getByLabel("Use compatibility relay first").check();
     await button(g, "Connect");
     await h.getByText("AI Agent requests access").waitFor();
+    if (process.env.FORCE_RELAY) await h.getByText(/Encrypted relay via Vercel/).waitFor();
     console.log("Pair reached permission dialog");
     await h.getByRole("checkbox").check();
     await button(h, "Accept");
@@ -76,7 +78,7 @@ let host, guest, editor;
         throw e;
       });
     await g.waitForFunction(
-      () => document.querySelector("video")?.videoWidth > 0,
+      () => document.querySelector("video")?.videoWidth > 1,
     );
     console.log("Real desktop stream and active control");
     await a.evaluate(({ screen }) => {

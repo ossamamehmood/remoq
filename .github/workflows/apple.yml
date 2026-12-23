@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   live:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -22,13 +22,16 @@ jobs:
           cargo build --locked -p remoq-cli --features enigo --bin remoq-input
           cd apps/web
           npm ci
-          export VITE_SIGNAL_HOST=127.0.0.1 VITE_SIGNAL_PORT=9012
+          export VITE_RELAY_URL=ws://127.0.0.1:9099/api/relay VITE_SIGNAL_HOST=127.0.0.1 VITE_SIGNAL_PORT=9012
           npm run build
           npm run build:desktop
           node panel.mjs
-          sed 's|https://0.peerjs.com wss://0.peerjs.com|http://127.0.0.1:9012 ws://127.0.0.1:9012|' build/panel.html > ../native/panel.html
+          sed 's|https://0.peerjs.com wss://0.peerjs.com|http://127.0.0.1:9012 ws://127.0.0.1:9012|;s|wss://remoq.vercel.app|ws://127.0.0.1:9099|' build/panel.html > ../native/panel.html
           (cd ../native && npm ci && node -e 'require("electron")')
           node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 >/tmp/peer.log 2>&1 &
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           node tests/native.cjs
+          node --input-type=module -e "import app from './api/relay.js'; app.listen(9099,'127.0.0.1')" &
+          sleep 1
+          FORCE_RELAY=1 node tests/native.cjs

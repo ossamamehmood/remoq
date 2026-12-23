@@ -57,6 +57,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     session = useRef<Session | null>(null),
     video = useRef<HTMLVideoElement>(null);
   const relay = useRef<HTMLDetailsElement>(null);
+  const [forceRelay, useRelay] = useState(false);
   const [upgrade, showUpgrade] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -179,6 +180,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       !!identity,
       initial?.name ?? name,
       server,
+      !host && forceRelay,
     );
     session.current = instance;
     setPassword("");
@@ -405,6 +407,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   maxLength={32}
                 />
               </label>
+              <label className="permission">
+                <input type="checkbox" checked={forceRelay} onChange={e => useRelay(e.target.checked)} />
+                Use compatibility relay first
+              </label>
               <button disabled={updating} className="cta">
                 Connect <ArrowUpRight />
               </button>
@@ -458,7 +464,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses PeerJS signaling and Google and Cloudflare STUN. These services and the other participant may see your network address. No relay is configured by default.
+            Pairing uses PeerJS signaling and Google and Cloudflare STUN. These services and the other participant may see your network address. If the guest finds no WebRTC candidates, Remoq tries an encrypted WebSocket relay on Vercel. It can see network metadata. Relay sessions are limited to four minutes or 64 MiB of host traffic.
           </p>
         </>
       ) : (
@@ -513,8 +519,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           {notice && <p role="status">{notice}</p>}
           {linked && !full && (
             <p>
-              Ctrl + Shift + X disconnects while this page has focus. Sessions
-              last up to eight hours.
+              Ctrl + Shift + X disconnects while this page has focus. {state.relayed ? "Encrypted relay · up to four minutes or 64 MiB." : "Sessions last up to eight hours."}
             </p>
           )}
           {host && state.status === "waiting" && (
@@ -548,6 +553,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onCancel={() => session.current?.end()}
             >
               <small>{state.role} requests access</small>
+              {state.relayed && <p>Encrypted relay via Vercel · up to 4 minutes or 64 MiB. Verify the caller before allowing access.</p>}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>
               </h3>
