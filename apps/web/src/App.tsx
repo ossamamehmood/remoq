@@ -269,7 +269,7 @@ function Security() {
         ],
         [
           "How do I stop?",
-          "Pause or disconnect on the host toolbar. Remote sessions end after eight hours or connection loss. Local MCP sessions expire after ten minutes.",
+          "Pause or disconnect on the host toolbar. Brief relay interruptions pause control during recovery. Local MCP sessions expire after ten minutes.",
         ],
         [
           "Can I trust a download?",

@@ -1,4 +1,3 @@
-const SESSION_MS = 8 * 60 * 60 * 1000;
 const {
   app,
   BrowserWindow,
@@ -69,7 +68,6 @@ function finish(tell = false) {
   const a = active;
   if (!a) return;
   active = null;
-  clearTimeout(a.timer);
   a.recognizer?.kill();
   globalShortcut.unregisterAll();
   stopInput(a);
@@ -83,6 +81,7 @@ function sendStatus(a) {
       name: a.name,
       role: a.role,
       paused: a.paused,
+      recovering: a.recovering,
       control: !!a.child,
     });
 }
@@ -149,8 +148,8 @@ async function approve(req, callback) {
     title: "Remoq • Confirm access",
     message: wanted.name + " · " + wanted.role,
     detail: control
-      ? "Allow this guest to see your display and use your mouse and keyboard for up to 8 hours? They can act with your permissions. Verify their identity first."
-      : "Share the entire primary display for up to 8 hours? Notifications and private windows will be visible. Verify the caller separately.",
+      ? "Allow this guest to see your display and use your mouse and keyboard until sharing ends? They can act with your permissions. Verify their identity first."
+      : "Share the entire primary display until sharing ends? Notifications and private windows will be visible. Verify the caller separately.",
     buttons: ["Deny", control ? "Allow live control" : "Share display"],
     defaultId: 0,
     cancelId: 0,
@@ -194,8 +193,7 @@ async function approve(req, callback) {
     child: null,
     paused: false,
     epoch: 0,
-    timer: setTimeout(() => finish(true), SESSION_MS),
-    deadline: Date.now() + SESSION_MS,
+    recovering: false,
   });
   bar.setAlwaysOnTop(true, "screen-saver");
   bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -248,13 +246,13 @@ function relay(e, v) {
   if (
     !a ||
     !a.child ||
-    a.paused ||
+    a.recovering || a.paused ||
     !sender(e, win, "panel.html") ||
     !v ||
     !a.bar.isVisible()
   )
     return;
-  if (Date.now() >= a.deadline || a.child.stdin.writableLength > 4096)
+  if (a.child.stdin.writableLength > 4096)
     return finish(true);
   const { op } = v;
   if (!["key", "reset", "move", "button", "wheel"].includes(op)) return;
@@ -371,6 +369,15 @@ try {
     "sharing",
     (e) => sender(e, win, "panel.html") && !!active?.child,
   );
+  ipcMain.on("recovering", (e, flag) => {
+    if (!active || !sender(e, win, "panel.html")) return;
+    active.recovering = !!flag;
+    if (flag) {
+      active.pointer?.hide();
+      active.child?.stdin.write('{"op":"reset"}\n');
+    }
+    sendStatus(active);
+  });
   ipcMain.on("pause", (e, flag) => {
     if (sender(e, win, "panel.html")) pause(!!flag);
   });
@@ -381,6 +388,7 @@ try {
   ipcMain.on("command", (e, cmd) => {
     if (!sender(e, active?.bar, "toolbar.html")) return;
     if (cmd === "stop") finish(true);
+    if (active?.recovering) return;
     if (cmd === "pause" || cmd === "resume") {
       pause(cmd === "pause");
       notify(cmd);

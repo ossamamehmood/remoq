@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("remoq", {
   prepare: (v) => ipcRenderer.send("prepare", v),
   sharing: () => ipcRenderer.invoke("sharing"),
   input: (v) => ipcRenderer.send("input", v),
+  recovering: (v) => ipcRenderer.send("recovering", v),
   pause: (v) => ipcRenderer.send("pause", v),
   end: () => ipcRenderer.send("end"),
   action: (fn) => event("action", fn),

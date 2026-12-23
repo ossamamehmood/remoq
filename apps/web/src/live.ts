@@ -97,8 +97,19 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
       }
       e.preventDefault();
       if (!held.has(e.code)) {
-        held.set(e.code, e.key);
-        send({ op: "key", key: e.key, down: true });
+        // Automation can send "R" without a physical Shift key. Preserve
+        // shortcuts and synthesize Shift only for an unmodified capital.
+        if (/^[A-Z]$/.test(e.key) && !e.ctrlKey && !e.altKey &&
+            !Array.from(held.values()).includes("Shift")) {
+          send({op:"key",key:"Shift",down:true});
+          send({op:"key",key:e.key.toLowerCase(),down:true});
+          send({op:"key",key:e.key.toLowerCase(),down:false});
+          send({op:"key",key:"Shift",down:false});
+          return;
+        }
+        const key = e.shiftKey && /^[A-Z]$/.test(e.key) ? e.key.toLowerCase() : e.key;
+        held.set(e.code, key);
+        send({ op: "key", key, down: true });
       }
     },
     options,

@@ -168,7 +168,7 @@ const assert = require("node:assert/strict");
         );
         await g.locator(".bar bdi").filter({ hasText: "Test host" }).waitFor();
         await click(g, "Connection stats");
-        await g.getByRole("group", {name: "WebRTC measurements"}).waitFor();
+        await g.getByRole("group", {name: "Connection measurements"}).waitFor();
         await g.locator(".session-stats span").first().waitFor();
         await click(g, "Connection stats");
         assert.equal(await g.locator(".session-stats").count(), 0);
@@ -291,16 +291,15 @@ const assert = require("node:assert/strict");
       await h.evaluate(() => {
         Date.now = () => window.originalNow() + 8 * 3600000 + 1000;
       });
+      await h.waitForTimeout(550);
+      assert.equal(await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),"live");
+      await click(h,"Disconnect");
       await g.getByLabel("Connection ID").waitFor();
-      assert.equal(
-        await h.evaluate(() => window.synthetic.getVideoTracks()[0].readyState),
-        "ended",
-      );
       await h.evaluate(() => {
         Date.now = window.originalNow;
       });
       console.log(
-        "Frame deadline closed the session without waiting for timers",
+        "Approved session survived the previous eight-hour cutoff",
       );
       await h.clock.install();
       // Use part of the five-minute window before the interrupted attempt.

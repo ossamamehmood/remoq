@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "remoq-cli"
-version = "1.8.0"
+version = "1.9.0"
 dependencies = [
  "enigo",
  "hex",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "remoq-daemon"
-version = "1.8.0"
+version = "1.9.0"
 dependencies = [
  "ed25519-dalek",
  "hex",
@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "remoq-mcp"
-version = "1.8.0"
+version = "1.9.0"
 dependencies = [
  "base64",
  "png",
@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "remoq-proto"
-version = "1.8.0"
+version = "1.9.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -582,7 +582,7 @@ dependencies = [
 
 [[package]]
 name = "remoq-redact"
-version = "1.8.0"
+version = "1.9.0"
 dependencies = [
  "remoq-proto",
 ]

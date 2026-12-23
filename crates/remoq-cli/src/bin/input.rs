@@ -2,10 +2,7 @@
 // No network listener, clipboard, file or process commands.
 use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use serde_json::Value;
-use std::{
-    io::{self, BufRead, Read, Write},
-    time::{Duration, Instant},
-};
+use std::io::{self, BufRead, Read, Write};
 
 fn point(v: &Value, size: (i32, i32)) -> Option<(i32, i32)> {
     let axis = |k: &str, n: i32| {
@@ -54,14 +51,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut buttons = Vec::new();
     let mut keys = Vec::new();
     let mut input = io::stdin().lock();
-    let started = Instant::now();
     println!("ready");
     io::stdout().flush()?;
     loop {
         let mut line = String::new();
         if input.by_ref().take(512).read_line(&mut line)? == 0
             || !line.ends_with('\n')
-            || started.elapsed() >= Duration::from_secs(8 * 60 * 60)
         {
             break;
         }
@@ -119,6 +114,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             _ => break,
         }
+    }
+    for k in keys {
+        let _ = e.key(k, Direction::Release);
     }
     for b in buttons {
         let _ = e.button(b, Direction::Release);
