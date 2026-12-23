@@ -36,7 +36,7 @@ jobs:
           node-version: 24
       - uses: dtolnay/rust-toolchain@stable
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb apparmor
       - run: |
           cargo test --locked -p remoq-cli --features enigo --bin remoq-input
           if [ "$ELECTRON_INSTALL_ARCH" = arm64 ]; then

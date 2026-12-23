@@ -38,6 +38,19 @@ async function run() {
     if (mac) execFileSync("/usr/bin/codesign",["--force","--deep","-s","-",dest]);
   }
   execFileSync("/usr/bin/tar",["-czf",archive,"-C",fixture,folder]);
+  // Ubuntu 24 restricts unprivileged user namespaces. Allow Chromium's
+  // namespace sandbox only for this exact fixture on a disposable runner.
+  if (!mac && process.env.RUNNER_ENVIRONMENT === "github-hosted" &&
+      fs.existsSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")) {
+    assert.match(exe, /^\/tmp\/remoq-restart-[a-zA-Z0-9]+\/Remoq-linux-x64\/Remoq$/);
+    const profile = `abi <abi/4.0>,
+profile remoq-restart-test ${exe} flags=(unconfined) {
+  userns,
+}
+`;
+    execFileSync("sudo", ["apparmor_parser", "-r"], { input:profile });
+    process.on("exit", () => execFileSync("sudo", ["apparmor_parser", "-R"], {input:profile}));
+  }
   const child = spawn(exe, [], {stdio:"inherit"});
   const exit = new Promise((resolve,reject) => {
     child.once("error",reject);
