@@ -207,7 +207,7 @@ let host, guest, editor;
       console.log("Found synthetic editor in live video", position);
       await v.hover({ position });
       await wait(200);
-      await v.click({ position, delay: 100 });
+      await v.click({ position });
     };
     await v.scrollIntoViewIfNeeded();
     await wait(550);
@@ -216,11 +216,13 @@ let host, guest, editor;
     await wait(450);
     await g.keyboard.type("remoqRC", { delay: 90 });
     await g.keyboard.press("Shift+KeyR");
+    await g.keyboard.type("ReCa!");
+    await g.keyboard.press("Shift+Digit1");
     await wait(2600);
 
     await diagnostics();
     console.log("editor received", await read());
-    assert.match(await read(), /click.*remoqRCR/);
+    assert.match(await read(), /click.*remoqRCRReCa!!/);
     if (process.env.REMOQ_DURATION_TEST === "1") {
       console.log(
         "Checking the live session after the previous ten-minute boundary",

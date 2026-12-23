@@ -59,7 +59,7 @@ sockets.on("connection", ws => {
     if (now - windowStart >= 1000) { windowStart = now; traffic = 0; }
     total += data.length;
     traffic += data.length;
-    if (++packets > (waiting ? 200 : 60) || total > (waiting ? 0.5 : 2) * MiB ||
+    if (++packets > (waiting ? 1200 : 600) || total > (waiting ? 0.5 : 8) * MiB ||
         traffic > 8 * MiB || other.bufferedAmount > MiB) return close(4002);
     other.send(data, {binary:true});
   });

@@ -25,7 +25,9 @@ These checks do not establish a speed advantage over another remote desktop prod
 
 ## Compatibility relay
 
-Version 1.9 retains the 1280 × 900 JPEG envelope. The sender adjusts pacing using compressed frame size and buffered bytes and reads from a single-frame queue. Statistics separately label encoded and decoded FPS. RTT includes transport, queueing and scheduling. It cannot establish input-to-display latency.
+Version 1.10 uses browser-selected display capture and encrypted feedback when both clients support it. Acknowledgements include the number of consumed and superseded frames. The sender uses feedback delay relative to the fastest recent round trip, queue depth and encoding time to adjust quality, frame dimensions and spacing. The guest keeps one pending image during decoding. The relay still enforces packet and capacity safeguards. A direct WebRTC session uses browser congestion control.
+
+The same six-second, 800 × 450 local scrolling replay described below produced 179 rendered frames (29.8 FPS) at 19 ms median and 36 ms p95 frame age on the adaptive test build. The source requested 30 FPS. The v1.9 baseline was 51 frames. This comparison does not predict cloud browser performance. Network propagation, Vercel routing, source capture and the viewing device can dominate the result. Viewer feedback includes both directions and decode time, not click-to-screen latency.
 
 A local Chromium comparison replayed an 800 × 450 scrolling image of Wikipedia's Remote desktop software article over a loopback relay for six seconds per build. The source requested 30 FPS. The guest counted video frame callbacks and read a timestamp embedded at the source. Version 1.8 rendered 16 frames (2.7 FPS) with 133 ms median and 1042 ms p95 frame age. The updated build rendered 51 (8.5 FPS) with 38 ms median and 58 ms p95. These single samples include timestamp and callback overhead. They do not measure a remote Windows desktop or provider-specific performance. YouTube playback was unavailable on the test network.
 

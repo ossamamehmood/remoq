@@ -411,11 +411,11 @@ export class Session {
     };
     const link = new Relay(this.host, room, resume ? this.resumeKey : this.state.secret, announce, () => {
       if (resume) {
-        link.send(JSON.stringify({resume:this.host ? "host" : "guest"}));
+        link.send(JSON.stringify({adaptive:true,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, adaptive:true, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -424,6 +424,7 @@ export class Session {
         if (m.resume !== (this.host ? "guest" : "host")) throw Error();
         clearTimeout(this.relayTimer);
         link.telemetry = true;
+        link.adaptive = m.adaptive === true;
         const stream = link.open();
         if (stream) {
           this.update({stream});
@@ -444,6 +445,7 @@ export class Session {
           throw Error("Invalid request");
         clearTimeout(this.relayTimer);
         link.telemetry = m.recovery === true;
+        link.adaptive = m.adaptive === true;
         this.consumed = true;
         this.timeout(90000, "Approval timed out. Create a fresh invitation.");
         this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
@@ -455,6 +457,7 @@ export class Session {
       } else if (m.accepted === true && this.state.sent) {
         if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
           link.telemetry = true;
+          link.adaptive = m.adaptive === true;
           this.resumeKey = m.resumeKey;
           this.resumeRoom = m.room;
         }
@@ -559,8 +562,12 @@ export class Session {
   private async prepareOffer() {
     const pc = this.transport();
     pc.addTransceiver("video", { direction: "recvonly" });
-    pc.ontrack = (event) =>
+    pc.ontrack = (event) => {
+      if ("jitterBufferTarget" in event.receiver) {
+        try { event.receiver.jitterBufferTarget = 0; } catch { /* Browser managed */ }
+      }
       this.update({ stream: new MediaStream([event.track]) });
+    };
     this.bindChannel(pc.createDataChannel("remoq"));
     await pc.setLocalDescription(await pc.createOffer());
     const began = performance.now();
@@ -770,10 +777,7 @@ export class Session {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           displaySurface: allowDesktop ? "monitor" : "browser",
-          frameRate: { ideal: this.relay ? 30 : 60 },
-          width: {
-            ideal: this.credential ? screen.width : allowDesktop ? 1920 : 1600,
-          },
+          ...(this.credential ? {width:{ideal:screen.width}} : {}),
         },
         audio: false,
       });
@@ -809,7 +813,7 @@ export class Session {
         const link = this.relay;
         if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = random(32);
-        link.send(JSON.stringify({accepted:true,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);

@@ -31,6 +31,24 @@ export class Relay {
   private pending = 0;
   private queue = Promise.resolve();
   telemetry = false;
+  adaptive = false;
+  // Track only timestamps. Never queue old images while waiting for a slow viewer.
+  private outstanding: number[] = [];
+  private baseDelay = Infinity;
+  private pressure = 0;
+  private pendingImage?: Uint8Array<ArrayBuffer>;
+  private decoding = false;
+  private ackCount = 0;
+  private decodeDelay?: number;
+  private feedback(count:number, skipped:number) {
+    if (!count || count > this.outstanding.length) throw Error("Invalid feedback");
+    const delay = performance.now() - this.outstanding.splice(0,count)[count-1];
+    this.decodeDelay = Math.round(delay);
+    this.baseDelay = Math.min(delay, this.baseDelay*1.002);
+    const late = delay - this.baseDelay > Math.max(45,this.baseDelay*0.25);
+    if (late || skipped) this.pressure = Math.min(1,this.pressure+0.12);
+    else this.pressure = Math.max(0,this.pressure-0.04);
+  }
   firstFrame?: () => void;
   private canvas = document.createElement("canvas");
   private reader?: ReadableStreamDefaultReader<VideoFrame>;
@@ -53,7 +71,9 @@ export class Relay {
       (this.frames/Math.max(seconds,0.001)).toFixed(1) + (this.host ? " fps encoded" : " fps decoded"),
       Math.round(this.traffic * 8/Math.max(seconds,0.001)/1000) + " kbps video",
       this.rtt === undefined ? "RTT unavailable" : this.rtt + " ms round trip"];
-    if (this.host) values.push(this.skipped + " frames skipped");
+    if (!this.host) values.push(this.skipped + " superseded frames");
+    if (this.host && this.decodeDelay !== undefined) values.push(this.decodeDelay + " ms viewer feedback");
+    if (!this.host && this.frames) values.push(this.canvas.width + " × " + this.canvas.height);
     this.frames = this.traffic = this.skipped = 0;
     this.sample = now;
     return values;
@@ -125,6 +145,8 @@ export class Relay {
       {name:"AES-GCM",iv:iv(this.received++)}, this.readKey, packet));
     if (this.readyState === "closed") return;
     this.last = performance.now();
+    if (plain[0] === 4 && plain.length === 3 && this.host && this.adaptive)
+      return this.feedback(plain[1],plain[2]);
     if (plain[0] === 2 && plain.length === 9) return this.enqueue(plain.subarray(1),3);
     if (plain[0] === 3 && plain.length === 9) {
       this.rtt = Math.round(performance.now()-new DataView(plain.buffer).getFloat64(1));
@@ -137,19 +159,35 @@ export class Relay {
       return;
     }
     if (plain[0] !== 1 || this.host || !this.stream) throw Error();
-    const bitmap = await createImageBitmap(new Blob([plain.subarray(1)], {type:"image/jpeg"}));
-    try {
-      if (this.socket?.readyState !== WebSocket.OPEN) return;
-      if (this.canvas.width !== bitmap.width || this.canvas.height !== bitmap.height) {
-        this.canvas.width = bitmap.width;
-        this.canvas.height = bitmap.height;
-      }
-      this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
-      this.frames++;
-      this.traffic += plain.length;
-      this.firstFrame?.();
-      this.firstFrame = undefined;
-    } finally { bitmap.close(); }
+    // Decrypt in order, but never hold up heartbeats and state behind JPEG decode.
+    if (this.pendingImage) this.skipped++;
+    this.pendingImage = plain;
+    this.ackCount++;
+    if (!this.decoding) void this.drawLatest().catch(() => this.fail("Video decode failed."));
+  }
+  private async drawLatest() {
+    this.decoding = true;
+    while (this.pendingImage && this.readyState === "open") {
+      const plain = this.pendingImage;
+      this.pendingImage = undefined;
+      const count = this.ackCount;
+      this.ackCount = 0;
+      const bitmap = await createImageBitmap(new Blob([plain.subarray(1)], {type:"image/jpeg"}));
+      try {
+        if (this.socket?.readyState !== WebSocket.OPEN) return;
+        if (this.canvas.width !== bitmap.width || this.canvas.height !== bitmap.height) {
+          this.canvas.width = bitmap.width;
+          this.canvas.height = bitmap.height;
+        }
+        this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
+        this.frames++;
+        this.traffic += plain.length;
+        this.firstFrame?.();
+        this.firstFrame = undefined;
+        if (this.adaptive) this.enqueue(Uint8Array.of(count,count-1),4);
+      } finally { bitmap.close(); }
+    }
+    this.decoding = false;
   }
   private enqueue(data: Uint8Array, type: number) {
     if (this.readyState === "closed" || !this.writeKey) return;
@@ -194,38 +232,58 @@ export class Relay {
     const reader = this.reader = new Processor({track,maxBufferSize:1}).readable.getReader();
     const canvas = new OffscreenCanvas(1,1);
     const context = canvas.getContext("2d")!;
+    let fit = 1;
     while (this.readyState === "open") {
       // Wait before reading. The processor retains the latest frame, even if
       // the display stops changing during the pacing interval.
       const wait = this.spacing - (performance.now() - this.lastVideo);
       if (wait > 0) await new Promise(resolve => setTimeout(resolve,wait));
+      // Keep the latest source frame in the processor until the link drains.
+      while (this.readyState === "open" && permitted() &&
+             (this.bufferedAmount > 128*1024 || this.outstanding.length >= 96 ||
+              (this.outstanding.length && performance.now()-this.outstanding[0] >
+                (Number.isFinite(this.baseDelay) ? this.baseDelay+120 : 800)))) {
+        if (this.outstanding.length && performance.now()-this.outstanding[0] > 10000)
+          return this.fail("Viewer stopped decoding frames.", true);
+        this.pressure = Math.min(1,this.pressure+0.03);
+        await new Promise(resolve => setTimeout(resolve,12));
+      }
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
         if (!permitted()) continue;
         const now = performance.now();
-        if (this.bufferedAmount > 96 * 1024) {
-          this.skipped++;
-          continue;
-        }
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
-        const scale = Math.min(1, 1280 / frame.displayWidth, 900 / frame.displayHeight);
-        const width = Math.round(frame.displayWidth * scale), height = Math.round(frame.displayHeight * scale);
-        if (canvas.width !== width || canvas.height !== height) {
-          canvas.width = width;
-          canvas.height = height;
-        }
-        context.drawImage(frame,0,0,width,height);
         const encode = (quality: number) => canvas.convertToBlob({type:"image/jpeg",quality});
-        let blob = await encode(still ? 0.89 : 0.74);
-        if (blob.size > 180000) blob = await encode(0.32);
-        if (blob.size > 180000) blob = await encode(0.12);
-        if (blob.size > 180000) throw Error("Frame too large");
-        // Pace by recent payload size and queue depth. Leave room for control.
-        this.spacing = Math.max(18, Math.min(300, (blob.size + this.bufferedAmount) / 600));
+        let scale = still ? 1 : Math.min(fit, 1 - Math.round(this.pressure*4)*0.1);
+        let blob: Blob;
+        for (;;) {
+          const width = Math.max(1, Math.round(frame.displayWidth * scale));
+          const height = Math.max(1, Math.round(frame.displayHeight * scale));
+          if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+          }
+          context.drawImage(frame,0,0,width,height);
+          blob = await encode(still ? 0.9 : 0.76 - 0.24*this.pressure);
+          if (blob.size <= 180000) break;
+          if (width <= 1 && height <= 1) throw Error("Frame too large");
+          scale *= Math.sqrt(160000/blob.size);
+          fit = scale;
+        }
+        if (blob.size < 100000) fit = Math.min(1,fit*1.05);
+        // Pacing follows viewer feedback. Reserve headroom under shared relay
+        // abuse protection. The direct WebRTC route uses browser congestion control.
+        this.spacing = Math.max(blob.size/6000, this.pressure * (performance.now()-now+24));
+        if (!this.adaptive) this.spacing = Math.max(this.spacing,blob.size/1500);
         const data = new Uint8Array(await blob.arrayBuffer());
-        if (permitted()) { this.frames++; this.traffic += data.length; this.enqueue(data,1); }
+        if (permitted() && this.readyState === "open") {
+          if (this.adaptive) this.outstanding.push(performance.now());
+          this.frames++;
+          this.traffic += data.length;
+          this.enqueue(data,1);
+        }
       } finally { frame.close(); }
     }
   }

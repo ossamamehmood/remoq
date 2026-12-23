@@ -73,6 +73,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     continue;
                 };
                 if v["down"] == true {
+                    // Send the browser's printable character as one UTF-16 input
+                    // pair on Windows. Preserve ordinary shortcut key presses.
+                    #[cfg(target_os = "windows")]
+                    if matches!(k, Key::Unicode(_))
+                        && !keys.contains(&Key::Control)
+                        && !keys.contains(&Key::Alt)
+                    {
+                        if let Some(glyph) = v["glyph"]
+                            .as_str()
+                            .filter(|s| matches!(key(s), Some(Key::Unicode(_))))
+                        {
+                            e.text(glyph)?;
+                            continue;
+                        }
+                    }
                     if !keys.contains(&k) && keys.len() < 12 {
                         e.key(k, Direction::Press)?;
                         keys.push(k)

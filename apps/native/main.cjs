@@ -287,6 +287,7 @@ function relay(e, v) {
   const line = JSON.stringify({
     op,
     key: v.key,
+    glyph: op === "key" && typeof v.glyph === "string" && v.glyph.length === 1 ? v.glyph : undefined,
     u: v.u,
     v: v.v,
     button: v.button,

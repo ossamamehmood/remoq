@@ -53,18 +53,12 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
   video.addEventListener("pointercancel", reset, options);
   // Keep only the newest sample and read layout once per rendered frame.
   // Buttons and wheel events carry their own coordinates and take precedence.
-  let last = -Infinity;
-  function flush(now: number) {
+  function flush() {
     frame = 0;
     if (!latest) return;
-    if (now - last < 11) {
-      frame = requestAnimationFrame(flush);
-      return;
-    }
     const pos = point(latest);
     latest = undefined;
     if (!pos) return;
-    last = now;
     send({ op: "move", ...pos });
   }
   video.addEventListener("pointermove", (e) => {
@@ -96,30 +90,35 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
         return;
       }
       e.preventDefault();
-      if (!held.has(e.code)) {
-        // Automation can send "R" without a physical Shift key. Preserve
-        // shortcuts and synthesize Shift only for an unmodified capital.
-        if (/^[A-Z]$/.test(e.key) && !e.ctrlKey && !e.altKey &&
-            !Array.from(held.values()).includes("Shift")) {
-          send({op:"key",key:"Shift",down:true});
-          send({op:"key",key:e.key.toLowerCase(),down:true});
-          send({op:"key",key:e.key.toLowerCase(),down:false});
-          send({op:"key",key:"Shift",down:false});
-          return;
-        }
-        const key = e.shiftKey && /^[A-Z]$/.test(e.key) ? e.key.toLowerCase() : e.key;
-        held.set(e.code, key);
-        send({ op: "key", key, down: true });
+      const code = e.code || e.key;
+      if (held.has(code)) return;
+      // Browser automation may send a shifted character without Shift events.
+      // Keep the exact text for Windows and a physical key for shortcuts.
+      const shifted = "!@#$%^&*()_+{}|:\"<>?~";
+      const base = "1234567890-=[]\\;',./`";
+      const index = e.key.length === 1 ? shifted.indexOf(e.key) : -1;
+      const printable = e.key.length === 1 && !e.ctrlKey && !e.altKey;
+      const key = printable && index >= 0 ? base[index] :
+        /^[A-Z]$/.test(e.key) ? e.key.toLowerCase() : e.key;
+      const glyph = printable ? e.key : undefined;
+      if (printable && key !== e.key && !Array.from(held.values()).includes("Shift")) {
+        send({op:"key",key:"Shift",down:true});
+        send({op:"key",key,glyph,down:true});
+        send({op:"key",key,down:false});
+        send({op:"key",key:"Shift",down:false});
+        return;
       }
+      held.set(code, key);
+      send({ op: "key", key, glyph, down: true });
     },
     options,
   );
   video.addEventListener(
     "keyup",
     (e) => {
-      const key = held.get(e.code);
+      const key = held.get(e.code || e.key);
       if (key) {
-        held.delete(e.code);
+        held.delete(e.code || e.key);
         send({ op: "key", key, down: false });
       }
     },
