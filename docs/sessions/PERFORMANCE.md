@@ -21,4 +21,4 @@ The viewer combines high-frequency pointer movement and retains the last sample.
 3. In browser developer tools, compare a fresh Product visit with Connect. Record transferred JavaScript, request count, time to usable controls, CPU and memory. Keep browser, network, screen resolution and task constant.
 4. Compare a static document, scrolling, dragging and a video on both a local and a residential network. Record median and 95th-percentile input-to-display times separately from network round trip. Never include credentials or screenshots of private work.
 
-These checks do not establish a speed advantage over another remote desktop product. There is no relay fallback for blocked direct connections.
+These checks do not establish a speed advantage over another remote desktop product. Blocked direct connections may require an [optional private relay](README.md#optional-relay).

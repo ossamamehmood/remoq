@@ -34,6 +34,7 @@ export type Snapshot = {
   secret: string;
   role: Role;
   peerName?: string;
+  sent?: boolean;
   stream?: MediaStream;
   request?: Action;
   control: boolean;
@@ -62,9 +63,16 @@ export function invitation() {
 }
 const bytes = new TextEncoder();
 const localBroker = import.meta.env.VITE_SIGNAL_HOST;
-const config: RTCConfiguration = {
-  iceServers: localBroker ? [] : [{ urls: "stun:stun.l.google.com:19302" }],
-};
+const routeFailure =
+  "Could not establish a WebRTC route. Try a different network or configure a trusted TURN relay, then start a fresh invitation.";
+function network(relay?: RTCIceServer): RTCConfiguration {
+  const iceServers: RTCIceServer[] = localBroker ? [] : [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ];
+  if (relay) iceServers.push(relay);
+  return { iceServers };
+}
 const port = Number(import.meta.env.VITE_SIGNAL_PORT || 9000);
 async function proof(secret: string, body: string, tag?: string) {
   const key = await crypto.subtle.importKey(
@@ -106,6 +114,7 @@ async function gather(pc: RTCPeerConnection) {
 }
 export class Session {
   private peer?: Peer;
+  private config: RTCConfiguration;
   private signal?: DataConnection;
   private pc?: RTCPeerConnection;
   private channel?: RTCDataChannel;
@@ -132,7 +141,9 @@ export class Session {
     secret = "",
     nativeInvitation = false,
     private readonly displayName = "",
+    relay?: RTCIceServer,
   ) {
+    this.config = network(relay);
     const credentials =
       host && !nativeInvitation ? invitation() : { id, secret };
     this.state = {
@@ -191,7 +202,7 @@ export class Session {
       const peer = (this.peer = new Peer(
         "remoq-" + (this.host ? this.state.id : random(10)),
         {
-          config,
+          config: this.config,
           ...(localBroker
             ? {
                 host: localBroker,
@@ -201,8 +212,16 @@ export class Session {
             : { secure: true }),
         },
       ));
-      peer.on("error", () => {
-        if (this.channel?.readyState !== "open") this.fail();
+      peer.on("error", (error) => {
+        if (this.closed || this.channel?.readyState === "open") return;
+        if (error.type === "peer-unavailable")
+          return this.end("This ID is offline. Ask the host to click Start invitation and keep Private invitation open. Copy the current ID and password.");
+        if (error.type === "unavailable-id")
+          return this.end("This ID is already in use. Start a new invitation.");
+        if (["network", "server-error", "socket-error", "socket-closed"].includes(error.type))
+          return this.end("Cannot reach the pairing service. Check network access to 0.peerjs.com and try again.");
+        if (error.type === "webrtc") return this.end(routeFailure);
+        this.fail();
       });
       peer.on("call", (c) => c.close());
       peer.on("connection", (c) => {
@@ -224,7 +243,7 @@ export class Session {
         } else {
           this.update({
             status: "waiting",
-            message: "Waiting for host approval…",
+            message: "Finding the host and checking the network…",
           });
           this.bind(
             peer.connect("remoq-" + this.state.id, {
@@ -244,8 +263,21 @@ export class Session {
       return;
     }
     this.signal = conn;
-    this.timeout(90000, "Pairing timed out. Create a fresh invitation.");
-    conn.on("error", this.fail);
+    this.timeout(30000, routeFailure);
+    if (this.host) this.update({ message: "Checking the incoming connection before approval…" });
+    const pc = conn.peerConnection;
+    // A managed browser can complete gathering without any usable candidates.
+    pc.addEventListener("icegatheringstatechange", () => {
+      if (pc.iceGatheringState === "complete" && !conn.open &&
+          pc.localDescription && !pc.localDescription.sdp.includes("a=candidate:"))
+        this.end(routeFailure);
+    });
+    conn.on("open", () => {
+      if (!this.expired()) this.timeout(90000, "Pairing timed out. Create a fresh invitation.");
+    });
+    conn.on("error", () => {
+      if (this.channel?.readyState !== "open") this.end(routeFailure);
+    });
     conn.on("close", () => {
       if (this.channel?.readyState !== "open" && !this.expired())
         this.end("The invitation was declined or the connection ended.");
@@ -258,7 +290,7 @@ export class Session {
     });
   }
   private transport() {
-    const pc = (this.pc = new RTCPeerConnection(config));
+    const pc = (this.pc = new RTCPeerConnection(this.config));
     pc.onconnectionstatechange = () => {
       if (["failed", "closed", "disconnected"].includes(pc.connectionState))
         this.end("Connection lost. Reconnect with a new invitation.");
@@ -275,6 +307,8 @@ export class Session {
     await gather(pc);
     this.offer = pc.localDescription!.sdp;
     await this.sendSignal(this.offer);
+    if (!this.expired() && this.state.status === "waiting")
+      this.update({ sent: true, message: "Request sent. Waiting for host approval…" });
   }
   private body(sdp: string, role: Role, answer: boolean) {
     return JSON.stringify([
@@ -347,6 +381,8 @@ export class Session {
       });
     } else {
       if (role !== this.state.role || !this.pc) return this.fail();
+      this.update({ status: "connecting", message: "Approved. Connecting the video stream…" });
+      this.timeout(30000, routeFailure);
       await this.pc.setRemoteDescription({ type: "answer", sdp });
     }
   }
@@ -511,6 +547,8 @@ export class Session {
       pc.addTrack(outbound, new MediaStream([outbound]));
       await pc.setLocalDescription(await pc.createAnswer());
       await gather(pc);
+      if (this.expired()) return;
+      this.timeout(30000, routeFailure);
       await this.sendSignal(pc.localDescription!.sdp);
     } catch {
       this.end(
@@ -791,6 +829,7 @@ export class Session {
     this.channel?.close();
     this.pc?.close();
     this.peer?.destroy();
+    this.config = {};
     this.action?.abort();
     clearTimeout(this.requestTimer);
     if (this.credential)

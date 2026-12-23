@@ -29,6 +29,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     [copied, copy] = useState(""),
     session = useRef<Session | null>(null),
     video = useRef<HTMLVideoElement>(null);
+  const relay = useRef<HTMLDetailsElement>(null);
   const [upgrade, showUpgrade] = useState("");
   const [updating, setUpdating] = useState(false);
   useEffect(() => {
@@ -82,6 +83,17 @@ export default function Connect({ launch }: { launch?: Launch }) {
     return () => { done = true; clearTimeout(timer); };
   }, [statsOpen, linked, paused]);
   function start(host: boolean, initial?: Launch) {
+    let server: RTCIceServer | undefined;
+    if (relay.current?.open) {
+      const [url, user, key] = relay.current.querySelectorAll("input");
+      if (!/^turns:[a-z0-9.-]+:[0-9]{1,5}(?:[?]transport=tcp)?$/i.test(url.value.trim()) ||
+          !user.value.trim() || !key.value) {
+        setNotice("Enter your trusted TURN server, username and credential or close the relay settings to connect directly.");
+        url.focus();
+        return;
+      }
+      server = { urls: url.value.trim(), username: user.value.trim(), credential: key.value };
+    }
     const identity = initial ?? (host ? mine : undefined);
     allowDesktop(false);
     permission(false);
@@ -99,6 +111,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       identity?.secret ?? password.trim().toLowerCase(),
       !!identity,
       initial?.name ?? name,
+      server,
     );
     session.current = instance;
     setPassword("");
@@ -259,6 +272,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
+          <details ref={relay} className="relay">
+            <summary>Network settings · optional TURN relay</summary>
+            <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Never enter your invitation password here. Close this section to connect directly.</p>
+            <label>TURN over TLS<input autoComplete="off" spellCheck={false} placeholder="turns:relay.example.org:443?transport=tcp" /></label>
+            <label>Relay username<input autoComplete="off" spellCheck={false} /></label>
+            <label>Temporary relay credential<input type="password" autoComplete="off" /></label>
+          </details>
           <div className="panels">
             <form
               onSubmit={(e) => {
@@ -330,7 +350,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {detail("Your ID", mine.id)}
               {detail("Your invitation password", mine.secret)}
               <p>
-                Start the invitation, then share these credentials privately.
+                This ID is offline until you click Start invitation. Wait for Private invitation before sharing.
                 Verify the caller separately.
               </p>
               {location.hostname === "127.0.0.1" &&
@@ -368,9 +388,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses PeerJS signaling and Google STUN. Network addresses are
-            visible to these services and potentially the other participant. No
-            relay fallback.
+            Pairing uses PeerJS signaling and Google and Cloudflare STUN. These services and the other participant may see your network address. No relay is configured by default.
           </p>
         </>
       ) : (
@@ -441,8 +459,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onCancel={() => session.current?.end()}
             >
               <small>Outgoing connection</small>
-              <h3>Waiting for approval</h3>
-              <p>Connecting to {state.id}</p>
+              <h3>{state.sent ? "Waiting for approval" : "Connecting to host"}</h3>
+              <p>{state.id} · {state.message}</p>
               <button className="stop" onClick={() => session.current?.end()}>
                 Cancel
               </button>

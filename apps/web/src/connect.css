@@ -296,3 +296,10 @@ html[data-panel] .connect form {
   .connect .panels .actions { margin-block: 20px; }
   .connect .panels input:not([readonly]) { font-size: 16px; }
 }
+.connect .relay {
+  margin: 0 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 18px;
+}
+.connect .relay summary { cursor: pointer; color: var(--lime); font-size: 14px; }
