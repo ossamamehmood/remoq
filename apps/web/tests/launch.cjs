@@ -51,8 +51,18 @@ const assert = require("node:assert/strict");
       "0123456789abcdef0123456789abcdef",
     );
     await assert.rejects(claim(origin, "a".repeat(48)));
+    // The mock accepts signaling but never answers the WebRTC offer. Capture
+    // the initial dialog even on runners where ICE immediately finds no route.
+    await p.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        const heading = document.querySelector("dialog[open] h3");
+        if (heading) {
+          window.firstGuestStage = heading.textContent;
+          observer.disconnect();
+        }
+      }).observe(document, { childList: true, subtree: true, attributes: true });
+    });
     await p.goto(guest);
-    await p.getByText("Waiting for host approval…").waitFor();
     assert.equal(
       await Promise.race([
         offer,
@@ -60,6 +70,8 @@ const assert = require("node:assert/strict");
       ]),
       "remoq-0123456789abcdef0123",
     );
+    assert.equal(await p.evaluate(() => window.firstGuestStage), "Connecting to host");
+    assert.equal(await p.getByRole("heading", { name: "Waiting for approval" }).count(), 0);
     console.log(
       "Native launch handoff passed for host and guest with simulated signaling",
     );
