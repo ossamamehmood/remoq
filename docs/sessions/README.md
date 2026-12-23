@@ -11,7 +11,23 @@ For live control, use the [native desktop host](../../apps/native/README.md) and
 5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
 6. Invitations expire after five minutes or one attempt. Sessions end after eight hours or connection loss. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
 
-A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google STUN. Those services and participants can observe network metadata. Direct WebRTC can fail on restrictive networks. There is no relay or unattended reconnect.
+A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google and Cloudflare STUN. Those services and participants can observe network metadata. There is no unattended reconnect.
+
+## When the host gets no request
+
+- **Offline ID** — The initial ID only becomes reachable after the host clicks **Start invitation**. Keep **Private invitation** open. Each attempt uses the current ID and password.
+- **Connecting to host** — Remoq is establishing a network route. The guest has not yet sent an approval request. If the pairing service is unavailable, check whether the network permits secure WebSockets to `0.peerjs.com`.
+- **Waiting for approval** — The guest sent a request. Check the host window for the prompt. Verify the caller before granting access.
+- **No WebRTC route** — Try a network that permits WebRTC, or use an authorized relay. A working website alone does not guarantee a route for video.
+- **Approved but no video** — Check the host's screen recording permission and surface selection. Browser hosts default to tab sharing.
+
+### Optional relay
+
+The current web client and desktop source build accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Enter your provider's TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply a public relay.
+
+### Public pairing smoke test
+
+From `apps/web`, run `npm run build:desktop && node panel.mjs && npm run build` without local signaling overrides. Serve with `npm run preview -- --host 127.0.0.1 --port 5178`. In another terminal run `CHROME=/path/to/chromium node tests/public-pair.cjs`. This uses real public discovery, two isolated browser contexts and generated frames. It covers web to web and both directions with the bundled panel. It does not exercise physical desktop capture, OS input, TURN service availability or different networks.
 
 ## If a session feels slow
 
