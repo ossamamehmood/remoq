@@ -23,7 +23,7 @@ A guest needs no installer when using the website. Discovery uses public PeerJS 
 
 ### Optional relay
 
-The current web client and desktop source build accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Enter your provider's TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply a public relay.
+The current web client and desktop app starting with version 1.6 accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Enter your provider's TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply a public relay.
 
 ### Public pairing smoke test
 
@@ -31,7 +31,7 @@ From `apps/web`, run `npm run build:desktop && node panel.mjs && npm run build` 
 
 ## If a session feels slow
 
-Choose **Connection stats** on the web or a current source build. Compare the displayed resolution and frame rate with the amount of movement on screen. A static desktop may send few frames by design. A high round-trip time can make control feel delayed even when video looks smooth. See [how to interpret measurements](PERFORMANCE.md).
+Choose **Connection stats** on the web or the desktop app. Compare the displayed resolution and frame rate with the amount of movement on screen. A static desktop may send few frames by design. A high round-trip time can make control feel delayed even when video looks smooth. See [how to interpret measurements](PERFORMANCE.md).
 
 If the guest sees video but cannot click, confirm the host is using the desktop app on one supported display. End the session and only approve a new invitation with live control if you trust the guest. For unexpected input, disconnect immediately.
 

@@ -1,6 +1,6 @@
 # Connection quality and performance
 
-On the web or a current desktop source build, join a session and open **Connection stats**. Close the panel when you finish. Readings refresh every two seconds during a visible, unpaused session. Browsers can omit some fields, especially during startup. Round-trip time measures network travel in both directions. It excludes capture, video encoding, display and application response.
+On the web or a desktop running Remoq 1.6, join a session and open **Connection stats**. Close the panel when you finish. Readings refresh every two seconds during a visible, unpaused session. Browsers can omit some fields, especially during startup. Round-trip time measures network travel in both directions. It excludes capture, video encoding, display and application response.
 
 | Reading | What to check |
 | --- | --- |

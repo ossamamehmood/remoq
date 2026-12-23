@@ -6,7 +6,7 @@
 
 [![Remoq motion preview. Click to play the film with sound.](apps/web/public/film/highlight.webp)](https://remoq.vercel.app/#film)
 
-[Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/tag/v1.5.0) · [Security](SECURITY.md)
+[Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/latest) · [Security](SECURITY.md)
 
 ## Which side needs the app?
 
@@ -17,11 +17,11 @@
 | Show a tab or window | Browser host | Video only. The guest cannot control the operating system. |
 | Ask a local agent to act | [Local MCP](#local-mcp-setup) | Separate approval for each screenshot, click or text request. |
 
-**New on the web and in source builds** · Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings. The existing v1.5.0 desktop downloads predate these changes.
+**New in 1.6.0** · Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings. Restricted networks can use an [optional private TURN relay](docs/sessions/README.md#optional-relay).
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.5.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.6.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
@@ -56,4 +56,4 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.5.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.6.md) and the [security policy](SECURITY.md).

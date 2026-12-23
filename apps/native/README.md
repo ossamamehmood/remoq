@@ -8,13 +8,13 @@ Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the ex
 4. Guests click the video to focus it. Escape releases keyboard focus. Select Full screen to enlarge the session. The toolbar shows the guest and lets the host pause or disconnect. Ctrl+Shift+X stops sharing globally on Windows and Linux. Use Command+Shift+X on macOS. Always disconnect before leaving.
 5. Voice / text pauses sharing and opens a private draft. Windows offers local dictation if a compatible speech recognizer is installed. Use system dictation or type on other systems. Send message delivers the draft to the connected viewer. It does not submit to a provider chat or run any commands.
 
-## Connection quality in source builds
+## Connection quality
 
 Choose **Connection stats** in a connected viewer. The panel samples WebRTC measurements every two seconds while open and visible. Missing values depend on your browser and the active stream. Close it to stop sampling. The original 1.5.0 desktop packages do not contain the new panel.
 
 ## Limits
 
-Requires one display and a compatible desktop to grant live input. Multiple displays and Wayland do not support live input here. Host on Windows, Linux X11 or macOS with screen recording and accessibility permission. A browser alone can view or control a consenting desktop host, but cannot grant full input into its own OS. AI guests need interactive WebRTC, focus, pointer and keyboard support. No named provider is certified. No automatic reconnection, unattended operation, audio, redaction, clipboard or file transport. Screen contents can be recorded. Stop before sensitive prompts. Sessions last up to eight hours. PeerJS, Google STUN and Cloudflare STUN can observe network metadata. Source builds support an [optional private relay](../../docs/sessions/README.md#optional-relay). Restrictive NAT or firewalls can prevent direct connectivity.
+Requires one display and a compatible desktop to grant live input. Multiple displays and Wayland do not support live input here. Host on Windows, Linux X11 or macOS with screen recording and accessibility permission. A browser alone can view or control a consenting desktop host, but cannot grant full input into its own OS. AI guests need interactive WebRTC, focus, pointer and keyboard support. No named provider is certified. No automatic reconnection, unattended operation, audio, redaction, clipboard or file transport. Screen contents can be recorded. Stop before sensitive prompts. Sessions last up to eight hours. PeerJS, Google STUN and Cloudflare STUN can observe network metadata. Remoq 1.6 supports an [optional private relay](../../docs/sessions/README.md#optional-relay). Restrictive NAT or firewalls can prevent direct connectivity.
 
 ## Build from source
 
