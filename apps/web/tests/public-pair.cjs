@@ -12,35 +12,34 @@ const web = process.env.TEST_WEB || "http://127.0.0.1:5178/#connect";
       const h = await b.newPage(), g = await b.newPage();
       for (const p of [h,g]) {
         p.setDefaultTimeout(35000);
-        p.on("websocket", ws => ws.on("framereceived", ({payload}) => console.log(JSON.parse(payload).type)));
       }
-    await h.addInitScript(() => {
-      window.captures = 0;
-      Object.defineProperty(screen, "isExtended", {
-        get: () => !!window.multiDisplay,
-      });
-      navigator.mediaDevices.getDisplayMedia = async () => {
-        window.captures++;
-        const canvas = document.createElement("canvas");
-        canvas.width = 800;
-        canvas.height = 450;
-        const c = canvas.getContext("2d");
-        setInterval(() => {
-          c.fillStyle = "#bcff55";
-          c.fillRect(0, 0, 800, 450);
-          c.fillStyle = "black";
-          c.fillText("Test " + Date.now(), 100, 200);
-        }, 80);
-        window.synthetic = canvas.captureStream(12);
-        const track = window.synthetic.getVideoTracks()[0];
-        track.getSettings = () => ({
-          displaySurface: window.surface || "browser",
-          width: screen.width,
-          height: screen.height,
+      await h.addInitScript(() => {
+        window.captures = 0;
+        Object.defineProperty(screen, "isExtended", {
+          get: () => !!window.multiDisplay,
         });
-        return window.synthetic;
-      };
-    });
+        navigator.mediaDevices.getDisplayMedia = async () => {
+          window.captures++;
+          const canvas = document.createElement("canvas");
+          canvas.width = 800;
+          canvas.height = 450;
+          const c = canvas.getContext("2d");
+          setInterval(() => {
+            c.fillStyle = "#bcff55";
+            c.fillRect(0, 0, 800, 450);
+            c.fillStyle = "black";
+            c.fillText("Test " + Date.now(), 100, 200);
+          }, 80);
+          window.synthetic = canvas.captureStream(12);
+          const track = window.synthetic.getVideoTracks()[0];
+          track.getSettings = () => ({
+            displaySurface: window.surface || "browser",
+            width: screen.width,
+            height: screen.height,
+          });
+          return window.synthetic;
+        };
+      });
       await Promise.all([h.goto(from),g.goto(to)]);
       const click = (p,name) => p.getByRole("button",{name,exact:true}).click();
       await h.getByLabel("Your display name").fill("Test host");
