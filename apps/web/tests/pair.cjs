@@ -60,7 +60,15 @@ const assert = require("node:assert/strict");
         .some(r => /\/Connect-[^/]+\.js/.test(r.name))), false);
       for (const width of [360, 768, 1024, 1440]) {
         await ui.setViewportSize({width, height: 820});
-        for (const route of ["product","downloads","setup","security","connect"]) {
+        if (width === 360) {
+          const toggle = ui.getByRole("button", { name: "Open navigation" });
+          await toggle.click();
+          await ui.getByRole("navigation").waitFor();
+          await ui.keyboard.press("Escape");
+          await toggle.waitFor();
+          assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+        }
+        for (const route of ["product", "interface", "downloads", "setup", "security", "connect"]) {
           await ui.evaluate(route => {location.hash = route}, route);
           await ui.waitForFunction(route => document.title.toLowerCase().endsWith(route), route);
           if (route === "connect") await ui.getByLabel("Connection ID").waitFor();
