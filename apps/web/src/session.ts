@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {coordinate} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 import type { DataConnection, Peer } from "peerjs";
@@ -33,6 +34,7 @@ export type Snapshot = {
   status: State;
   message: string;
   id: string;
+  peerId?: string;
   secret: string;
   role: Role;
   peerName?: string;
@@ -191,8 +193,55 @@ export class Session {
   }
   private fail = () =>
     this.end(
-      "Connection failed. Check the address and password, then create a new invitation.",
+      "Connection failed. Check the connection details, then create a new invitation.",
     );
+  private directory?:WebSocket;
+  private ticket="";
+  private room="";
+  private async requestDevice(){
+    if(!this.host){
+      this.update({status:"waiting",message:"Checking the network…"});
+      if(!this.forceRelay) {
+        await this.prepareOffer();
+        if(this.expired())return;
+        if(!this.offer.includes("a=candidate:")){
+          this.trace.note("No guest candidates. Using independent relay.");
+          this.discardOffer();
+        }
+      }
+    }
+    const socket=this.directory=coordinate(this.host?"listen":"join",this.host?"":this.state.id,async m=>{
+      if(this.expired()||this.state.started)return;
+      if(m.listening){
+        if(m.listening!==this.state.id) return this.end("Device ID changed. Reload the page.");
+        this.timeout(300000,"Invitation expired.");
+        this.update({status:"waiting",message:"Listening for requests for five minutes. Only approve a caller you recognize."});
+      }else if(m.left){
+        if(this.host && !this.consumed && this.state.status==="waiting"){
+          clearTimeout(this.relayTimer);
+          this.relay?.close();
+          this.relay=undefined;
+          this.room=this.ticket="";
+          this.update({peerId:undefined,secret:"",message:"Guest left. The invitation is still active."});
+        }else if(!this.relay && this.state.status!=="connecting")this.end("The other participant left or declined.");
+      }else if(m.room && m.secret && m.ticket){
+        this.room=m.room;
+        this.ticket=m.ticket;
+        this.update({peerId:m.peer,secret:m.secret});
+        if(!this.host){
+          if(this.offer)return this.offerGuest();
+          socket.send(JSON.stringify({description:"relay"}));
+          this.connectRelay(this.room,()=>{});
+        }
+      }else if(m.description && this.room){
+        if(this.host && m.description==="relay")this.connectRelay(this.room,()=>{});
+        else await this.receiveSignal(m.description);
+      }
+    },()=>{
+      if(!this.closed && !this.state.started && this.state.status!=="connecting")
+        this.end("Device unavailable. Check the ID, invitation and directory connection.");
+    });
+  }
   async start(credential = "") {
     document.addEventListener("freeze", this.freeze);
     document.addEventListener("visibilitychange", this.checkTime);
@@ -209,6 +258,7 @@ export class Session {
       "Signaling timed out. Check network access and try again.",
     );
     try {
+      if(!this.state.secret) return await this.requestDevice();
       const { Peer } = await import("peerjs");
       if (this.expired()) return;
       const peer = (this.peer = new Peer(
@@ -301,8 +351,7 @@ export class Session {
       this.fail();
     }
   }
-  private async startRelay() {
-    if (!this.peer || (localBroker && !import.meta.env.VITE_RELAY_URL)) return this.end(routeFailure);
+  private discardOffer(){
     // Discard the unused WebRTC offer without firing its terminal callbacks.
     if (this.pc) this.pc.onconnectionstatechange = null;
     if (this.channel) this.channel.onopen = this.channel.onclose = this.channel.onerror = null;
@@ -311,6 +360,10 @@ export class Session {
     this.pc?.close();
     this.pc = undefined;
     this.offer = "";
+  }
+  private async startRelay() {
+    if (!this.peer || (localBroker && !import.meta.env.VITE_RELAY_URL)) return this.end(routeFailure);
+    this.discardOffer();
     const room = random(32);
     const tag = await proof(this.state.secret, "remoq-wss-1/" + this.state.id + "/" + room);
     if (this.expired()) return;
@@ -449,7 +502,7 @@ export class Session {
         this.consumed = true;
         this.timeout(90000, "Approval timed out. Create a fresh invitation.");
         this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
-          message:"Password verified. Confirm the caller separately before sharing."});
+          message:"Secure request. Confirm the caller separately before sharing."});
         link.send('{"pending":true}');
       } else if (m.pending === true && !this.state.sent) {
         this.timeout(90000, "Approval timed out.");
@@ -464,7 +517,7 @@ export class Session {
         this.update({stream:link.open()});
         this.bindChannel(link);
       } else throw Error("Unexpected reply");
-    }, failed);
+    }, failed,this.ticket);
     this.relay = link;
     if (this.host || resume) this.relayTimer = window.setTimeout(() => failed("Relay handshake timed out.",resume), resume ? 12000 : 20000);
     link.connect();
@@ -603,7 +656,11 @@ export class Session {
       ? await proof(secret, JSON.stringify(["remoq-name", tag, name]))
       : undefined;
     if (!this.expired())
-      this.signal!.send(JSON.stringify({ role, sdp, tag, name, nameTag }));
+    {
+      const description=JSON.stringify({role,sdp,tag,name,nameTag});
+      if(this.directory)this.directory.send(JSON.stringify({description}));
+      else this.signal!.send(description);
+    }
   }
   private async receiveSignal(data: unknown) {
     if (typeof data !== "string" || data.length > 48000) return this.fail();
@@ -651,7 +708,7 @@ export class Session {
         role,
         status: "request",
         message:
-          "Password verified. Confirm the caller separately before sharing. The role is self-reported.",
+          "Secure request. Confirm the caller separately before sharing. The role is self-reported.",
       });
     } else {
       if (role !== this.state.role || !this.pc) return this.fail();
@@ -670,6 +727,11 @@ export class Session {
     report.forEach((item) => {
       if (item.type === "transport") {
         const pair = report.get(item.selectedCandidatePairId);
+        if(pair){
+          const local=report.get(pair.localCandidateId)?.candidateType;
+          const remote=report.get(pair.remoteCandidateId)?.candidateType;
+          values.push("Selected pair "+local+" → "+remote, (pair.bytesSent||0)+" B sent", (pair.bytesReceived||0)+" B received");
+        }
         if (Number.isFinite(pair?.currentRoundTripTime))
           values.push(Math.round(1000 * pair.currentRoundTripTime) + " ms round trip");
       }
@@ -812,7 +874,7 @@ export class Session {
       if (this.relay) {
         const link = this.relay;
         if (link.telemetry) this.resumeKey = random(32);
-        this.resumeRoom = random(32);
+        this.resumeRoom = this.room || random(32);
         link.send(JSON.stringify({accepted:true,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
@@ -862,6 +924,7 @@ export class Session {
       // state once the guest has installed its receiver as well.
       if (!this.host && !this.relay) this.send({kind:"permissions"});
       // Once the authenticated transport is up, discovery is no longer needed.
+      this.directory?.close();
       this.peer?.disconnect();
     };
     channel.onopen = ready;
@@ -1141,6 +1204,7 @@ export class Session {
       : message));
     clearTimeout(this.attemptTimer);
     this.closed = true;
+    this.directory?.close();
     window.remoq?.end();
     document.removeEventListener("freeze", this.freeze);
     document.removeEventListener("visibilitychange", this.checkTime);

@@ -3,9 +3,10 @@
 // keys and uses a separate key per direction, with ordered records.
 const bytes = new TextEncoder();
 const text = new TextDecoder("utf-8", { fatal: true });
-const url = import.meta.env.VITE_RELAY_URL ||
-  (location.protocol === "https:" && location.hostname.endsWith(".vercel.app")
-    ? "wss://" + location.host + "/api/relay" : "wss://remoq.vercel.app/api/relay");
+import {service} from "./registry";
+const fixture=import.meta.env.VITE_RELAY_URL || "";
+const url = service ? service+"/relay" :
+  /^ws:\/\/127\.0\.0\.1:\d+\/api\/relay$/.test(fixture) ? fixture : "";
 const challenge = () => crypto.getRandomValues(new Uint8Array(32));
 function iv(counter: number) {
   const result = new Uint8Array(12);
@@ -87,13 +88,14 @@ export class Relay {
     private authenticated: () => void,
     private message: (value: string) => void,
     private lost: (reason: string, retry: boolean) => void,
+    private ticket="",
   ) {}
 
   connect() {
     if (this.readyState === "closed") return;
     const socket = this.socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
-    socket.onopen = () => socket.send((this.host ? "h" : "g") + this.room);
+    socket.onopen = () => socket.send((this.host ? "h" : "g") + this.room + this.ticket);
     socket.onclose = e => {
       if (this.readyState === "closed") return;
       if (this.host && e.code === 4004 && this.retries++ < 6 && Date.now() < this.deadline) {

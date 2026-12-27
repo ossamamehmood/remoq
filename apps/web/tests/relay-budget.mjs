@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import WebSocket from "ws";
-import server from "../api/relay.js";
+import server from "./local-relay.mjs";
 server.listen(0,"127.0.0.1");
 await once(server,"listening");
 const connect = () => new WebSocket("ws://127.0.0.1:"+server.address().port+"/api/relay",

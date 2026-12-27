@@ -79,7 +79,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       }
       await click(g,"Connect");
       await h.getByText(role+" requests access").waitFor();
-      await h.getByText(/Encrypted relay via Vercel/).waitFor();
+      await h.getByText(/Encrypted independent relay/).waitFor();
       assert.equal(await h.evaluate(()=>window.captures),role==="Human"?0:1);
       const input=role==="AI Agent";
       if(input)await h.getByLabel("Allow mouse and keyboard control").check();

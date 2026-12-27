@@ -1,0 +1,217 @@
+// Single-process registry and transport. Put a TLS terminator on this host.
+// Never forward this service through the website or a serverless function.
+import http from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import {
+  randomBytes,
+  randomInt,
+  createPublicKey,
+  verify,
+  createHmac,
+  timingSafeEqual,
+} from "node:crypto";
+import { WebSocketServer } from "ws";
+import { attachRelay } from "./relay.js";
+
+if (process.env.VERCEL) throw Error("Independent host required");
+const local = process.env.REMOQ_TEST === "1";
+const key =
+  process.env.REMOQ_SERVICE_KEY ||
+  (local ? randomBytes(32).toString("hex") : "");
+if (!/^[a-f0-9]{64}$/.test(key))
+  throw Error("Set a private 32-byte hex REMOQ_SERVICE_KEY");
+process.umask(0o077);
+const db = new DatabaseSync(
+  process.env.REMOQ_DB || (local ? ":memory:" : "remoq.sqlite"),
+);
+db.exec(
+  "CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, pub TEXT UNIQUE NOT NULL)",
+);
+const lookup = db.prepare("SELECT id FROM devices WHERE pub=?");
+const select = db.prepare("SELECT pub FROM devices WHERE id=?");
+const register = db.prepare("INSERT INTO devices VALUES (?,?)");
+const change = db.prepare("UPDATE devices SET id=? WHERE pub=?");
+const hosts = new Map(),
+  limits = new Map();
+const random = () => randomBytes(32).toString("hex");
+const sign = (value) => createHmac("sha256", key).update(value).digest("hex");
+function allow(k, n, period = 60000) {
+  let b = limits.get(k);
+  if (!b || b.until <= Date.now()) {
+    if (limits.size > 20000) return false;
+    limits.set(k, (b = { count: 0, until: Date.now() + period }));
+  }
+  return ++b.count <= n;
+}
+setInterval(() => {
+  for (const [k, v] of limits) if (v.until <= Date.now()) limits.delete(k);
+}, 60000).unref();
+const server = http.createServer((req, res) => {
+  res.writeHead(req.url === "/health" ? 204 : 404);
+  res.end();
+});
+const control = new WebSocketServer({
+  noServer: true,
+  maxPayload: 52000,
+  perMessageDeflate: false,
+});
+const media = attachRelay(
+  (value, tag) =>
+    /^[a-f0-9]{64}$/.test(tag) &&
+    timingSafeEqual(Buffer.from(sign(value)), Buffer.from(tag)),
+);
+const origins = new Set([
+  "file://",
+  ...(process.env.REMOQ_ORIGINS || "https://remoq.vercel.app").split(","),
+]);
+if (local)
+  for (const port of [5194, 5178]) origins.add("http://127.0.0.1:" + port);
+server.on("upgrade", (req, socket, head) => {
+  const target =
+    req.url === "/signal" ? control : req.url === "/relay" ? media : null;
+  const ip =
+    process.env.REMOQ_TRUST_PROXY === "1"
+      ? req.headers["x-real-ip"]
+      : socket.remoteAddress;
+  if (
+    !ip ||
+    !target ||
+    !origins.has(req.headers.origin) ||
+    target.clients.size >= 256 ||
+    !allow("ip/" + ip, 120)
+  )
+    return socket.destroy();
+  target.handleUpgrade(req, socket, head, (ws) =>
+    target.emit("connection", ws, ip),
+  );
+});
+const send = (ws, m) => {
+  if (ws.readyState === 1) ws.send(JSON.stringify(m));
+};
+const close = (ws, code = 4404) => ws.close(code);
+control.on("connection", (ws, ip) => {
+  const challenge = random();
+  const timer = setTimeout(() => close(ws), 15000);
+  send(ws, { challenge });
+  ws.on("error", () => ws.terminate());
+  ws.once("close", () => {
+    clearTimeout(timer);
+    if (hosts.get(ws.id) === ws) hosts.delete(ws.id);
+    if (ws.partner && ws.partner.partner === ws) {
+      ws.partner.partner = null;
+      send(ws.partner, { left: true });
+    }
+  });
+  ws.on("message", (raw, binary) => {
+    try {
+      if (binary || ws.readyState !== 1) return close(ws);
+      const m = JSON.parse(raw);
+      if (ws.id) {
+        // One signed offer and answer only. Never a general message pipe.
+        if (
+          !ws.partner ||
+          ws.sent ||
+          typeof m.description !== "string" ||
+          m.description.length > 48000
+        )
+          return close(ws);
+        ws.sent = true;
+        return send(ws.partner, { description: m.description });
+      }
+      if (
+        raw.length > 2048 ||
+        !["register", "listen", "join", "rename"].includes(m.op) ||
+        !/^[A-Za-z0-9+/]{87}=$/.test(m.pub) ||
+        !/^[A-Za-z0-9+/]{87}=$/.test(m.exchange) ||
+        typeof m.target !== "string" ||
+        !/^([0-9]{9})?$/.test(m.target)
+      )
+        return close(ws);
+      const pub = createPublicKey({
+        key: {
+          kty: "EC",
+          crv: "P-256",
+          x: Buffer.from(m.pub, "base64").subarray(1, 33).toString("base64url"),
+          y: Buffer.from(m.pub, "base64").subarray(33).toString("base64url"),
+        },
+        format: "jwk",
+      });
+      if (
+        Buffer.from(m.pub, "base64").toString("base64") !== m.pub ||
+        Buffer.from(m.pub, "base64")[0] !== 4 ||
+        !verify(
+          "sha256",
+          Buffer.from(
+            JSON.stringify([challenge, m.op, m.target, m.pub, m.exchange]),
+          ),
+          { key: pub, dsaEncoding: "ieee-p1363" },
+          Buffer.from(m.signature, "base64"),
+        )
+      )
+        return close(ws);
+      let id = lookup.get(m.pub)?.id;
+      if (!id && m.op === "register" && allow("new/" + ip, 30, 3600000)) {
+        do {
+          id = String(randomInt(100000000, 1000000000));
+        } while (select.get(id));
+        register.run(id, m.pub);
+      }
+      if (!id) return close(ws);
+      clearTimeout(timer);
+      ws.id = id;
+      ws.exchange = m.exchange;
+      ws.pub = m.pub;
+      ws.claim = { challenge, signature: m.signature };
+      if (m.op === "rename") {
+        if (
+          hosts.has(id) ||
+          !m.target ||
+          select.get(m.target) ||
+          !allow("rename/" + ip, 5)
+        )
+          return close(ws);
+        change.run(m.target, m.pub);
+        id = m.target;
+      }
+      if (m.op === "register" || m.op === "rename") {
+        send(ws, { id });
+        return close(ws, 1000);
+      }
+      if (m.op === "listen") {
+        if (hosts.has(id)) return close(ws);
+        hosts.set(id, ws);
+        return send(ws, { listening: id });
+      }
+      if (!allow("guest/" + id, 8) || !allow("join/" + ip, 25))
+        return close(ws);
+      const host = hosts.get(m.target);
+      if (
+        !host ||
+        host.readyState !== 1 ||
+        host.partner ||
+        host.id === id ||
+        !allow("ask/" + host.id, 8)
+      )
+        return close(ws);
+      host.partner = ws;
+      ws.partner = host;
+      host.sent = false;
+      const room = random();
+      for (const side of [ws, host]) {
+        const role = side === host ? "h" : "g";
+        send(side, {
+          ...side.partner.claim,
+          room,
+          ticket: sign(role + room),
+          peer: side.partner.id,
+          exchange: side.partner.exchange,
+          identity: side.partner.pub,
+          own: side.id,
+        });
+      }
+    } catch {
+      close(ws);
+    }
+  });
+});
+server.listen(Number(process.env.PORT || 9080), "127.0.0.1");

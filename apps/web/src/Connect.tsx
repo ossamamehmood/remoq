@@ -1,3 +1,4 @@
+import {register,service} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Monitor,
@@ -105,7 +106,16 @@ export default function Connect({ launch }: { launch?: Launch }) {
     const timer = setInterval(check, 6 * 60 * 60 * 1000);
     return () => clearInterval(timer);
   }, [state?.status]);
-  const [mine, rotate] = useState(invitation);
+  const managed=!launch && !import.meta.env.VITE_SIGNAL_HOST;
+  const [mine, rotate] = useState(()=>managed?{id:"",secret:""}:invitation());
+  const [custom,edit]=useState("");
+  useEffect(()=>{
+    if(!managed)return;
+    if(!service){setNotice("This build needs an independent connection service.");return;}
+    let alive=true;
+    register().then(id=>{if(alive)rotate({id,secret:""})}).catch(()=>{if(alive)setNotice("Device registration failed. Check your network and site storage, then reload.")});
+    return ()=>{alive=false};
+  },[]);
   const [name, setName] = useState(window.remoq?.name ?? "");
   const [grant, permission] = useState(false);
   const [draft, compose] = useState("");
@@ -179,7 +189,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     write(false);
     compose("");
     setNotice("");
-    if (host && !initial) rotate(invitation());
+    if (host && !initial && !managed) rotate(invitation());
     const instance = new Session(
       host,
       set,
@@ -348,7 +358,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           </label>
           <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
-            <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Never enter your invitation password here. Close this section to connect directly.</p>
+            <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {
               const fields = relay.current?.querySelectorAll("input");
               if (!fields) return;
@@ -398,11 +408,11 @@ export default function Connect({ launch }: { launch?: Launch }) {
                     setAddress(e.target.value.replace(/[\s-]/g, ""))
                   }
                   inputMode="numeric"
-                  pattern="([0-9]{9}|[a-fA-F0-9]{20})"
+                  pattern={managed?"[0-9]{9}":"([0-9]{9}|[a-fA-F0-9]{20})"}
                   maxLength={20}
                 />
               </label>
-              <label>
+              {!managed && <label>
                 One-time password
                 <input
                   type="password"
@@ -416,12 +426,12 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   pattern="([a-zA-Z2-9]{12}|[a-fA-F0-9]{32})"
                   maxLength={32}
                 />
-              </label>
+              </label>}
               <label className="permission">
                 <input type="checkbox" checked={forceRelay} onChange={e => useRelay(e.target.checked)} />
                 Use compatibility relay first
               </label>
-              <button disabled={updating} className="cta">
+              <button disabled={updating || !mine.id} className="cta">
                 Connect <ArrowUpRight />
               </button>
               <p>
@@ -434,7 +444,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               <ShieldCheck />
               <h3>Share your screen</h3>
               {detail("Your ID", mine.id)}
-              {detail("Your invitation password", mine.secret)}
+              {!managed && detail("Your invitation password", mine.secret)}
               <p>
                 This ID is offline until you click Start invitation. Wait for Private invitation before sharing.
                 Verify the caller separately.
@@ -461,10 +471,15 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   </details>
                 )}
               <div className="actions">
-                <button className="cta" disabled={updating} onClick={() => start(true)}>
+                <button className="cta" disabled={updating || !mine.id} onClick={() => start(true)}>
                   Start invitation
                 </button>
-                <button onClick={() => rotate(invitation())}>New ID</button>
+                {managed ? <details><summary>Change ID</summary>
+                  <label>New nine-digit ID<input inputMode="numeric" maxLength={9} value={custom} onChange={e=>edit(e.target.value.replace(/[^0-9]/g,""))}/></label>
+                  <button type="button" disabled={custom.length!==9 || !mine.id} onClick={async()=>{
+                    try{rotate({id:await register(custom),secret:""});edit("");setNotice("Device ID updated. Your old ID has been released.")}
+                    catch{setNotice("ID unavailable. Try another ID or wait a minute.")}
+                  }}>Save ID</button></details> : <button onClick={() => rotate(invitation())}>New ID</button>}
               </div>
               <p>
                 {native
@@ -474,7 +489,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses PeerJS signaling and Google and Cloudflare STUN. These services and the other participant may see your network address. If the guest finds no WebRTC candidates, Remoq tries an encrypted WebSocket relay on Vercel. It can see network metadata. Brief relay outages pause input while Remoq tries to reconnect.
+            Pairing uses a device directory and Google and Cloudflare STUN. These services and the other participant may see your network address. If the guest finds no WebRTC candidates, Remoq tries an encrypted WebSocket relay on the independent connection service. It can see network metadata. Brief relay outages pause input while Remoq tries to reconnect.
           </p>
         </>
       ) : (
@@ -539,7 +554,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             <div className="hostbox">
               <h3>Private invitation</h3>
               {detail("Your ID", state.id)}
-              {detail("One-time password", state.secret)}
+              {!managed && detail("One-time password", state.secret)}
             </div>
           )}
           {session.current && ((host && state.status === "waiting") || (linked && statsOpen)) &&
@@ -565,8 +580,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
               ref={dialog}
               onCancel={() => session.current?.end()}
             >
-              <small>{state.role} requests access</small>
-              {state.relayed && <p>Encrypted relay via Vercel. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>}
+              <small>{state.role} requests access</small>{state.peerId && <p>Device {state.peerId} · Name unverified</p>}
+              {state.relayed && <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>
               </h3>

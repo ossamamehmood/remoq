@@ -209,7 +209,7 @@ function Setup() {
       <p>{systems[platform].setup}</p>
       <h3>02　Invite a person or browser agent</h3>
       <p>
-        Choose Start invitation. Send the ID and password privately. The guest
+        Choose Start invitation. Send the ID privately. The guest
         opens <a href="#connect">Connect</a>, enters a name and chooses Human or
         AI Agent. Verify who is joining before accepting. For live control,
         check Allow mouse and keyboard control and confirm the system prompt.
@@ -365,7 +365,7 @@ function Home() {
           {
             I: Scan,
             t: "Share an invitation",
-            d: "Send your nine-digit ID and one-time password to a trusted guest.",
+            d: "Send your nine-digit ID to a trusted guest.",
           },
           {
             I: MousePointer2,
