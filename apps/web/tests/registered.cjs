@@ -55,13 +55,34 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         window.RTCPeerConnection=class extends RTC{
           constructor(...args){super(...args);window.testPc=this}
           addTrack(track,...streams){
-            if(hint!=="default")track.contentHint=hint;
+            window.outputTrack=track;
             return super.addTrack(track,...streams);
+          }
+        };
+        window.variant=hint;
+        const Stream=TransformStream;
+        window.TransformStream=class extends Stream{
+          constructor(transformer,...rest){
+            if(transformer?.transform){
+              const run=transformer.transform;
+              transformer.transform=function(frame,controller){
+                if(!(frame instanceof VideoFrame))return run.call(this,frame,controller);
+                window.filtered=(window.filtered||0)+1;
+                window.ts=frame.timestamp;
+                if(hint==="timestamp"){
+                  const fresh=new VideoFrame(frame,{timestamp:Math.round(performance.now()*1000)});
+                  frame.close();
+                  frame=fresh;
+                }
+                return run.call(this,frame,controller);
+              };
+            }
+            super(transformer,...rest);
           }
         };
         window.videoSample=async()=>{
           const report=await window.testPc.getStats();
-          const result={};
+          const result={filtered:window.filtered,ts:window.ts,visibility:document.visibilityState,track:window.outputTrack?.stats?.totalFrames};
           report.forEach(s=>{
             if(s.kind!=="video")return;
             if(s.type==="media-source") result.source=s.frames;
@@ -98,6 +119,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
           window.draws=0;
           const t = setInterval(
             () => {
+              if(track.readyState==="ended"){clearInterval(t);return}
               window.draws++;
               ctx.fillStyle = "#bcff55";
               ctx.fillRect(0, 0, c.width, c.height);
@@ -115,6 +137,12 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             hd ? 33 : 70,
           );
           const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
+          if(window.variant==="preview"){
+            const video=document.createElement("video");
+            video.srcObject=stream;video.muted=true;video.autoplay=true;
+            video.style.cssText="position:fixed;bottom:0;left:0;width:90px;pointer-events:none";
+            document.body.append(video);
+          }
           const track = stream.getVideoTracks()[0];
           track.getSettings = () => ({
             displaySurface: browserOnly ? "browser" : "monitor",

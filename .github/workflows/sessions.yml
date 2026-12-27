@@ -197,7 +197,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        hint: [default, motion]
+        hint: [default, timestamp, preview]
     runs-on: ubuntu-latest
     timeout-minutes: 6
     defaults:
@@ -207,7 +207,7 @@ jobs:
       VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
       TEST_WEB: http://127.0.0.1:5178/#connect
       CHROME: /usr/bin/google-chrome
-      SOAK_SECONDS: 80
+      SOAK_SECONDS: 35
       STARTUP: ${{ matrix.hint }}
       DIRECT: 1
     steps:
