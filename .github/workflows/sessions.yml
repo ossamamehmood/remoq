@@ -77,6 +77,7 @@ jobs:
           REMOQ_TEST=1 node transport/server.js &
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
+          node tests/rollout.mjs
           node tests/directory.mjs
           node tests/relay-budget.mjs
           DIRECT=1 node tests/registered.cjs
@@ -133,7 +134,7 @@ jobs:
             FORCE_RELAY=1 node tests/native.cjs
           fi
   sustained:
-    if: github.ref_name == 'week2-transport' && contains(github.event.head_commit.message, '[soak]')
+    if: contains(github.event.head_commit.message, '[soak]')
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
@@ -197,7 +198,7 @@ jobs:
       fail-fast: false
       matrix:
         source: [cpu, canvas]
-    if: github.ref_name == 'week2-transport' && contains(github.event.head_commit.message, '[startup]')
+    if: contains(github.event.head_commit.message, '[startup]')
     runs-on: ubuntu-latest
     timeout-minutes: 6
     defaults:

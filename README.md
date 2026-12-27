@@ -1,6 +1,6 @@
 # Remoq
 
-> **Week 2 test branch** · [Transport design](docs/week2/ARCHITECTURE.md) · [Verification results](docs/week2/VERIFICATION.md) · [Independent hosting and tests](docs/week2/HOSTING.md). This branch requires a configured directory and matching clients. Public links below still serve v1.10.0. For that release use its [original setup instructions](https://github.com/ossamamehmood/remoq/blob/v1.10.0/README.md).
+> **Development on main · Week 2** · [Transport design](docs/week2/ARCHITECTURE.md) · [Verification results](docs/week2/VERIFICATION.md) · [Independent hosting and tests](docs/week2/HOSTING.md). The new protocol requires a configured directory and matching clients. Public links below still serve v1.10.0. For that release use its [original setup instructions](https://github.com/ossamamehmood/remoq/blob/v1.10.0/README.md).
 
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 

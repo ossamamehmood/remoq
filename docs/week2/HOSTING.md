@@ -63,3 +63,9 @@ The last two tests require a browser that gathers ICE candidates. A managed brow
 For the native package job set the GitHub Actions repository variable `VITE_REMOQ_ORIGIN`. Configure the same build variable for the Vercel site and a separate test frontend origin during staging. Both release builds reject an absent endpoint. The validator cannot detect a custom DNS alias or reverse proxy to Vercel. Verify the deployed route independently.
 
 The optional reviewed-input companion starts on a random loopback port. To permit its origin, set REMOQ_REVIEWED_HOST=1 on the transport server. That setting accepts HTTP origins on high ports of 127.0.0.1, including other local applications. It is disabled by default. The companion uses a separate browser origin per launch and therefore cannot promise a stable device ID. Prefer the native app for continuity. Never send a companion launch token to a guest.
+
+## Main and public rollout
+
+The source on main can advance independently of the stable website. Vercel skips production Git builds while either the shared endpoint is missing or `REMOQ_PUBLIC_READY` is unset. A second check in Vite rejects a forced production build without approval. Preview builds still run. CI uses a reserved, non-routable test address for installer validation when GitHub has no endpoint. Never distribute TEST-ONLY artifacts.
+
+Configure the same independent `VITE_REMOQ_ORIGIN` for the Vercel preview and GitHub builds first. Verify the [release criteria](VERIFICATION.md) with matching clients, retain the previous deployment for rollback, then update the version, draft workflow and release notes together. Only after verification set the production endpoint and `REMOQ_PUBLIC_READY=1` in Vercel and the corresponding repository variables in GitHub. Stage the installers manually and promote the matching site and downloads together. Removing the flag stops future releases but does not roll back a live deployment.
