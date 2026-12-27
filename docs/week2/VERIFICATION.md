@@ -1,0 +1,52 @@
+# Week 2 transport verification
+
+The [tested revision](https://github.com/ossamamehmood/remoq/commit/061b215b01e332d859fcc3122ad2e12f97100759) is staged. The public site and v1.10.0 installers still use the previous protocol.
+
+## Automated evidence
+
+[GitHub Actions run 52145534016](https://github.com/ossamamehmood/remoq/actions/runs/52145534016) used disposable desktops and local services. Each OS job paired within one runner. No cloud agent accounts, user desktops or third-party relay credentials were involved.
+
+| Check | Observed result |
+| --- | --- |
+| [Windows](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153349), [Intel Mac](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153442), [Apple silicon](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153424) and [Linux X11](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153306) | The native host and Chrome guest passed direct and forced relay paths. Each disposable editor recorded the click and exact text `remoqRCRReCa!!`. Toolbar pause, resume and stop passed. |
+| Linux native host and native guest | Two separate Xvfb displays passed both paths with the same editor assertions. |
+| [Browser and directory](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153434) | Synthetic tab hosts remained view only. The recording bridge checked both view-only and permitted input. Denial produced zero captures and input. Saved keys, device ID persistence, aliases, favorites, forgetting, signed registration, replay rejection, conflicts, private presence, blocks and ticket revocation passed. |
+| Direct selection | Chrome reported a selected host-to-host pair. Direct browser-only tests counted 72,104 combined WebSocket application bytes for signaling and zero relay bytes. These counts span several requests. |
+| Fallback and recovery | An intentionally stalled answer exercised fallback after approval. Forced relay, retry before approval, a 16-second interruption, a second loss while paused and restart with retained registry storage passed. The fixture observed new input after recovery. |
+| Isolation | Two simultaneous test streams each delivered 5 MiB within one simulated second. A single stream also delivered 65 MiB over 260 simulated seconds. The relay previously treated traffic from unrelated rooms as one budget. Per-socket admission and abuse checks remain. |
+| [Hosting](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153419) | The unit template, local Caddy proxy, health response and unknown-route rejection passed. Production builds rejected a missing endpoint locally. Public DNS and TLS remain untested. |
+
+## Duration
+
+The [direct run](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153009) and [relay run](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153289) on 061b215 passed all 90 samples over 45 minutes. Both retained 1920 × 1080 at every sample. The fixture checked frame advancement, key delivery and unchanged signaling traffic every 30 seconds.
+
+| Route | Final playback counter | Combined signaling bytes | Combined relay bytes |
+| --- | ---: | ---: | ---: |
+| Selected WebRTC host → host | 79,295 | 72,390 | 0 |
+| Forced encrypted WebSocket | 80,993 | 12,625 | 7,564,510,967 |
+
+The direct path started slowly. Its first three playback counters were 83, 95 and 996. The second interval advanced by just 12 frames in 30 seconds. The cause remains unconfirmed. The duration test verifies continued activity, not a minimum frame rate. Investigate startup before claiming smooth 1080p. The relay advanced by at least 804 frames between samples. Playback counters can include dropped frames. WebSocket counts cover the entire test suite per job, sum both endpoints and include both directions. They are not billed egress. No outside WebSocket was observed. These tests used loopback, not a public provider.
+
+The earlier [direct](https://github.com/ossamamehmood/remoq/actions/runs/52107152017/job/161121462893) and [relay](https://github.com/ossamamehmood/remoq/actions/runs/52107152017/job/161121462481) jobs on e4aa9b9 each passed 90 samples across 45 minutes. The final browser frame counters were 79,468 and 81,007 respectively at 1920 × 1080. The workflow also contained a canceled Mac job. Later revisions changed rendering, capture handoff and relay accounting.
+
+## Matched local performance
+
+The [benchmark](../../apps/web/tests/performance.cjs) used two Chromium contexts on one Linux cloud computer with a four-core CPU quota, a moving 1920 × 1080 canvas, forced local relay and 100 sequential keyboard acknowledgments per run. Each host acknowledgment was encoded in the video pixels. The guest timed from the DOM key event to the returned frame callback. This includes rendering and queuing in this fixture. It excludes OS input injection, a physical display, public internet and agent decision time.
+
+| Revision in execution order | FPS | Median width | Key to video p50 / p95 / p99, ms | Frame age p50 / p95 / p99, ms | Guest Mbps | CPU cores | Median / peak PSS, MiB |
+| --- | ---: | ---: | --- | --- | ---: | ---: | --- |
+| v1.10.0 | 15.8 | 1920 | 154 / 282 / 451 | 110 / 222 / 350 | 14.6 | 2.31 | 1190 / 1242 |
+| 061b215 | 9.4 | 1728 | 214 / 498 / 852 | 135 / 384 / 655 | 7.1 | 2.39 | 1120 / 1208 |
+| 061b215 | 17.1 | 1920 | 129 / 316 / 521 | 85 / 182 / 337 | 15.9 | 2.31 | 1150 / 1202 |
+| v1.10.0 | 9.6 | 1728 | 250 / 533 / 1007 | 154 / 373 / 778 | 6.9 | 2.57 | 1154 / 1238 |
+
+CPU and proportional set size estimates include the Playwright process and its browser descendants, sampled every half second. Separate relay and directory processes are excluded. The two fast runs had comparable CPU usage. The faster candidate run used more bandwidth and had worse tail latency than the faster baseline run. With variable host load and a small sample there is no demonstrated universal speed multiplier.
+
+To reproduce, build v1.10.0 separately with its localhost PeerJS and relay fixtures on ports 9019 and 9099. Serve it on 5178. Serve the independent test web build on 5194 with its own directory. Run `BASELINE=1 node tests/performance.cjs` and `node tests/performance.cjs` from apps/web, then repeat in reverse order. Keep other desktop workloads idle.
+
+## Release blockers
+
+1. Provision a persistent, authorized independent WSS origin with durable identity storage. The [self-hosting instructions](HOSTING.md) cover the server and proxy. A free software license alone supplies no public bandwidth.
+2. Verify distinct networks, actual restricted cloud browsers, Windows-to-Mac and reverse sessions, public TLS and separate provider byte counts. Test consent with a real human present. Do not send test credentials in logs.
+3. Complete the remaining reliability and security checks, including longer outages, overnight sessions, privacy review, resource benchmarks across hardware classes, and real transfer accounting before enabling file access. Direct connections that fail after establishment may still require a new invitation.
+4. Complete subsequent roadmap work and installer validation before promotion. No production release or agent-provider compatibility claim follows from these local tests.
