@@ -4,19 +4,19 @@ For live control, use the [native desktop host](../../apps/native/README.md) and
 
 ## Host or join
 
-1. Open [Connect by ID](https://remoq.vercel.app/#connect), Remoq.app on macOS, the Windows launcher or `./Remoq` from the extracted Linux folder. Use a current desktop Chrome or Edge browser for hosting. Use System Settings on macOS to grant screen recording to the browser when prompted.
-2. Enter a display name to join. The desktop app suggests your computer name, which you can change before connecting. Remoq generates a random ID and a one-time password. Start the invitation and wait for the private invitation screen. Share the pair privately with the intended guest. Never send a launcher token or local URL.
-3. The guest opens Connect, enters the host ID and password, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
+1. Use the same [configured build](../week2/HOSTING.md) for both participants. Current public downloads use [the older protocol](https://github.com/ossamamehmood/remoq/blob/v1.10.0/docs/sessions/README.md). Use desktop Chrome or Edge for a browser host. Mac hosts need screen recording permission.
+2. Select **Start invitation** and wait for **Private invitation**. Share only the host ID. Keep the launcher token private. Your registered ID follows the signing key in this profile. **Change ID** replaces it if the requested number is available. Another device can later claim the old number.
+3. The guest opens Connect, enters the host ID and their display name, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
 4. Sharing defaults to a browser tab. To share a window or desktop, check **Allow a window or an entire screen for this session**, approve, then choose the correct surface in the browser. Turn off notifications and close private applications first. There is no automatic masking. Sharing the display can expose passwords and other windows. A guest can record what they see. The app does not share audio, synchronize clipboards or transfer files.
 5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
-6. Invitations expire after five minutes. A route failure before a credential message arrives leaves the same invitation available for the remaining time. An invalid credential message, denial, or disconnect after verification ends it. An established WebRTC connection can recover from a brief interruption. If the transport fails completely, the session ends. Start again with a fresh ID. Restart the Mac or Linux app to reopen a closed local page.
+6. The invitation accepts requests for five minutes. When an attempt fails before approval, retry if the host still shows **Private invitation**. Check the new request carefully. After a denial or explicit stop, start a new invitation with the same ID.
 
-A guest needs no installer when using the website. Discovery uses public PeerJS signaling and Google and Cloudflare STUN. Those services and participants can observe network metadata. There is no unattended reconnect.
+A browser guest needs no installation. Google and Cloudflare STUN, the configured directory and the other participant may learn network information. See [the trust boundary](../week2/HOSTING.md). Recents store IDs and public keys locally after approved sessions. Forget removes the saved key. Only show availability to favorites when you want to receive requests from them. This setting does not prevent other people who know the ID from sending requests.
 
 ## When the host gets no request
 
-- **Offline ID** — Human and AI Agent guests use the same host invitation. The initial ID only becomes reachable after the host clicks **Start invitation**. Keep **Private invitation** open. Each attempt uses the current ID and password.
-- **Connecting to host** — Remoq is establishing a network route. The guest has not yet sent an approval request. If the pairing service is unavailable, check whether the network permits secure WebSockets to `0.peerjs.com`.
+- **Offline ID** — Both guest roles use the same invitation. Check the exact host ID and make sure both clients use the same directory.
+- **Connecting to host** — Check secure WebSocket access to the configured directory and allow site storage. Registration needs a non-exportable signing key. Never share a private key.
 - **Waiting for approval** — The guest sent a request. Check the host window for the prompt. Verify the caller before granting access.
 - **No WebRTC route** — Try a network that permits WebRTC, or use an authorized relay. A working website alone does not guarantee a route for video.
 - **Approved but no video** — Check the host's screen recording permission and surface selection. Browser hosts default to tab sharing.
@@ -32,19 +32,19 @@ In version 1.7.1 or later, expand **Connection diagnostics** on the invitation, 
 
 ### Compatibility relay
 
-Update both sides to 1.8 or later. If diagnostics show **gathered none**, Remoq automatically tries the encrypted WebSocket relay. If candidates exist but the connection fails, select **Use compatibility relay first** on the guest and retry while the invitation remains active. Both roles use the same flow. A failed handshake before the verified request leaves the invitation open until its original expiry.
+Without guest ICE candidates the client tries the independent encrypted relay. If a valid offer and an approved answer fail to establish a direct connection, the clients can attempt the same authorized connection through the relay. A guest may also select **Use compatibility relay first**.
 
-This route needs secure WebSockets to both `0.peerjs.com` and `remoq.vercel.app` and a browser with WebRTC signaling support. No TURN credentials are required. The relay can see network metadata. Capacity and instance routing can prevent pairing. Prefer WebRTC where available.
+The secure WebSocket connection goes to the configured independent host. Network metadata is visible to its operator. There is no public default server on this branch.
 
-With 1.9 on both sides, approved sessions have no fixed lifetime or cumulative traffic allowance. If the relay disconnects, input pauses and held keys and buttons are released. Keep both windows open. The clients retry for up to 90 seconds, using a random in-memory credential delivered over the approved encrypted session. A new handshake establishes directional keys. Live control waits for acknowledgement of a fresh frame. A deliberate pause stays in effect. Disconnect, revocation, page suspension or exhausted recovery requires a fresh invitation. During an outage a disconnected peer may continue looking for its counterpart until recovery times out, but the side that stopped cannot be rejoined.
+Approved relay sessions have no fixed lifetime. During a brief interruption, input pauses and the clients retry for up to 90 seconds. An explicit stop ends authorization. A failed WebRTC session after it was established may still need a new invitation.
 
 ### Optional relay
 
 The current web client and desktop app starting with version 1.6 accept a private TURN server. The v1.5.0 downloads lack this setting. On each restricted endpoint open **Network settings** before starting or joining. Choose **Use Cloudflare TURN address** only with temporary credentials issued by [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/). For another provider enter its TLS URL (for example `turns:relay.example.org:443?transport=tcp`), temporary username and temporary credential. Keep the settings expanded. Use credentials valid for the session duration. Do not enter a provider API key or the invitation password. Relay settings are per attempt. The relay can see addresses, timing and traffic volume. Remoq does not supply TURN credentials.
 
-### Public pairing smoke test
+### Pairing smoke test
 
-From `apps/web`, run `npm run build:desktop && node panel.mjs && npm run build` without local signaling overrides. Serve with `npm run preview -- --host 127.0.0.1 --port 5178`. In another terminal run `CHROME=/path/to/chromium node tests/public-pair.cjs`. This uses real public discovery, two isolated browser contexts and generated frames. It covers web to web and both directions with the bundled panel. It does not exercise physical desktop capture, OS input, TURN service availability or different networks.
+Use the [loopback tests](../week2/HOSTING.md) and verify the selected pair under **Connection stats**. Run separately on an authorized public host before publishing.
 
 ## If a session feels slow
 

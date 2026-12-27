@@ -1,0 +1,11 @@
+{$REMOQ_HOST} {
+    @remoq path /signal /relay /health
+    handle @remoq {
+        reverse_proxy 127.0.0.1:9080 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+    handle {
+        respond 404
+    }
+}

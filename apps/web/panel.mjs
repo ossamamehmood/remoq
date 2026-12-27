@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-const transport=process.env.VITE_REMOQ_ORIGIN || (process.env.VITE_SIGNAL_HOST==="127.0.0.1"?"ws://127.0.0.1:9099":"");
-if(transport && !/^(wss:\/\/[a-z0-9.-]+(:[0-9]+)?|ws:\/\/127\.0\.0\.1:[0-9]+)$/.test(transport))throw Error("Invalid service origin");
+import {transportOrigin} from "./transport/origin.mjs";
+const transport=transportOrigin(process.env.VITE_REMOQ_ORIGIN || (process.env.VITE_SIGNAL_HOST==="127.0.0.1"?"ws://127.0.0.1:9099":""),process.env.REMOQ_PACKAGE==="1");
 const js = await readFile("build/session.js", "utf8");
 const css = await readFile("build/session.css", "utf8");
 if (/<\/script/i.test(js) || /<\/style/i.test(css))

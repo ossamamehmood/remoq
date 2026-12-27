@@ -44,7 +44,10 @@ jobs:
             export CARGO_BUILD_TARGET=aarch64-apple-darwin
           fi
           cargo build --locked --release -p remoq-cli --features enigo --bin remoq-input --bin remoq
-      - run: |
+      - env:
+          VITE_REMOQ_ORIGIN: ${{ vars.VITE_REMOQ_ORIGIN }}
+          REMOQ_PACKAGE: "1"
+        run: |
           cd apps/web
           npm ci
           npm audit --audit-level=high

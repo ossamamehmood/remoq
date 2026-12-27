@@ -1,0 +1,31 @@
+[Unit]
+Description=Remoq attended device directory and media relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=remoq-transport
+StateDirectoryMode=0700
+WorkingDirectory=/opt/remoq/apps/web
+EnvironmentFile=/etc/remoq-transport.env
+Environment=REMOQ_DB=/var/lib/remoq-transport/remoq.sqlite
+Environment=REMOQ_TRUST_PROXY=1
+ExecStart=/usr/bin/node transport/server.js
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

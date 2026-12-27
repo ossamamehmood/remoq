@@ -2,6 +2,9 @@ import { service } from "./registry";
 export type Device = {
   id: string;
   key: string;
+  alias?: string;
+  last?: number;
+  role?: string;
   favorite?: boolean;
   blocked?: boolean;
 };
@@ -19,14 +22,27 @@ export function save(list: Device[]) {
   localStorage.setItem(storage, JSON.stringify(list));
   window.dispatchEvent(new Event("remoq-devices"));
 }
-export function remember(id: string, key: string, blocked = false) {
+export function remember(
+  id: string,
+  key: string,
+  blocked = false,
+  role?: string,
+) {
   const list = contacts();
   if (list.some((d) => d.id === id && d.key !== key))
     throw Error("Device key changed");
   const known = list.find((d) => d.key === key);
   if (known?.blocked && !blocked) throw Error("Device blocked");
   save([
-    { id, key, blocked, favorite: !blocked && known?.favorite },
+    {
+      id,
+      key,
+      blocked,
+      alias: known?.alias,
+      last: blocked ? undefined : Date.now(),
+      role,
+      favorite: !blocked && known?.favorite,
+    },
     ...list.filter((d) => d.key !== key),
   ]);
 }

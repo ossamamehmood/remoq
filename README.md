@@ -1,5 +1,7 @@
 # Remoq
 
+> **Week 2 test branch** · [Transport design](docs/week2/ARCHITECTURE.md) · [Independent hosting and tests](docs/week2/HOSTING.md). This branch requires a configured directory and matching clients. Public links below still serve v1.10.0. For that release use its [original setup instructions](https://github.com/ossamamehmood/remoq/blob/v1.10.0/README.md).
+
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
 [Connect by ID](https://remoq.vercel.app/#connect) · [Download the desktop app](https://remoq.vercel.app/#downloads) · [Read the session guide](docs/sessions/README.md)
@@ -13,7 +15,7 @@
 | What you want to do | Use | Access |
 | --- | --- | --- |
 | Let someone operate your computer | Desktop app on a single display | Explicit approval for live input. The guest can act as you until you pause or disconnect. |
-| Help someone remotely | [Browser viewer](https://remoq.vercel.app/#connect) or desktop app | Use the host’s ID and one-time password. Click the video to focus input. |
+| Help someone remotely | [Browser viewer](https://remoq.vercel.app/#connect) or desktop app | Send a request using the host’s ID. Click the video to focus input. |
 | Show a tab or window | Browser host | Video only. The guest cannot control the operating system. |
 | Ask a local agent to act | [Local MCP](#local-mcp-setup) | Separate approval for each screenshot, click or text request. |
 
@@ -37,8 +39,8 @@ Open **Connection stats** during a session to check video resolution, frame rate
 
 Compare SHA-256 checksums before installing. Windows packages are unsigned. Mac apps are ad hoc signed without notarization. Keep OS protections enabled. Install 1.7 manually once on older Mac and Linux builds or on Windows 1.4 and earlier.
 
-1. On the host desktop, select **Start invitation**. Privately share the nine-digit ID and one-time password. Invitations expire after five minutes.
-2. The guest enters their name and credentials, chooses **Human** or **AI Agent**, then selects **Connect**. Verify their identity independently.
+1. On the host desktop, select **Start invitation**. Wait for **Private invitation**, then share only the nine-digit ID. Invitations expire after five minutes.
+2. The guest enters their display name and the host ID, chooses **Human** or **AI Agent**, then selects **Connect**. Verify their identity independently.
 3. For control, select **Allow mouse and keyboard control**, then **Accept** and **Allow live control**. A guest can see private content and perform destructive actions. Only grant control to a trusted guest.
 4. Click the video to focus keyboard input. Choose **Full screen** to expand. Use the host toolbar to pause or disconnect. Ctrl+Shift+X ends sharing on Windows and Linux. Mac uses Command+Shift+X.
 

@@ -2,6 +2,7 @@ name: Attended desktop tests
 on:
   push:
     branches: [main, native-sessions, week2-transport]
+    paths-ignore: ["**/*.md"]
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -157,3 +158,28 @@ jobs:
           else
             FORCE_RELAY=1 node tests/registered.cjs
           fi
+  hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate deployment templates with a private HTTP proxy
+        run: |
+          sudo apt-get update
+          cd "$RUNNER_TEMP"
+          apt-get download caddy
+          dpkg-deb -x caddy_*.deb ./proxy
+          cd "$GITHUB_WORKSPACE"
+          sudo systemd-analyze verify deploy/transport/remoq-transport.service
+          npm ci --omit=dev --ignore-scripts --prefix apps/web
+          REMOQ_TEST=1 node apps/web/transport/server.js &
+          export REMOQ_HOST=http://127.0.0.1:8891
+          "$RUNNER_TEMP/proxy/usr/bin/caddy" validate --config deploy/transport/Caddyfile --adapter caddyfile
+          "$RUNNER_TEMP/proxy/usr/bin/caddy" run --config deploy/transport/Caddyfile --adapter caddyfile &
+          curl --retry 8 --retry-connrefused --fail "$REMOQ_HOST/health"
+          test "$(curl -s -w '%{http_code}' -o /dev/null "$REMOQ_HOST/unknown")" = 404

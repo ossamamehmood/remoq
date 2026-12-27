@@ -52,6 +52,8 @@ export class Relay {
   }
   firstFrame?: () => void;
   private canvas = document.createElement("canvas");
+  private writer?:WritableStreamDefaultWriter<VideoFrame>;
+  private dimensions="";
   private reader?: ReadableStreamDefaultReader<VideoFrame>;
   private heartbeat?: number;
   private last = performance.now();
@@ -64,6 +66,9 @@ export class Relay {
   private frames = 0;
   private skipped = 0;
   private traffic = 0;
+  private encryptedSent=0;
+  private encryptedReceived=0;
+  private processingMs=0;
   private sample = performance.now();
   private rtt?: number;
   measurements() {
@@ -72,9 +77,12 @@ export class Relay {
       (this.frames/Math.max(seconds,0.001)).toFixed(1) + (this.host ? " fps encoded" : " fps decoded"),
       Math.round(this.traffic * 8/Math.max(seconds,0.001)/1000) + " kbps video",
       this.rtt === undefined ? "RTT unavailable" : this.rtt + " ms round trip"];
+    values.push(this.encryptedSent+" B encrypted sent",this.encryptedReceived+" B encrypted received");
+    if(this.frames)values.push((this.processingMs/this.frames).toFixed(1)+(this.host?" ms average encode":" ms average decode and submit"));
+    this.processingMs=0;
     if (!this.host) values.push(this.skipped + " superseded frames");
     if (this.host && this.decodeDelay !== undefined) values.push(this.decodeDelay + " ms viewer feedback");
-    if (!this.host && this.frames) values.push(this.canvas.width + " × " + this.canvas.height);
+    if (!this.host && this.frames) values.push(this.dimensions);
     this.frames = this.traffic = this.skipped = 0;
     this.sample = now;
     return values;
@@ -143,6 +151,7 @@ export class Relay {
       if (this.readyState !== "closed") this.authenticated();
       return;
     }
+    this.encryptedReceived+=packet.byteLength;
     const plain = new Uint8Array(await crypto.subtle.decrypt(
       {name:"AES-GCM",iv:iv(this.received++)}, this.readKey, packet));
     if (this.readyState === "closed") return;
@@ -167,6 +176,19 @@ export class Relay {
     this.ackCount++;
     if (!this.decoding) void this.drawLatest().catch(() => this.fail("Video decode failed."));
   }
+  private nativeDecode=typeof ImageDecoder!=="undefined";
+  private async decode(data:Uint8Array<ArrayBuffer>):Promise<VideoFrame|ImageBitmap>{
+    if(this.writer && this.nativeDecode){
+      let decoder:ImageDecoder|undefined;
+      try{
+        decoder=new ImageDecoder({type:"image/jpeg",data,preferAnimation:false});
+        return (await decoder.decode({frameIndex:0})).image;
+      }catch{
+        this.nativeDecode=false;
+      }finally{decoder?.close()}
+    }
+    return createImageBitmap(new Blob([data],{type:"image/jpeg"}));
+  }
   private async drawLatest() {
     this.decoding = true;
     while (this.pendingImage && this.readyState === "open") {
@@ -174,17 +196,28 @@ export class Relay {
       this.pendingImage = undefined;
       const count = this.ackCount;
       this.ackCount = 0;
-      const bitmap = await createImageBitmap(new Blob([plain.subarray(1)], {type:"image/jpeg"}));
+      const started=performance.now();
+      const bitmap=await this.decode(plain.subarray(1));
       try {
         if (this.socket?.readyState !== WebSocket.OPEN) return;
-        if (this.canvas.width !== bitmap.width || this.canvas.height !== bitmap.height) {
-          this.canvas.width = bitmap.width;
-          this.canvas.height = bitmap.height;
+        const width="displayWidth" in bitmap?bitmap.displayWidth:bitmap.width;
+        const height="displayHeight" in bitmap?bitmap.displayHeight:bitmap.height;
+        this.dimensions=width+" × "+height;
+        if(this.writer){
+          // Submit the decoded image directly. Waiting here keeps at most
+          // one pending image while input and heartbeats continue to drain.
+          const frame=new VideoFrame(bitmap,{timestamp:Math.round(performance.now()*1000)});
+          try{await this.writer.write(frame)}
+          finally{frame.close()}
+        }else{
+          if (this.canvas.width !== width || this.canvas.height !== height) {
+            this.canvas.width = width;
+            this.canvas.height = height;
+          }
+          this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
         }
-        // Transfer ownership where supported to avoid a second raster copy.
-        const renderer=this.canvas.getContext("bitmaprenderer");
-        if(renderer)renderer.transferFromImageBitmap(bitmap);
-        else this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
+        if(this.socket?.readyState!==WebSocket.OPEN)return;
+        this.processingMs+=performance.now()-started;
         this.frames++;
         this.traffic += plain.length;
         this.firstFrame?.();
@@ -205,7 +238,7 @@ export class Relay {
       if (this.readyState === "closed") return;
       const result = await crypto.subtle.encrypt({name:"AES-GCM",iv:iv(this.sent++)},this.writeKey!,block);
       this.pending -= block.length;
-      if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(result);
+      if (this.socket?.readyState === WebSocket.OPEN){this.socket.send(result);this.encryptedSent+=result.byteLength}
     }).catch(() => this.fail("Encrypted send failed."));
   }
   send(value: string) { this.enqueue(bytes.encode(value), 0); }
@@ -224,8 +257,17 @@ export class Relay {
       }
     }, 2000);
     if (!this.host) {
-      this.canvas.width = this.canvas.height = 1;
-      this.stream = this.canvas.captureStream();
+      const Generator=(window as unknown as {
+        MediaStreamTrackGenerator?:new(init:{kind:"video"})=>MediaStreamTrack & {writable:WritableStream<VideoFrame>}
+      }).MediaStreamTrackGenerator;
+      if(Generator && typeof VideoFrame!=="undefined"){
+        const output=new Generator({kind:"video"});
+        this.writer=output.writable.getWriter();
+        this.stream=new MediaStream([output]);
+      }else{
+        this.canvas.width = this.canvas.height = 1;
+        this.stream = this.canvas.captureStream();
+      }
     }
     return this.stream;
   }
@@ -285,6 +327,7 @@ export class Relay {
         const data = new Uint8Array(await blob.arrayBuffer());
         if (permitted() && this.readyState === "open") {
           if (this.adaptive) this.outstanding.push(performance.now());
+          this.processingMs+=performance.now()-now;
           this.frames++;
           this.traffic += data.length;
           this.enqueue(data,1);
@@ -301,6 +344,7 @@ export class Relay {
     this.readyState = "closed";
     this.secret = "";
     clearInterval(this.heartbeat);
+    void this.writer?.abort().catch(()=>{});
     void this.reader?.cancel().catch(() => {});
     this.stream?.getTracks().forEach(t => t.stop());
     this.socket?.close(code);

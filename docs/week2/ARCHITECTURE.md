@@ -1,6 +1,6 @@
 # Week 2 • transport decision record
 
-Baseline 3ee4b83 (v1.10.0). Evidence collected 27 December 2026. The release gate is open until deployment and field validation are complete.
+Baseline 3ee4b83 (v1.10.0). Evidence collected 27 December 2026. Production release is blocked pending deployment and field validation.
 
 ## Current path
 

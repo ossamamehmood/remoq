@@ -101,7 +101,11 @@ server.on("upgrade", (req, socket, head) => {
   if (
     !ip ||
     !target ||
-    !origins.has(req.headers.origin) ||
+    (!origins.has(req.headers.origin) &&
+      !(
+        process.env.REMOQ_REVIEWED_HOST === "1" &&
+        /^http:\/\/127\.0\.0\.1:[0-9]{4,5}$/.test(req.headers.origin)
+      )) ||
     target.clients.size >= 256 ||
     !allow("ip/" + ip, 120)
   )
@@ -118,9 +122,13 @@ control.on("connection", (ws, ip) => {
   const challenge = random();
   let offerTimer;
   const timer = setTimeout(() => close(ws), 15000);
+  // Signaling ends once media opens. Reclaim abandoned handshakes and
+  // invitations even when an unresponsive client leaves its socket open.
+  const lifetime = setTimeout(() => close(ws), 8 * 60 * 1000);
   send(ws, { challenge });
   ws.on("error", () => ws.terminate());
   ws.once("close", () => {
+    clearTimeout(lifetime);
     clearTimeout(timer);
     clearTimeout(offerTimer);
     if (hosts.get(ws.id) === ws) hosts.delete(ws.id);
@@ -165,6 +173,7 @@ control.on("connection", (ws, ip) => {
         )
           return close(ws);
         clearTimeout(offerTimer);
+        if (ws.listener && !ws.partner.sent) return close(ws);
         ws.sent = true;
         return send(ws.partner, { description: m.description });
       }
@@ -241,14 +250,17 @@ control.on("connection", (ws, ip) => {
       }
       if (m.op === "rename") {
         if (
+          !allow("rename/" + ip, 5) ||
           hosts.has(id) ||
-          !m.target ||
-          select.get(m.target) ||
-          !allow("rename/" + ip, 5)
+          (m.target && select.get(m.target))
         )
           return close(ws);
-        change.run(m.target, m.pub);
-        id = m.target;
+        if (m.target) id = m.target;
+        else
+          do {
+            id = String(randomInt(100000000, 1000000000));
+          } while (select.get(id));
+        change.run(id, m.pub);
       }
       if (m.op === "register" || m.op === "rename") {
         send(ws, { id });
@@ -260,7 +272,7 @@ control.on("connection", (ws, ip) => {
         offerTimer = setTimeout(() => close(ws), 10000);
         return send(ws, { policy: true });
       }
-      if (!allow("guest/" + id, 8) || !allow("join/" + ip, 25))
+      if (!allow("join/" + ip, 25) || !allow("guest/" + id, 8))
         return close(ws);
       const host = hosts.get(m.target);
       if (
@@ -272,6 +284,7 @@ control.on("connection", (ws, ip) => {
         !allow("ask/" + host.id, 8)
       )
         return close(ws);
+      if (!allow("source/" + ip + "/" + host.id, 5)) return close(ws);
       host.partner = ws;
       ws.partner = host;
       host.sent = false;

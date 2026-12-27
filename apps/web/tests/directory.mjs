@@ -8,6 +8,21 @@ import {
   randomBytes,
 } from "node:crypto";
 import assert from "node:assert/strict";
+import { transportOrigin } from "../transport/origin.mjs";
+for (const invalid of [
+  "",
+  "ws://127.0.0.1:9090",
+  "wss://remoq.vercel.app",
+  "wss://example.com/relay",
+  "wss://foo:bar@example.com",
+  "wss://example.com?token=foo",
+]) {
+  assert.throws(() => transportOrigin(invalid, true));
+}
+assert.equal(
+  transportOrigin("wss://relay.example.com", true),
+  "wss://relay.example.com",
+);
 const url = "ws://127.0.0.1:" + Number(process.env.PORT || 9080);
 const connect = (path) =>
   new WebSocket(url + "/" + path, { origin: "http://127.0.0.1:5178" });
@@ -61,6 +76,8 @@ const c = device();
 await claim(c, "register");
 const a = device(),
   b = device();
+const fresh = await claim(a, "register");
+assert.notEqual((await claim(a, "rename")).id, fresh.id);
 const first = await claim(a, "register"),
   second = await claim(b, "register");
 assert.notEqual(first.id, second.id);

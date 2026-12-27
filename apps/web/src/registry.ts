@@ -1,12 +1,9 @@
 // The configured directory is trusted for ID assignment. A device key stays
 // local. Each connection uses a new exchange key and a fresh server challenge.
-const configured = import.meta.env.VITE_REMOQ_ORIGIN || "";
+import { transportOrigin } from "../transport/origin.mjs";
+const configured = transportOrigin(import.meta.env.VITE_REMOQ_ORIGIN);
 export const service =
-  /^(wss:\/\/[a-z0-9.-]+(:\d+)?|ws:\/\/127\.0\.0\.1:\d+)$/.test(configured) &&
-  !new URL(configured).hostname.replace(/\.$/, "").endsWith(".vercel.app") &&
-  new URL(configured).host !== location.host
-    ? configured
-    : "";
+  configured && new URL(configured).host !== location.host ? configured : "";
 const encode = (data: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(data)));
 const decode = (str: string) =>
@@ -198,11 +195,11 @@ export function coordinate(
   };
   return socket;
 }
-export function register(target = "") {
+export function register(target?: string) {
   return new Promise<string>((resolve, reject) => {
     const socket = coordinate(
-      target ? "rename" : "register",
-      target,
+      target !== undefined ? "rename" : "register",
+      target || "",
       async (m) => {
         if (!m.id || !/^\d{9}$/.test(m.id)) throw Error();
         resolve(m.id);

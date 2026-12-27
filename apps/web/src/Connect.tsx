@@ -121,6 +121,17 @@ export default function Connect({ launch }: { launch?: Launch }) {
     return ()=>{window.removeEventListener("remoq-devices",refresh);window.removeEventListener("storage",refresh)};
   },[]);
   const [custom,edit]=useState("");
+  const [renaming,setRenaming]=useState(false);
+  async function changeId(next:string){
+    if(renaming||!mine.id||active)return;
+    setRenaming(true);
+    try{
+      const id=await register(next);
+      rotate({id,secret:""});edit("");
+      setNotice("Device ID updated. Your old ID has been released.");
+    }catch{setNotice("ID unavailable. Try another ID or wait a minute.")}
+    finally{setRenaming(false)}
+  }
   useEffect(()=>{
     if(!managed)return;
     if(!service){setNotice("This build needs an independent connection service.");return;}
@@ -190,7 +201,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     return () => { done = true; clearTimeout(timer); };
   }, [statsOpen, linked, paused]);
   function start(host: boolean, initial?: Launch, target=address) {
-    if (updating) return;
+    if (updating || renaming) return;
     let server: RTCIceServer | undefined;
     if (relay.current?.open) {
       const [url, user, key] = relay.current.querySelectorAll("input");
@@ -360,6 +371,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           )}
           <h2>Connect by ID.</h2>
+          {!managed && <p>Legacy pairing · use only with a matching older client.</p>}
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
           {state?.status === "closed" && session.current && <Diagnostics session={session.current} />}
           <div className="session-hint">
@@ -455,7 +467,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 <input type="checkbox" checked={forceRelay} onChange={e => useRelay(e.target.checked)} />
                 Use compatibility relay first
               </label>
-              <button disabled={updating || !mine.id} className="cta">
+              <button disabled={updating || renaming || !mine.id} className="cta">
                 Connect <ArrowUpRight />
               </button>
               <p>
@@ -466,6 +478,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {managed && devices.length>0 && <section className="device-list">
                 <h4>Recents on this device</h4>
                 {devices.map(d=><div key={d.key}>
+                  {!d.blocked && <label>Local alias
+                    <input aria-label={"Local alias for "+d.id} defaultValue={d.alias || ""} placeholder="Add a label" maxLength={32} onBlur={e=>{
+                      const alias=e.target.value.trim().replace(/[\p{Cc}\p{Cf}]/gu,"");
+                      if(alias!==(d.alias||""))save(contacts().map(item=>item.key===d.key?{...item,alias}:item))
+                    }}/>
+                  </label>}
+                  {d.last && <small>{d.role} session · {new Date(d.last).toLocaleString()}</small>}
                   {!d.blocked && (available.get(d.id)===d.key?<span className="present">● Available</span>:<span>Status private or offline</span>)}
                   <button type="button" disabled={d.blocked || !mine.id || updating} onClick={()=>{
                     setAddress(d.id);
@@ -510,15 +529,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   </details>
                 )}
               <div className="actions">
-                <button className="cta" disabled={updating || !mine.id} onClick={() => start(true)}>
+                <button className="cta" disabled={updating || renaming || !mine.id} onClick={() => start(true)}>
                   Start invitation
                 </button>
                 {managed ? <details><summary>Change ID</summary>
                   <label>New nine-digit ID<input inputMode="numeric" maxLength={9} value={custom} onChange={e=>edit(e.target.value.replace(/[^0-9]/g,""))}/></label>
-                  <button type="button" disabled={custom.length!==9 || !mine.id} onClick={async()=>{
-                    try{rotate({id:await register(custom),secret:""});edit("");setNotice("Device ID updated. Your old ID has been released.")}
-                    catch{setNotice("ID unavailable. Try another ID or wait a minute.")}
-                  }}>Save ID</button></details> : <button onClick={() => rotate(invitation())}>New ID</button>}
+                  <p>Changing your ID releases the old number. It does not change the device key.</p>
+                  <button type="button" disabled={custom.length!==9 || !mine.id || renaming} onClick={()=>changeId(custom)}>Save ID</button>
+                  <button type="button" disabled={!mine.id || renaming} onClick={()=>changeId("")}>Reset to random ID</button></details> : <button onClick={() => rotate(invitation())}>New ID</button>}
               </div>
               <p>
                 {native

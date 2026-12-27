@@ -174,7 +174,7 @@ export class Session {
   private update(patch: Partial<Snapshot>) {
     if (!this.closed) {
       this.state = { ...this.state, ...patch };
-      this.emit(this.state);
+      this.emit(this.directory?{...this.state,secret:""}:this.state);
     }
   }
   private deadline = Infinity;
@@ -781,6 +781,12 @@ export class Session {
           values.push(Math.round(1000 * pair.currentRoundTripTime) + " ms round trip");
       }
       if (item.type === (this.host ? "outbound-rtp" : "inbound-rtp") && item.kind === "video") {
+        if(Number.isFinite(item.jitter))values.push((item.jitter*1000).toFixed(1)+" ms jitter");
+        if(Number.isFinite(item.packetsLost))values.push(item.packetsLost+" packets lost");
+        if(Number.isFinite(item.framesDropped))values.push(item.framesDropped+" dropped frames");
+        const count=this.host?item.framesEncoded:item.framesDecoded;
+        const seconds=this.host?item.totalEncodeTime:item.totalDecodeTime;
+        if(count>0&&Number.isFinite(seconds))values.push((1000*seconds/count).toFixed(1)+(this.host?" ms average encode":" ms average decode"));
         if (item.frameWidth && item.frameHeight)
           values.push(item.frameWidth + " × " + item.frameHeight);
         if (Number.isFinite(item.framesPerSecond))
@@ -966,7 +972,7 @@ export class Session {
       window.addEventListener("offline", this.offline);
       window.addEventListener("online", this.online);
       if(this.state.peerId && this.identity){
-        try{remember(this.state.peerId,this.identity)}
+        try{remember(this.state.peerId,this.identity,false,this.state.role)}
         catch{return this.end("Device trust could not be saved. Check site storage.")}
       }
       this.update({started:Date.now()});
@@ -1296,6 +1302,7 @@ export class Session {
         keepalive: true,
       }).catch(() => {});
     this.token = "";
+    this.ticket=this.room=this.identity=this.state.secret="";
     this.credential = "";
     this.offer = "";
     this.emit({

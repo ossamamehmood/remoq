@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { extname } from "node:path";
 // Installed companions can only start the matching local CLI from the package.
 const packaged = import.meta.url.endsWith("/reviewed-host.mjs");
+const transport=packaged ? "" : (await import("./transport/origin.mjs")).transportOrigin(process.env.VITE_REMOQ_ORIGIN);
 const nativeDir = packaged
   ? process.platform === "darwin"
     ? "../MacOS/"
@@ -117,7 +118,7 @@ const server = http.createServer(
         if (path !== "console.html")
           res.setHeader(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com ${transport}; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
           );
         res.setHeader("Content-Type", mime);
         return send(200, await readFile(new URL(path, base)));
