@@ -1,7 +1,12 @@
 // Local protocol contract. Generated fixtures only. No public addresses.
 import WebSocket from "ws";
 import { once } from "node:events";
-import { generateKeyPairSync, sign, randomBytes } from "node:crypto";
+import {
+  generateKeyPairSync,
+  createHash,
+  sign,
+  randomBytes,
+} from "node:crypto";
 import assert from "node:assert/strict";
 const url = "ws://127.0.0.1:" + Number(process.env.PORT || 9080);
 const connect = (path) =>
@@ -36,6 +41,14 @@ async function claim(d, op, target = "", reject = false, replay = null) {
     assert.equal((await once(ws, "close"))[0], 4404);
     return;
   }
+  if (op === "listen") {
+    assert.equal((await read(ws)).policy, true);
+    const digest = (d) =>
+      createHash("sha256")
+        .update(challenge + d.pub)
+        .digest("hex");
+    ws.send(JSON.stringify({ visible: [digest(b)], blocked: [digest(c)] }));
+  }
   return { ws, msg, ...(await read(ws)) };
 }
 async function denied(data) {
@@ -44,6 +57,8 @@ async function denied(data) {
   ws.send(data);
   assert.equal((await once(ws, "close"))[0], 1008);
 }
+const c = device();
+await claim(c, "register");
 const a = device(),
   b = device();
 const first = await claim(a, "register"),
@@ -58,11 +73,15 @@ assert.equal(id, next);
 await claim(b, "join", first.id, true);
 const host = await claim(a, "listen");
 assert.equal(host.listening, id);
+assert.deepEqual((await claim(b, "presence")).available, [[id, a.pub]]);
+assert.deepEqual((await claim(c, "presence")).available, []);
+await claim(c, "join", id, true);
 await claim(a, "listen", "", true);
 await claim(a, "join", id, true);
 const incoming = read(host.ws);
 const guest = await claim(b, "join", id);
 const call = await incoming;
+assert.deepEqual((await claim(b, "presence")).available, []);
 assert.equal(call.peer, second.id);
 assert.equal(call.room, guest.room);
 await claim(b, "join", id, true);

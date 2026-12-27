@@ -44,8 +44,9 @@ async function device() {
     };
   });
 }
-type Operation = "register" | "rename" | "listen" | "join";
+type Operation = "register" | "rename" | "listen" | "join" | "presence";
 type EventData = {
+  available?: [string, string][];
   id?: string;
   listening?: string;
   peer?: string;
@@ -61,10 +62,12 @@ export function coordinate(
   target: string,
   onData: (event: EventData) => Promise<void>,
   lost: () => void,
+  policy?: { visible: string[]; blocked: string[] },
 ) {
   if (!service) throw Error("Independent transport is not configured");
   const socket = new WebSocket(service + "/signal");
   const local = crypto.subtle.generateKey(agreement, false, ["deriveBits"]);
+  let challenge = "";
   let queue = Promise.resolve(),
     authenticated = false;
   socket.onclose = lost;
@@ -76,6 +79,7 @@ export function coordinate(
           keys = await local;
         if (!authenticated) {
           if (!/^[a-f0-9]{64}$/.test(m.challenge)) throw Error();
+          challenge = m.challenge;
           const pair = await (cached ??= device());
           const pub = encode(
             await crypto.subtle.exportKey("raw", pair.publicKey),
@@ -91,6 +95,20 @@ export function coordinate(
           );
           socket.send(JSON.stringify({ op, target, pub, exchange, signature }));
           authenticated = true;
+        } else if (m.policy && op === "listen" && policy) {
+          const digest = async (key: string) =>
+            Array.from(
+              new Uint8Array(
+                await crypto.subtle.digest(
+                  "SHA-256",
+                  text.encode(challenge + key),
+                ),
+              ),
+              (v) => v.toString(16).padStart(2, "0"),
+            ).join("");
+          const visible = await Promise.all(policy.visible.map(digest));
+          const blocked = await Promise.all(policy.blocked.map(digest));
+          socket.send(JSON.stringify({ visible, blocked }));
         } else if (m.room) {
           const host = op === "listen";
           if (
@@ -171,6 +189,7 @@ export function coordinate(
           await onData({
             id: m.id,
             listening: m.listening,
+            available: m.available,
             left: m.left,
             description: m.description,
           });
@@ -194,5 +213,23 @@ export function register(target = "") {
       },
     );
     const timer = setTimeout(() => socket.close(), 15000);
+  });
+}
+
+export function availability() {
+  return new Promise<Map<string, string>>((resolve, reject) => {
+    const socket = coordinate(
+      "presence",
+      "",
+      async (m) => {
+        if (!Array.isArray(m.available)) throw Error();
+        resolve(new Map(m.available));
+      },
+      () => {
+        clearTimeout(timer);
+        reject(Error("Presence unavailable"));
+      },
+    );
+    const timer = setTimeout(() => socket.close(), 10000);
   });
 }

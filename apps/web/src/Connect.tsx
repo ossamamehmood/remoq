@@ -1,5 +1,5 @@
 import {contacts,save,type Device} from "./devices";
-import {register,service} from "./registry";
+import {availability,register,service} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Monitor,
@@ -109,6 +109,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
   }, [state?.status]);
   const managed=!launch && !import.meta.env.VITE_SIGNAL_HOST;
   const [mine, rotate] = useState(()=>managed?{id:"",secret:""}:invitation());
+  const [visible,publish]=useState(false);
+  const [available,online]=useState(new Map<string,string>());
   const [devices,list]=useState<Device[]>([]);
   useEffect(()=>{
     if(!managed||!service)return;
@@ -145,6 +147,16 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const host = session.current?.host;
   const active = state && state.status !== "closed";
   const linked = state?.status === "live" || state?.status === "paused";
+  useEffect(()=>{
+    if(!managed || active || !mine.id || !devices.some(d=>!d.blocked))return;
+    let done=false,timer=0;
+    async function poll(){
+      const snapshot=document.hidden?new Map():await availability().catch(()=>new Map());
+      if(!done){online(snapshot);timer=window.setTimeout(poll,15000)}
+    }
+    void poll();
+    return ()=>{done=true;clearTimeout(timer);online(new Map())};
+  },[active,mine.id,devices,managed]);
   const paused = state?.status === "paused";
   const [elapsed, setElapsed] = useState(0);
   const started = state?.started;
@@ -210,7 +222,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
       initial?.name ?? name,
       server,
       !host && forceRelay,
+      host && visible,
     );
+    publish(false);
     session.current = instance;
     setPassword("");
     setToken("");
@@ -452,6 +466,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {managed && devices.length>0 && <section className="device-list">
                 <h4>Recents on this device</h4>
                 {devices.map(d=><div key={d.key}>
+                  {!d.blocked && (available.get(d.id)===d.key?<span className="present">● Available</span>:<span>Status private or offline</span>)}
                   <button type="button" disabled={d.blocked || !mine.id || updating} onClick={()=>{
                     setAddress(d.id);
                     if(!name.trim())return setNotice("Enter your display name to join.");
@@ -466,6 +481,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             <div className="hostbox">
               <ShieldCheck />
               <h3>Share your screen</h3>
+              {managed && devices.some(d=>d.favorite) && <label className="permission"><input type="checkbox" checked={visible} onChange={e=>publish(e.target.checked)}/>Show availability to favorites for this invitation</label>}
               {detail("Your ID", mine.id)}
               {!managed && detail("Your invitation password", mine.secret)}
               <p>

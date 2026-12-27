@@ -156,6 +156,7 @@ export class Session {
     private readonly displayName = "",
     relay?: RTCIceServer,
     private forceRelay = false,
+    private visible=false,
   ) {
     this.config = network(relay);
     this.trace.note((host ? "host" : "guest") + (relay ? " TURN configured" : " WebRTC first"));
@@ -217,6 +218,7 @@ export class Session {
         }
       }
     }
+    const known=this.host?contacts():[];
     const socket=this.directory=coordinate(this.host?"listen":"join",this.host?"":this.state.id,async m=>{
       if(this.expired()||this.state.started)return;
       if(m.listening){
@@ -252,6 +254,9 @@ export class Session {
     },()=>{
       if(!this.closed && !this.state.started && this.state.status!=="connecting")
         this.end("Device unavailable. Check the ID, invitation and directory connection.");
+    },{
+      visible:known.filter(d=>this.visible && d.favorite && !d.blocked).map(d=>d.key),
+      blocked:known.filter(d=>d.blocked).map(d=>d.key),
     });
   }
   async start(credential = "") {

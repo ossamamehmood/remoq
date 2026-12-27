@@ -8,6 +8,7 @@ import {
   createPublicKey,
   verify,
   createHmac,
+  createHash,
   timingSafeEqual,
 } from "node:crypto";
 import { WebSocketServer } from "ws";
@@ -31,6 +32,10 @@ const lookup = db.prepare("SELECT id FROM devices WHERE pub=?");
 const select = db.prepare("SELECT pub FROM devices WHERE id=?");
 const register = db.prepare("INSERT INTO devices VALUES (?,?)");
 const change = db.prepare("UPDATE devices SET id=? WHERE pub=?");
+const entry = (host, pub) =>
+  createHash("sha256")
+    .update(host.claim.challenge + pub)
+    .digest("hex");
 const hosts = new Map(),
   limits = new Map();
 const random = () => randomBytes(32).toString("hex");
@@ -129,6 +134,28 @@ control.on("connection", (ws, ip) => {
       if (binary || ws.readyState !== 1) return close(ws);
       const m = JSON.parse(raw);
       if (ws.id) {
+        if (ws.listener && !ws.policy) {
+          const good = (list) =>
+            Array.isArray(list) &&
+            list.length <= 256 &&
+            list.every(
+              (x) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x),
+            );
+          if (
+            !good(m.blocked) ||
+            !good(m.visible) ||
+            hosts.has(ws.id) ||
+            lookup.get(ws.pub)?.id !== ws.id
+          )
+            return close(ws);
+          clearTimeout(offerTimer);
+          ws.policy = {
+            blocked: new Set(m.blocked),
+            visible: new Set(m.visible),
+          };
+          hosts.set(ws.id, ws);
+          return send(ws, { listening: ws.id });
+        }
         // One signed offer and answer only. Never a general message pipe.
         if (
           !ws.partner ||
@@ -143,7 +170,7 @@ control.on("connection", (ws, ip) => {
       }
       if (
         raw.length > 2048 ||
-        !["register", "listen", "join", "rename"].includes(m.op) ||
+        !["register", "listen", "join", "rename", "presence"].includes(m.op) ||
         typeof m.pub !== "string" ||
         typeof m.exchange !== "string" ||
         typeof m.signature !== "string" ||
@@ -200,6 +227,18 @@ control.on("connection", (ws, ip) => {
       ws.exchange = m.exchange;
       ws.pub = m.pub;
       ws.claim = { challenge, signature: m.signature };
+      if (m.op === "presence") {
+        if (!allow("presence/" + id, 10)) return close(ws);
+        const available = [];
+        for (const h of hosts.values()) {
+          if (h.partner || h.readyState !== 1) continue;
+          const key = entry(h, ws.pub);
+          if (h.policy.visible.has(key) && !h.policy.blocked.has(key))
+            available.push([h.id, h.pub]);
+        }
+        send(ws, { available });
+        return close(ws, 1000);
+      }
       if (m.op === "rename") {
         if (
           hosts.has(id) ||
@@ -217,8 +256,9 @@ control.on("connection", (ws, ip) => {
       }
       if (m.op === "listen") {
         if (hosts.has(id)) return close(ws);
-        hosts.set(id, ws);
-        return send(ws, { listening: id });
+        ws.listener = true;
+        offerTimer = setTimeout(() => close(ws), 10000);
+        return send(ws, { policy: true });
       }
       if (!allow("guest/" + id, 8) || !allow("join/" + ip, 25))
         return close(ws);
@@ -228,6 +268,7 @@ control.on("connection", (ws, ip) => {
         host.readyState !== 1 ||
         host.partner ||
         host.id === id ||
+        host.policy.blocked.has(entry(host, ws.pub)) ||
         !allow("ask/" + host.id, 8)
       )
         return close(ws);

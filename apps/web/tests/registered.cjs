@@ -49,7 +49,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         }
       };
     });
-    await h.addInitScript(() => {
+    await h.addInitScript((hd) => {
       window.actions = [];
       window.captures = 0;
       window.remoq = {
@@ -67,25 +67,36 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       navigator.mediaDevices.getDisplayMedia = async () => {
         window.captures++;
         const c = document.createElement("canvas");
-        c.width = 800;
-        c.height = 450;
+        c.width = hd ? 1920 : 800;
+        c.height = hd ? 1080 : 450;
         const ctx = c.getContext("2d");
-        const t = setInterval(() => {
-          ctx.fillStyle = "#bcff55";
-          ctx.fillRect(0, 0, 800, 450);
-          ctx.fillStyle = "black";
-          ctx.fillText(String(Date.now()), 100, 100);
-        }, 70);
-        const stream = (window.synthetic = c.captureStream(13));
+        const t = setInterval(
+          () => {
+            ctx.fillStyle = "#bcff55";
+            ctx.fillRect(0, 0, c.width, c.height);
+            if (hd) {
+              const x = Math.floor(performance.now() / 3) % c.width;
+              ctx.fillStyle = "#3a52ff";
+              ctx.fillRect(x, 100, 250, 900);
+              ctx.fillStyle = "#141619";
+              for (let y = 100; y < 1050; y += 32)
+                ctx.fillText("Remoq test motion " + y, (x + y) % 1700, y);
+            }
+            ctx.fillStyle = "black";
+            ctx.fillText(String(Date.now()), 100, 100);
+          },
+          hd ? 33 : 70,
+        );
+        const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
         const track = stream.getVideoTracks()[0];
         track.getSettings = () => ({
           displaySurface: "monitor",
-          width: 800,
-          height: 450,
+          width: c.width,
+          height: c.height,
         });
         return stream;
       };
-    });
+    }, !!process.env.SOAK_SECONDS);
     if (process.env.PANEL)
       await h.route("http://127.0.0.1/panel.html", (r) =>
         r.fulfill({ path: process.env.PANEL }),
@@ -168,13 +179,14 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       const input = role === "AI Agent";
       if (input) await h.getByLabel("Allow mouse and keyboard control").check();
       await click(h, "Accept");
-      await g.waitForFunction(() => {
+      await g.waitForFunction((hd) => {
         const v = document.querySelector("video");
-        if (!v || v.videoWidth !== 800) return false;
+        if (!v || (hd ? v.videoWidth < 640 : v.videoWidth !== 800))
+          return false;
         const ctx = document.createElement("canvas").getContext("2d");
         ctx.drawImage(v, 0, 0);
         return ctx.getImageData(10, 10, 1, 1).data[1] > 210;
-      });
+      }, !!process.env.SOAK_SECONDS);
       await click(g, "Connection stats");
       if (process.env.DIRECT) {
         await g
@@ -198,6 +210,38 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             window.actions.some((e) => e.op === "key"),
         );
       else assert.equal(await h.evaluate(() => window.actions.length), 0);
+      if (input && process.env.SOAK_SECONDS) {
+        const end = Date.now() + Number(process.env.SOAK_SECONDS) * 1000;
+        const signal = traffic.signal;
+        let previous = 0;
+        while (Date.now() < end) {
+          await g.waitForTimeout(
+            Math.min(30000, Math.max(0, end - Date.now())),
+          );
+          const sample = await g
+            .locator("video")
+            .evaluate((v) => [
+              v.getVideoPlaybackQuality().totalVideoFrames,
+              v.videoWidth,
+              v.videoHeight,
+            ]);
+          assert.ok(sample[0] > previous, "Video stopped advancing");
+          previous = sample[0];
+          assert.equal(traffic.signal, signal);
+          console.log(
+            "Decoded frames and size",
+            sample,
+            "relay bytes",
+            traffic.relay,
+          );
+          const count = await h.evaluate(() => window.actions.length);
+          await g.keyboard.press("k");
+          await h.waitForFunction(
+            (n) => window.actions.slice(n).some((e) => e.key === "k"),
+            count,
+          );
+        }
+      }
       if (input && !process.env.DIRECT) {
         await g.evaluate(() => {
           window.down = true;
