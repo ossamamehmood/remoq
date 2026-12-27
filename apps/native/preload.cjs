@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld("remoq", {
   name: ipcRenderer.sendSync("name"),
   windows: process.platform === "win32",
   dictate: () => ipcRenderer.invoke("dictate"),
-  prepare: (v) => ipcRenderer.send("prepare", v),
+  prepare: (v) => ipcRenderer.invoke("prepare", v),
   sharing: () => ipcRenderer.invoke("sharing"),
   input: (v) => ipcRenderer.send("input", v),
   recovering: (v) => ipcRenderer.send("recovering", v),

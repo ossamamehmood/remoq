@@ -357,14 +357,17 @@ try {
       );
     });
   });
-  ipcMain.on("prepare", (e, v) => {
-    if (sender(e, win, "panel.html") && !active)
+  ipcMain.handle("prepare", (e, v) => {
+    if (sender(e, win, "panel.html") && !active && v) {
       permit = {
         name: String(v.name || "Unnamed guest").slice(0, 32),
         role: v.role === "AI Agent" ? "AI Agent" : "Human",
         control: v.control === true,
         until: Date.now() + 60000,
       };
+      return true;
+    }
+    return false;
   });
   ipcMain.handle(
     "sharing",

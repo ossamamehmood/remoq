@@ -12,7 +12,7 @@ declare global {
       checkUpdate: () => Promise<string>;
       installUpdate: () => Promise<boolean>;
       dictate: () => Promise<string>;
-      prepare: (value: object) => void;
+      prepare: (value: object) => Promise<boolean> | void;
       sharing: () => Promise<boolean>;
       input: (value: object) => void;
       recovering?: (flag: boolean) => void;
@@ -872,14 +872,18 @@ export class Session {
       message:
         "Choose the surface you approved. Keep private content out of view.",
     });
+    let stage="display capture";
     try {
       if (window.remoq) {
         allowDesktop = true;
-        window.remoq.prepare({
+        // Wait for the main process before Chromium requests a display.
+        const prepared=await window.remoq.prepare({
           role: this.state.role,
           name: this.state.peerName,
           control,
         });
+        if(this.expired())return;
+        if(prepared===false)return this.end("Desktop permission request was refused.");
       }
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
@@ -915,6 +919,7 @@ export class Session {
         if (this.direct && (!control || surface !== "monitor"))
           return this.end("Unexpected sharing scope.");
       }
+      stage="video forwarding";
       const outbound = this.forward(track, surface);
       if (this.relay) {
         const link = this.relay;
@@ -926,6 +931,7 @@ export class Session {
         this.startVideo(link);
         return;
       }
+      stage="WebRTC negotiation";
       outbound.contentHint = "detail";
       const pc = this.transport();
       pc.ondatachannel = (e) => this.bindChannel(e.channel);
@@ -938,10 +944,10 @@ export class Session {
       const answer=pc.localDescription!.sdp;
       await this.sendSignal(answer);
       await this.armFallback(answer);
-    } catch {
-      this.end(
-        "Sharing was cancelled or unavailable. Use current desktop Chrome or Edge.",
-      );
+    } catch (error) {
+      const reason=error instanceof DOMException && ["NotAllowedError","NotFoundError","NotReadableError","InvalidStateError","AbortError"].includes(error.name)?error.name:"unavailable";
+      this.end("Could not start "+stage+" ("+reason+"). Check screen permissions and the active display.");
+
     }
   }
   private bindChannel(channel: Link) {

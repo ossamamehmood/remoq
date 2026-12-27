@@ -97,14 +97,19 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         return stream;
       };
     }, !!process.env.SOAK_SECONDS);
-    if(process.env.NO_PAIR){
+    if (process.env.NO_PAIR) {
       // Exercise a real gathered offer, then make route nomination impossible.
-      await g.addInitScript(()=>{
-        const original=RTCPeerConnection.prototype.setRemoteDescription;
-        RTCPeerConnection.prototype.setRemoteDescription=function(description){
-          if(description.type==="answer"){window.unpaired=true;return Promise.resolve()}
-          return original.call(this,description);
-        }
+      await g.addInitScript(() => {
+        const original = RTCPeerConnection.prototype.setRemoteDescription;
+        RTCPeerConnection.prototype.setRemoteDescription = function (
+          description,
+        ) {
+          if (description.type === "answer") {
+            window.unpaired = true;
+            return Promise.resolve();
+          }
+          return original.call(this, description);
+        };
       });
     }
     if (process.env.PANEL)
@@ -197,7 +202,8 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         ctx.drawImage(v, 0, 0);
         return ctx.getImageData(10, 10, 1, 1).data[1] > 210;
       }, !!process.env.SOAK_SECONDS);
-      if(process.env.NO_PAIR)assert.ok(await g.evaluate(()=>window.unpaired));
+      if (process.env.NO_PAIR)
+        assert.ok(await g.evaluate(() => window.unpaired));
       await click(g, "Connection stats");
       if (process.env.DIRECT) {
         await g
@@ -221,6 +227,19 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             window.actions.some((e) => e.op === "key"),
         );
       else assert.equal(await h.evaluate(() => window.actions.length), 0);
+      if (input && process.env.RESTART_TEST) {
+        const done = require("node:events").once(process, "message");
+        process.send("restart");
+        await g.getByText(/reconnecting to the approved/).waitFor();
+        await done;
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        await g.locator("video").click();
+        await g.keyboard.press("p");
+        await h.waitForFunction(() =>
+          window.actions.some((e) => e.key === "p"),
+        );
+        console.log("Recovered after service restart");
+      }
       if (input && process.env.SOAK_SECONDS) {
         const end = Date.now() + Number(process.env.SOAK_SECONDS) * 1000;
         const signal = traffic.signal;
