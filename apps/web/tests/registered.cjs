@@ -49,6 +49,29 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         }
       };
     });
+    if(process.env.STARTUP){
+      for(const page of [h,g])await page.addInitScript(hint=>{
+        const RTC=RTCPeerConnection;
+        window.RTCPeerConnection=class extends RTC{
+          constructor(...args){super(...args);window.testPc=this}
+          addTrack(track,...streams){
+            if(hint!=="default")track.contentHint=hint;
+            return super.addTrack(track,...streams);
+          }
+        };
+        window.videoSample=async()=>{
+          const report=await window.testPc.getStats();
+          const result={};
+          report.forEach(s=>{
+            if(s.kind!=="video")return;
+            if(s.type==="media-source") result.source=s.frames;
+            if(s.type==="outbound-rtp")Object.assign(result,{sent:s.framesSent,encoded:s.framesEncoded,limited:s.qualityLimitationReason,width:s.frameWidth,encoder:s.encoderImplementation});
+            if(s.type==="inbound-rtp")Object.assign(result,{received:s.framesReceived,decoded:s.framesDecoded,dropped:s.framesDropped});
+          });
+          return result;
+        };
+      },process.env.STARTUP);
+    }
     await h.addInitScript(
       ({ hd, browserOnly }) => {
         window.actions = [];
@@ -72,8 +95,10 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
           c.width = hd ? 1920 : 800;
           c.height = hd ? 1080 : 450;
           const ctx = c.getContext("2d");
+          window.draws=0;
           const t = setInterval(
             () => {
+              window.draws++;
               ctx.fillStyle = "#bcff55";
               ctx.fillRect(0, 0, c.width, c.height);
               if (hd) {
@@ -259,7 +284,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         let previous = 0;
         while (Date.now() < end) {
           await g.waitForTimeout(
-            Math.min(30000, Math.max(0, end - Date.now())),
+            Math.min(process.env.STARTUP?5000:30000, Math.max(0, end - Date.now())),
           );
           const sample = await g
             .locator("video")
@@ -268,7 +293,11 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
               v.videoWidth,
               v.videoHeight,
             ]);
-          assert.ok(sample[0] > previous, "Video stopped advancing");
+          if(process.env.STARTUP){
+            const sender=await h.evaluate(async()=>({draws:window.draws,...await window.videoSample()}));
+            const receiver=await g.evaluate(()=>window.videoSample());
+            console.log("Pipeline",JSON.stringify({...sender,...receiver,played:sample[0],delta:sample[0]-previous}));
+          }else assert.ok(sample[0] > previous, "Video stopped advancing");
           previous = sample[0];
           assert.equal(traffic.signal, signal);
           console.log(
