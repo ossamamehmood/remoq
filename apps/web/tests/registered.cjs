@@ -97,6 +97,16 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         return stream;
       };
     }, !!process.env.SOAK_SECONDS);
+    if(process.env.NO_PAIR){
+      // Exercise a real gathered offer, then make route nomination impossible.
+      await g.addInitScript(()=>{
+        const original=RTCPeerConnection.prototype.setRemoteDescription;
+        RTCPeerConnection.prototype.setRemoteDescription=function(description){
+          if(description.type==="answer"){window.unpaired=true;return Promise.resolve()}
+          return original.call(this,description);
+        }
+      });
+    }
     if (process.env.PANEL)
       await h.route("http://127.0.0.1/panel.html", (r) =>
         r.fulfill({ path: process.env.PANEL }),
@@ -145,7 +155,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         await g
           .getByLabel(dest)
           .fill(await h.getByLabel(src, { exact: true }).inputValue());
-      if (role === "Human" && !process.env.DIRECT) {
+      if (role === "Human" && !process.env.DIRECT && !process.env.NO_PAIR) {
         // Simulate a lost guest before approval and retry the same invitation.
         await g.evaluate(() => {
           const send = WebSocket.prototype.send;
@@ -170,7 +180,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       }
       await click(g, "Connect");
       await h.getByText(role + " requests access").waitFor();
-      if (!process.env.DIRECT)
+      if (!process.env.DIRECT && !process.env.NO_PAIR)
         await h.getByText(/Encrypted independent relay/).waitFor();
       assert.equal(
         await h.evaluate(() => window.captures),
@@ -187,6 +197,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         ctx.drawImage(v, 0, 0);
         return ctx.getImageData(10, 10, 1, 1).data[1] > 210;
       }, !!process.env.SOAK_SECONDS);
+      if(process.env.NO_PAIR)assert.ok(await g.evaluate(()=>window.unpaired));
       await click(g, "Connection stats");
       if (process.env.DIRECT) {
         await g

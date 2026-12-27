@@ -368,9 +368,36 @@ export class Session {
       this.fail();
     }
   }
+  // Only arm this after the host has granted access and both endpoints
+  // have the same authenticated offer and answer. A failure before that
+  // point never grants permission to try a different transport.
+  private fallbackTimer?:number;
+  private async armFallback(answer:string){
+    if(!this.room || this.state.started || this.expired())return;
+    const token=await proof(this.state.secret,JSON.stringify(["remoq-approved-relay",this.room,this.state.role,this.offer,answer]));
+    if(typeof token!=="string" || this.expired() || this.state.started)return;
+    this.resumeKey=token;
+    this.resumeRoom=this.room;
+    this.fallbackTimer=window.setTimeout(()=>this.fallback(),8000);
+  }
+  private fallback(){
+    if(this.expired() || this.state.started || this.relay || !this.resumeKey ||
+       !this.room || this.state.status!=="connecting")return false;
+    clearTimeout(this.fallbackTimer);
+    this.discardOffer();
+    this.trace.note("Approved direct route unavailable. Trying independent relay.");
+    this.update({relayed:true,message:"Trying the encrypted relay for the approved connection…"});
+    this.timeout(20000,"No route available to the approved endpoint.");
+    this.connectRelay(this.room,()=>{},true);
+    return true;
+  }
   private discardOffer(){
     // Discard the unused WebRTC offer without firing its terminal callbacks.
-    if (this.pc) this.pc.onconnectionstatechange = null;
+    if (this.pc) {
+      this.pc.onconnectionstatechange=null;
+      this.pc.ondatachannel=null;
+      this.pc.ontrack=null;
+    }
     if (this.channel) this.channel.onopen = this.channel.onclose = this.channel.onerror = null;
     this.channel?.close();
     this.channel = undefined;
@@ -624,7 +651,7 @@ export class Session {
         // Only the original authenticated DTLS channel can recover in place.
         if (this.host) this.sync();
         else this.send({kind:"resync"});
-      } else if (["failed","closed"].includes(pc.connectionState))
+      } else if (["failed","closed"].includes(pc.connectionState) && !this.fallback())
         this.end("WebRTC transport failed. Reconnect with a new invitation.");
     };
     return pc;
@@ -731,7 +758,8 @@ export class Session {
       if (role !== this.state.role || !this.pc) return this.fail();
       this.update({ status: "connecting", message: "Approved. Connecting the video stream…" });
       this.timeout(30000, routeFailure);
-      await this.pc.setRemoteDescription({ type: "answer", sdp });
+      await this.armFallback(sdp);
+      if(this.pc&&!this.expired())await this.pc.setRemoteDescription({ type: "answer", sdp });
     }
   }
   private output?: MediaStreamTrack;
@@ -907,7 +935,9 @@ export class Session {
       await gather(pc);
       if (this.expired()) return;
       this.timeout(30000, routeFailure);
-      await this.sendSignal(pc.localDescription!.sdp);
+      const answer=pc.localDescription!.sdp;
+      await this.sendSignal(answer);
+      await this.armFallback(answer);
     } catch {
       this.end(
         "Sharing was cancelled or unavailable. Use current desktop Chrome or Edge.",
@@ -924,6 +954,8 @@ export class Session {
       if (this.expired() || this.state.status === "live") return;
       if (this.state.recovering) return;
       clearTimeout(this.timer);
+      clearTimeout(this.fallbackTimer);
+      if(!this.relay)this.resumeKey=this.resumeRoom="";
       this.deadline = Infinity;
       window.addEventListener("offline", this.offline);
       window.addEventListener("online", this.online);
@@ -940,7 +972,7 @@ export class Session {
           ? "Live · mouse and keyboard enabled"
           : "Live · view only",
       });
-      if (this.host && this.direct) this.sync();
+      if (this.host && (this.direct||this.relay)) this.sync();
       // Either endpoint can observe open first. Request the authoritative
       // state once the guest has installed its receiver as well.
       if (!this.host && !this.relay) this.send({kind:"permissions"});
@@ -1225,6 +1257,7 @@ export class Session {
       : message));
     clearTimeout(this.attemptTimer);
     this.closed = true;
+    clearTimeout(this.fallbackTimer);
     this.directory?.close();
     window.remoq?.end();
     document.removeEventListener("freeze", this.freeze);

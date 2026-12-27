@@ -78,6 +78,7 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           node tests/directory.mjs
           DIRECT=1 node tests/registered.cjs
+          NO_PAIR=1 node tests/registered.cjs
           FORCE_RELAY=1 node tests/registered.cjs
   native-directory:
     strategy:
