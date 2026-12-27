@@ -1,8 +1,21 @@
 # Week 2 transport verification
 
-The [tested revision](https://github.com/ossamamehmood/remoq/commit/061b215b01e332d859fcc3122ad2e12f97100759) is staged. The public site and v1.10.0 installers still use the previous protocol.
+The [initial benchmark revision](https://github.com/ossamamehmood/remoq/commit/061b215b01e332d859fcc3122ad2e12f97100759) is staged. The public site and v1.10.0 installers still use the previous protocol.
 
-## Automated evidence
+## Latest verification
+
+[Revision 454e645](https://github.com/ossamamehmood/remoq/actions/runs/52153438794) passed the native Windows, Linux, Intel Mac and Apple silicon jobs, browser and directory tests, proxy configuration checks and both 45-minute jobs. The earlier legacy pairing and separate startup jobs were excluded by workflow conditions. All tests used controlled local services.
+
+| Final run | Playback counter | Signaling bytes | Relay bytes |
+| --- | ---: | ---: | ---: |
+| [Direct WebRTC](https://github.com/ossamamehmood/remoq/actions/runs/52153438794/job/161269479586) | 81,008 | 73,162 | 0 |
+| [Encrypted WebSocket](https://github.com/ossamamehmood/remoq/actions/runs/52153438794/job/161269479515) | 80,967 | 12,625 | 7,562,513,700 |
+
+Both runs reported 1920 × 1080 at 105 samples, with input checks throughout. Each five-second interval in the first 90 seconds advanced at least 150 frames. Neither run needed sender reattachment. Counters include the browser's playback pipeline and may include dropped frames. Combined WebSocket bytes count both endpoints throughout each test suite. They cannot be used as provider billing figures.
+
+The earlier startup stalls occurred while approved frames continued arriving at the forwarding filter. The direct sender now checks for stalled source counters during active motion, suspends control and reattaches only the original filtered track. The guest must confirm fresh video before control resumes. [Two 90-second tests with induced starvation after the playback period](https://github.com/ossamamehmood/remoq/actions/runs/52153034829) verified blocked input during the interruption and successful input after recovery. The exact browser-level cause of the intermittent stalls remains unknown.
+
+## Earlier automated evidence
 
 [GitHub Actions run 52145534016](https://github.com/ossamamehmood/remoq/actions/runs/52145534016) used disposable desktops and local services. Each OS job paired within one runner. No cloud agent accounts, user desktops or third-party relay credentials were involved.
 
@@ -16,7 +29,7 @@ The [tested revision](https://github.com/ossamamehmood/remoq/commit/061b215b01e3
 | Isolation | Two simultaneous test streams each delivered 5 MiB within one simulated second. A single stream also delivered 65 MiB over 260 simulated seconds. The relay previously treated traffic from unrelated rooms as one budget. Per-socket admission and abuse checks remain. |
 | [Hosting](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153419) | The unit template, local Caddy proxy, health response and unknown-route rejection passed. Production builds rejected a missing endpoint locally. Public DNS and TLS remain untested. |
 
-## Duration
+## Earlier duration tests
 
 The [direct run](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153009) and [relay run](https://github.com/ossamamehmood/remoq/actions/runs/52145534016/job/161244153289) on 061b215 passed all 90 samples over 45 minutes. Both retained 1920 × 1080 at every sample. The fixture checked frame advancement, key delivery and unchanged signaling traffic every 30 seconds.
 
