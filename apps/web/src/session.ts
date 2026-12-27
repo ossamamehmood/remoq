@@ -830,6 +830,56 @@ export class Session {
       epoch: this.epoch,
     });
   }
+  private forwarded = 0;
+  private monitorTimer?: number;
+  private monitorVideo(pc: RTCPeerConnection) {
+    const track = this.output;
+    const sender = pc.getSenders().find(s => s.track === track);
+    if (!track || !sender) return;
+    let baseline: number | undefined;
+    let last = this.forwarded;
+    let stalled = 0;
+    const sample = async () => {
+      if (this.closed || pc !== this.pc) return;
+      if (this.paused || this.state.recovering || pc.connectionState !== "connected") {
+        stalled = 0;
+        baseline = undefined;
+        return;
+      }
+      const stats = await sender.getStats();
+      let frames: number | undefined;
+      stats.forEach(s => {
+        if (s.type === "media-source" && s.kind === "video") frames = s.frames;
+      });
+      // A static desktop or a paused capture is not a stalled encoder.
+      const moving = this.forwarded - last >= 5;
+      last = this.forwarded;
+      stalled = moving && frames !== undefined && frames === baseline ? stalled + 1 : 0;
+      baseline = frames;
+      if (stalled < 2 || this.closed || this.paused || this.state.recovering ||
+          pc !== this.pc || pc.connectionState !== "connected") return;
+      stalled = 0;
+      baseline = undefined;
+      this.suspend("WebRTC sender stopped consuming approved frames");
+      this.sync();
+      this.recoveryTimer ??= window.setTimeout(() => this.end("Video recovery timed out."), 15000);
+      // Reattach only the existing permission-filtered track. The native
+      // input bridge remains suspended until the viewer confirms fresh video.
+      await sender.replaceTrack(null);
+      if (this.closed || this.pc !== pc || track.readyState !== "live") return;
+      await sender.replaceTrack(track);
+      if (this.paused && this.state.recovering) this.sync();
+    };
+    const tick = () => {
+      if (this.closed || this.pc !== pc) return;
+      void sample().catch(() => {
+        if (this.state.recovering && !this.closed) this.end("Video recovery failed.");
+      }).finally(() => {
+        if (!this.closed && this.pc === pc) this.monitorTimer = window.setTimeout(tick, 1000);
+      });
+    };
+    tick();
+  }
   private forward(track: MediaStreamTrack, surface: string) {
     // Fail closed on browsers that cannot inspect each frame before transmission.
     const api = window as unknown as {
@@ -858,6 +908,7 @@ export class Session {
           frame.close();
           return;
         }
+        this.forwarded++;
         controller.enqueue(frame);
       },
     });
@@ -984,6 +1035,7 @@ export class Session {
           ? "Live · mouse and keyboard enabled"
           : "Live · view only",
       });
+      if (this.host && this.pc && !this.relay) this.monitorVideo(this.pc);
       if (this.host && (this.direct||this.relay)) this.sync();
       // Either endpoint can observe open first. Request the authoritative
       // state once the guest has installed its receiver as well.
@@ -1269,6 +1321,7 @@ export class Session {
       : message));
     clearTimeout(this.attemptTimer);
     this.closed = true;
+    clearTimeout(this.monitorTimer);
     clearTimeout(this.fallbackTimer);
     this.directory?.close();
     window.remoq?.end();

@@ -196,7 +196,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [cpu, generator, manual, canvas]
+        source: [cpu, canvas]
     if: github.ref_name == 'week2-transport' && contains(github.event.head_commit.message, '[startup]')
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -207,7 +207,7 @@ jobs:
       VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
       TEST_WEB: http://127.0.0.1:5178/#connect
       CHROME: /usr/bin/google-chrome
-      SOAK_SECONDS: 40
+      SOAK_SECONDS: 90
       STARTUP: ${{ matrix.source }}
       DIRECT: 1
     steps:

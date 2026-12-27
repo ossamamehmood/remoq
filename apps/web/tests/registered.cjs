@@ -108,6 +108,12 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
           c.height = hd ? 1080 : 450;
           const ctx = c.getContext("2d",{willReadFrequently:variant==="cpu"});
           window.processed=0;
+          window.resets=0;
+          const replace=RTCRtpSender.prototype.replaceTrack;
+          if(window.captures===1)RTCRtpSender.prototype.replaceTrack=function(track){
+            if(track)window.resets++;
+            return replace.call(this,track);
+          };
           window.draws = 0;
           const t = setInterval(
             () => {
@@ -320,7 +326,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             ]);
           if (process.env.STARTUP) {
             const sender = await h.evaluate(async () => ({
-              draws: window.draws,processed:window.processed,muted:window.synthetic.getVideoTracks()[0].muted,
+              draws: window.draws, resets:window.resets,processed:window.processed,muted:window.synthetic.getVideoTracks()[0].muted,
               ...(await window.videoSample()),
             }));
             const receiver = await g.evaluate(() => window.videoSample());
@@ -349,6 +355,8 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             "relay bytes",
             traffic.relay,
           );
+          await g.getByText("Live · mouse and keyboard enabled").waitFor();
+          await g.locator("video").click();
           const count = await h.evaluate(() => window.actions.length);
           await g.keyboard.press("k");
           await h.waitForFunction(
