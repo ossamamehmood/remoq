@@ -50,6 +50,24 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       };
     });
     if (process.env.STARTUP) {
+      // Drop synthetic frames after scope validation. This keeps the
+      // underlying track alive while starving only the sender.
+      await h.addInitScript(() => {
+        const pipe = ReadableStream.prototype.pipeThrough;
+        ReadableStream.prototype.pipeThrough = function (transform, options) {
+          const output = pipe.call(this, transform, options);
+          return pipe.call(
+            output,
+            new TransformStream({
+              transform(frame, controller) {
+                if (window.withhold && frame instanceof VideoFrame)
+                  frame.close();
+                else controller.enqueue(frame);
+              },
+            }),
+          );
+        };
+      });
       for (const page of [h, g])
         await page.addInitScript(() => {
           const RTC = RTCPeerConnection;
@@ -106,14 +124,17 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
           const c = document.createElement("canvas");
           c.width = hd ? 1920 : 800;
           c.height = hd ? 1080 : 450;
-          const ctx = c.getContext("2d",{willReadFrequently:variant==="cpu"});
-          window.processed=0;
-          window.resets=0;
-          const replace=RTCRtpSender.prototype.replaceTrack;
-          if(window.captures===1)RTCRtpSender.prototype.replaceTrack=function(track){
-            if(track)window.resets++;
-            return replace.call(this,track);
-          };
+          const ctx = c.getContext("2d", {
+            willReadFrequently: variant === "cpu",
+          });
+          window.processed = 0;
+          window.resets = 0;
+          const replace = RTCRtpSender.prototype.replaceTrack;
+          if (window.captures === 1)
+            RTCRtpSender.prototype.replaceTrack = function (track) {
+              if (track) window.resets++;
+              return replace.call(this, track);
+            };
           window.draws = 0;
           const t = setInterval(
             () => {
@@ -134,25 +155,25 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
               }
               ctx.fillStyle = "black";
               ctx.fillText(String(Date.now()), 100, 100);
-              if(writer && writer.desiredSize>0)writer.write(new VideoFrame(c,{timestamp:Math.round(performance.now()*1000)}));
-              if(variant==="manual")track.requestFrame();
             },
             hd ? 33 : 70,
           );
-          const source=variant==="generator"?new MediaStreamTrackGenerator({kind:"video"}):null;
-          const writer=source?.writable.getWriter();
-          const stream = (window.synthetic = source?new MediaStream([source]):c.captureStream(variant==="manual"?0:hd ? 30 : 13));
+          const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
-          track.getSettings = () => (window.processed++,{
-            displaySurface: browserOnly ? "browser" : "monitor",
-            width: c.width,
-            height: c.height,
-          });
+          track.getSettings = () => (
+            window.processed++,
+            {
+              displaySurface: browserOnly ? "browser" : "monitor",
+              width: c.width,
+              height: c.height,
+            }
+          );
           return stream;
         };
       },
       {
-        variant:process.env.STARTUP,hd: !!process.env.SOAK_SECONDS,
+        variant: process.env.STARTUP,
+        hd: !!process.env.SOAK_SECONDS,
         browserOnly: !!process.env.BROWSER_HOST,
       },
     );
@@ -310,7 +331,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         const signal = traffic.signal;
         let previous = 0,
           last = Date.now();
-        while (Date.now() < end) {
+        while (Date.now() < end - 100) {
           await g.waitForTimeout(
             Math.min(
               process.env.STARTUP ? 5000 : 30000,
@@ -326,7 +347,10 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             ]);
           if (process.env.STARTUP) {
             const sender = await h.evaluate(async () => ({
-              draws: window.draws, resets:window.resets,processed:window.processed,muted:window.synthetic.getVideoTracks()[0].muted,
+              draws: window.draws,
+              resets: window.resets,
+              processed: window.processed,
+              muted: window.synthetic.getVideoTracks()[0].muted,
               ...(await window.videoSample()),
             }));
             const receiver = await g.evaluate(() => window.videoSample());
@@ -364,6 +388,37 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             count,
           );
         }
+      }
+      if (input && process.env.STARTUP) {
+        const previous = await h.evaluate(() => {
+          window.withhold = true;
+          return window.resets;
+        });
+        await h.waitForFunction((n) => window.resets > n, previous, {
+          timeout: 10000,
+        });
+        await g
+          .getByText(/reconnecting to the approved/)
+          .waitFor({ timeout: 5000 });
+        const count = await h.evaluate(() => window.actions.length);
+        await g.keyboard.type("no");
+        await g.waitForTimeout(300);
+        assert.equal(await h.evaluate(() => window.actions.length), count);
+        await h.evaluate(() => {
+          window.withhold = false;
+        });
+        await g
+          .getByText("Live · mouse and keyboard enabled")
+          .waitFor({ timeout: 10000 });
+        await g.locator("video").click();
+        await g.keyboard.press("w");
+        await h.waitForFunction(
+          (n) => window.actions.slice(n).some((e) => e.key === "w"),
+          count,
+        );
+        console.log(
+          "Forced sender starvation recovered with input blocked until fresh video",
+        );
       }
       if (input && !process.env.DIRECT) {
         await g.evaluate(() => {
