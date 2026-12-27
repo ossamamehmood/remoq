@@ -42,9 +42,24 @@ let host, guest, editor;
             : 0,
       });
     });
-    guest = await chromium.launch({ channel: "chrome" });
-    const g = await guest.newPage();
-    await g.goto("http://127.0.0.1:5178/#connect");
+    let g;
+    if(process.env.REMOQ_GUEST_DISPLAY){
+      assert.ok(linux && process.env.REMOQ_GUEST_DISPLAY!==process.env.DISPLAY);
+      assert.match(execFileSync("pgrep",["-af","^Xvfb "],{encoding:"utf8"}),new RegExp("Xvfb "+process.env.REMOQ_GUEST_DISPLAY+" "));
+      guest=await _electron.launch({
+        executablePath: require(path.join(dir,"node_modules/electron")),
+        args:[dir],
+        env:{...process.env,DISPLAY:process.env.REMOQ_GUEST_DISPLAY,
+          XAUTHORITY:process.env.REMOQ_GUEST_AUTH,
+          XDG_CONFIG_HOME:fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,"remoq-guest-"))}
+      });
+      g=await guest.firstWindow();
+      console.log("Native guest on second virtual display");
+    }else{
+      guest = await chromium.launch({ channel: "chrome" });
+      g = await guest.newPage();
+      await g.goto("http://127.0.0.1:5178/#connect");
+    }
     await h.getByLabel("Your display name").fill("Studio");
     await g.getByLabel("Your display name").fill("Test guest");
     await button(h, "Start invitation");

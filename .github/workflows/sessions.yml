@@ -79,6 +79,8 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           node tests/directory.mjs
           DIRECT=1 node tests/registered.cjs
+          BROWSER_HOST=1 DIRECT=1 node tests/registered.cjs
+          BROWSER_HOST=1 FORCE_RELAY=1 node tests/registered.cjs
           NO_PAIR=1 node tests/registered.cjs
           FORCE_RELAY=1 node tests/registered.cjs
           VITE_REMOQ_ORIGIN=ws://127.0.0.1:9085 npm run build
@@ -120,6 +122,11 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
             FORCE_RELAY=1 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+            xvfb-run -a -s "-screen 0 1280x900x24" bash -ec '
+              export REMOQ_GUEST_DISPLAY="$DISPLAY" REMOQ_GUEST_AUTH="$XAUTHORITY"
+              xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+              FORCE_RELAY=1 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+            '
           else
             node tests/native.cjs
             FORCE_RELAY=1 node tests/native.cjs
@@ -175,7 +182,8 @@ jobs:
           apt-get download caddy
           dpkg-deb -x caddy_*.deb ./proxy
           cd "$GITHUB_WORKSPACE"
-          sudo systemd-analyze verify deploy/transport/remoq-transport.service
+          sed "s|/usr/bin/node|$(command -v node)|" deploy/transport/remoq-transport.service > "$RUNNER_TEMP/remoq-transport.service"
+          sudo systemd-analyze verify "$RUNNER_TEMP/remoq-transport.service"
           npm ci --omit=dev --ignore-scripts --prefix apps/web
           REMOQ_TEST=1 node apps/web/transport/server.js &
           export REMOQ_HOST=http://127.0.0.1:8891

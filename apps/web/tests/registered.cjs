@@ -49,54 +49,61 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         }
       };
     });
-    await h.addInitScript((hd) => {
-      window.actions = [];
-      window.captures = 0;
-      window.remoq = {
-        name: "Test host",
-        checkUpdate: async () => "",
-        action() {},
-        prepare(v) {
-          window.control = v.control;
-        },
-        sharing: async () => window.control,
-        input: (e) => window.actions.push(e),
-        pause() {},
-        end() {},
-      };
-      navigator.mediaDevices.getDisplayMedia = async () => {
-        window.captures++;
-        const c = document.createElement("canvas");
-        c.width = hd ? 1920 : 800;
-        c.height = hd ? 1080 : 450;
-        const ctx = c.getContext("2d");
-        const t = setInterval(
-          () => {
-            ctx.fillStyle = "#bcff55";
-            ctx.fillRect(0, 0, c.width, c.height);
-            if (hd) {
-              const x = Math.floor(performance.now() / 3) % c.width;
-              ctx.fillStyle = "#3a52ff";
-              ctx.fillRect(x, 100, 250, 900);
-              ctx.fillStyle = "#141619";
-              for (let y = 100; y < 1050; y += 32)
-                ctx.fillText("Remoq test motion " + y, (x + y) % 1700, y);
-            }
-            ctx.fillStyle = "black";
-            ctx.fillText(String(Date.now()), 100, 100);
-          },
-          hd ? 33 : 70,
-        );
-        const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
-        const track = stream.getVideoTracks()[0];
-        track.getSettings = () => ({
-          displaySurface: "monitor",
-          width: c.width,
-          height: c.height,
-        });
-        return stream;
-      };
-    }, !!process.env.SOAK_SECONDS);
+    await h.addInitScript(
+      ({ hd, browserOnly }) => {
+        window.actions = [];
+        window.captures = 0;
+        if (!browserOnly)
+          window.remoq = {
+            name: "Test host",
+            checkUpdate: async () => "",
+            action() {},
+            prepare(v) {
+              window.control = v.control;
+            },
+            sharing: async () => window.control,
+            input: (e) => window.actions.push(e),
+            pause() {},
+            end() {},
+          };
+        navigator.mediaDevices.getDisplayMedia = async () => {
+          window.captures++;
+          const c = document.createElement("canvas");
+          c.width = hd ? 1920 : 800;
+          c.height = hd ? 1080 : 450;
+          const ctx = c.getContext("2d");
+          const t = setInterval(
+            () => {
+              ctx.fillStyle = "#bcff55";
+              ctx.fillRect(0, 0, c.width, c.height);
+              if (hd) {
+                const x = Math.floor(performance.now() / 3) % c.width;
+                ctx.fillStyle = "#3a52ff";
+                ctx.fillRect(x, 100, 250, 900);
+                ctx.fillStyle = "#141619";
+                for (let y = 100; y < 1050; y += 32)
+                  ctx.fillText("Remoq test motion " + y, (x + y) % 1700, y);
+              }
+              ctx.fillStyle = "black";
+              ctx.fillText(String(Date.now()), 100, 100);
+            },
+            hd ? 33 : 70,
+          );
+          const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
+          const track = stream.getVideoTracks()[0];
+          track.getSettings = () => ({
+            displaySurface: browserOnly ? "browser" : "monitor",
+            width: c.width,
+            height: c.height,
+          });
+          return stream;
+        };
+      },
+      {
+        hd: !!process.env.SOAK_SECONDS,
+        browserOnly: !!process.env.BROWSER_HOST,
+      },
+    );
     if (process.env.NO_PAIR) {
       // Exercise a real gathered offer, then make route nomination impossible.
       await g.addInitScript(() => {
@@ -183,7 +190,8 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         if (process.env.FORCE_RELAY)
           await g.getByLabel("Use compatibility relay first").check();
       }
-      await click(g, "Connect");
+      if (role === "AI Agent") await click(g, "Request " + original);
+      else await click(g, "Connect");
       await h.getByText(role + " requests access").waitFor();
       if (!process.env.DIRECT && !process.env.NO_PAIR)
         await h.getByText(/Encrypted independent relay/).waitFor();
@@ -191,7 +199,12 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         await h.evaluate(() => window.captures),
         role === "Human" ? 0 : 1,
       );
-      const input = role === "AI Agent";
+      const input = role === "AI Agent" && !process.env.BROWSER_HOST;
+      if (process.env.BROWSER_HOST)
+        assert.equal(
+          await h.getByLabel("Allow mouse and keyboard control").count(),
+          0,
+        );
       if (input) await h.getByLabel("Allow mouse and keyboard control").check();
       await click(h, "Accept");
       await g.waitForFunction((hd) => {
@@ -326,6 +339,21 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         "approval, verified pixels, permission scope, pause and disconnect passed",
       );
     }
+    await click(g, "Favorite " + original);
+    const alias = g.getByLabel("Local alias for " + original);
+    await alias.fill("My computer");
+    await alias.blur();
+    await g.reload();
+    await alias.waitFor();
+    assert.equal(await alias.inputValue(), "My computer");
+    assert.equal(
+      await g
+        .getByRole("button", { name: "Favorite " + original })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await click(g, "Forget");
+    assert.equal(await alias.count(), 0);
     console.log("WebSocket application bytes across both clients", traffic);
     assert.equal(traffic.unexpected, 0);
     assert.equal(traffic.relay === 0, !!process.env.DIRECT);
