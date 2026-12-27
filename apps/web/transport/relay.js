@@ -10,9 +10,8 @@ export function attachRelay(authorize, lease = () => {}) {
     maxPayload: 192 * 1024,
     perMessageDeflate: false,
   });
-  // Bound instantaneous egress without charging a long-lived room for past traffic.
-  let windowStart = Date.now(),
-    traffic = 0;
+  // Keep accounting on each authenticated socket. One busy session must
+  // never spend another session's budget or trigger its reconnect loop.
   sockets.on("connection", (ws) => {
     ws.on("error", () => ws.terminate());
     if (sockets.clients.size > 32) return ws.close(1013);
@@ -76,16 +75,10 @@ export function attachRelay(authorize, lease = () => {}) {
         tick = now;
         packets = total = 0;
       }
-      if (now - windowStart >= 1000) {
-        windowStart = now;
-        traffic = 0;
-      }
       total += data.length;
-      traffic += data.length;
       if (
         ++packets > (waiting ? 1200 : 600) ||
         total > (waiting ? 0.5 : 8) * MiB ||
-        traffic > 8 * MiB ||
         other.bufferedAmount > MiB
       )
         return close(4002);

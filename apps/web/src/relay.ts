@@ -320,7 +320,7 @@ export class Relay {
           fit = scale;
         }
         if (blob.size < 100000) fit = Math.min(1,fit*1.05);
-        // Pacing follows viewer feedback. Reserve headroom under shared relay
+        // Pacing follows viewer feedback. Reserve headroom under per-host relay
         // abuse protection. The direct WebRTC route uses browser congestion control.
         this.spacing = Math.max(blob.size/6000, this.pressure * (performance.now()-now+24));
         if (!this.adaptive) this.spacing = Math.max(this.spacing,blob.size/1500);

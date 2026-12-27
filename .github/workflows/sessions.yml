@@ -78,6 +78,7 @@ jobs:
           npm run preview -- --host 127.0.0.1 --port 5178 &
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
           node tests/directory.mjs
+          node tests/relay-budget.mjs
           DIRECT=1 node tests/registered.cjs
           BROWSER_HOST=1 DIRECT=1 node tests/registered.cjs
           BROWSER_HOST=1 FORCE_RELAY=1 node tests/registered.cjs
