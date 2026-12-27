@@ -80,6 +80,7 @@ jobs:
           node tests/direct-only.cjs
           node tests/registered.cjs
           node tests/performance.cjs
+          SOURCE_HZ=120 node tests/performance.cjs
   directory:
     runs-on: ubuntu-latest
     timeout-minutes: 8

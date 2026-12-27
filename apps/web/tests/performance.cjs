@@ -2,6 +2,7 @@
 // key-down acknowledgements stamped on the host. No operating system input.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const requestedHz = Number(process.env.SOURCE_HZ || 60);
 const legacy = process.env.BASELINE === "1";
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
 function distribution(values) {
@@ -21,13 +22,18 @@ async function run() {
       if (s.url().endsWith("/relay"))
         s.on("framereceived", (e) => (bytes += Buffer.byteLength(e.payload)));
     });
-    await h.addInitScript(() => {
+    await g.addInitScript(() => {
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(...args) { super(...args); window.pc = this; }
+      };
+    });
+    await h.addInitScript((hz) => {
       window.sequence = 0;
       window.remoq = {
         name: "Bench",
         checkUpdate: async () => "",
         action() {},
-        prepare() {},
+        prepare() {return hz;},
         sharing: async () => true,
         pause() {},
         end() {},
@@ -60,8 +66,8 @@ async function run() {
             ctx.fillStyle = stamp & (1 << i) ? "white" : "black";
             ctx.fillRect(i * 60, 0, 60, 50);
           }
-        }, 16);
-        const stream = c.captureStream(60);
+        }, Math.floor(1000 / hz));
+        const stream = c.captureStream(hz);
         stream.getVideoTracks()[0].getSettings = () => ({
           displaySurface: "monitor",
           width: 1920,
@@ -69,7 +75,7 @@ async function run() {
         });
         return stream;
       };
-    });
+    }, requestedHz);
     const url = "http://127.0.0.1:" + (legacy ? 5178 : 5194) + "/#connect";
     await Promise.all([h.goto(url), g.goto(url)]);
     await click(h, "Start invitation");
@@ -134,6 +140,16 @@ async function run() {
       };
       v.requestVideoFrameCallback(frame);
     });
+    async function mediaStats() {
+      if (!process.env.DIRECT) return {frames:0, bytes:0};
+      return g.evaluate(async () => {
+        const stats = await window.pc.getStats();
+        const video = Array.from(stats.values()).find(item =>
+          item.type === "inbound-rtp" && item.kind === "video");
+        return {frames:video.framesDecoded, bytes:video.bytesReceived};
+      });
+    }
+    const initial = await mediaStats();
     bytes = 0;
     const start = Date.now();
     for (let i = 0; i < 100; i++) {
@@ -144,6 +160,7 @@ async function run() {
       await g.waitForTimeout(100);
     }
     const seconds = (Date.now() - start) / 1000;
+    const end = await mediaStats();
     const { samples, delays, widths } = await g.evaluate(() => ({
       samples,
       delays,
@@ -154,6 +171,9 @@ async function run() {
     console.log(
       JSON.stringify({
         legacy,
+        requestedHz,
+        decodedFps: (end.frames-initial.frames)/seconds,
+        directVideoMbps: 8*(end.bytes-initial.bytes)/seconds/1e6,
         seconds,
         frames: samples.length,
         width: distribution(widths),

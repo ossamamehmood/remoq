@@ -140,7 +140,12 @@ export default function Connect({ launch }: { launch?: Launch }) {
     register().then(id=>{if(alive)rotate({id,secret:""})}).catch(()=>{if(alive)setNotice("Device registration failed. Check your network and site storage, then reload.")});
     return ()=>{alive=false};
   },[]);
-  const [name, setName] = useState(window.remoq?.name ?? "");
+  const displayNameField = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(() => {
+    if (window.remoq?.name) return window.remoq.name;
+    try { return managed ? sessionStorage.getItem("remoq.displayName") ?? "" : ""; }
+    catch { return ""; }
+  });
   const [grant, permission] = useState(false);
   const [draft, compose] = useState("");
   const [writing, write] = useState(false);
@@ -159,16 +164,33 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const host = session.current?.host;
   const active = state && state.status !== "closed";
   const linked = state?.status === "live" || state?.status === "paused";
-  useEffect(()=>{
-    if(!managed || active || !mine.id || !devices.some(d=>!d.blocked))return;
-    let done=false,timer=0;
-    async function poll(){
-      const snapshot=document.hidden?new Map():await availability().catch(()=>new Map());
-      if(!done){online(snapshot);timer=window.setTimeout(poll,15000)}
+  const [checkingDevices, checkDevices] = useState(false);
+  const [checkedDevices, setChecked] = useState(false);
+  const presenceRequest = useRef(0);
+  useEffect(() => {
+    presenceRequest.current++;
+    online(new Map());
+    setChecked(false);
+    checkDevices(false);
+  }, [active, mine.id]);
+  async function refreshDevices() {
+    if (checkingDevices || active || !mine.id) return;
+    const request = ++presenceRequest.current;
+    checkDevices(true);
+    try {
+      const result = await availability();
+      if (request !== presenceRequest.current) return;
+      online(result);
+      setChecked(true);
+    } catch {
+      if (request === presenceRequest.current) {
+        setChecked(false);
+        setNotice("Availability unavailable. You can still request access.");
+      }
+    } finally {
+      if (request === presenceRequest.current) checkDevices(false);
     }
-    void poll();
-    return ()=>{done=true;clearTimeout(timer);online(new Map())};
-  },[active,mine.id,devices,managed]);
+  }
   const paused = state?.status === "paused";
   const [elapsed, setElapsed] = useState(0);
   const started = state?.started;
@@ -213,6 +235,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
         return;
       }
       server = { urls: url.value.trim(), username: user.value.trim(), credential: key.value };
+    }
+    if (managed && !host && !window.remoq) {
+      try { sessionStorage.setItem("remoq.displayName", name.trim()); }
+      catch { /* Tab storage is optional. */ }
     }
     activeSession.current = true;
     const identity = initial ?? (host ? mine : undefined);
@@ -389,6 +415,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               maxLength={32}
               value={name}
               autoComplete="off"
+              ref={displayNameField}
               placeholder="Name shown to the other participant"
               onChange={(e) => setName(e.target.value)}
             />
@@ -477,24 +504,28 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   : "For agents that can operate this browser. The host sees your role and approves the session."}
               </p>
               {managed && devices.length>0 && <section className="device-list">
-                <h4>Recents on this device</h4><small>Request access again with one click. No screen images are saved.</small>
+                <h4>Recent desktops</h4>
+                <small>Names are self-reported. Every request needs approval. No screen previews are saved.</small>
+                {devices.some(d=>!d.blocked) && <button type="button" onClick={refreshDevices} disabled={checkingDevices || !mine.id}>
+                  {checkingDevices ? "Checking…" : "Check availability"}
+                </button>}
                 {devices.map(d=><div key={d.key}>
+                  {!d.blocked && <strong>{d.alias || d.name || "Remote desktop"}</strong>}
+                  {d.last && <small>{d.role} session · {new Date(d.last).toLocaleString()}</small>}
+                  {!d.blocked && checkedDevices && (available.get(d.id)===d.key?<span className="present">● Available at last check</span>:<span>Status private or offline</span>)}
+                  <button type="button" disabled={d.blocked || !mine.id || updating} onClick={()=>{
+                    setAddress(d.id);
+                    if(!name.trim()){setNotice("Enter your display name to join."); displayNameField.current?.focus(); return;}
+                    start(false,undefined,d.id);
+                  }}>{d.blocked?"Blocked":"Request"} {d.id}</button>
+                  {!d.blocked && <button type="button" aria-pressed={!!d.favorite} aria-label={"Favorite "+d.id} onClick={()=>save(contacts().map(item=>item.key===d.key?{...item,favorite:!item.favorite}:item))}>{d.favorite?"★":"☆"}</button>}
+                  <button type="button" onClick={()=>save(contacts().filter(item=>item.key!==d.key))}>{d.blocked?"Unblock":"Forget"}</button>
                   {!d.blocked && <label>Local alias
                     <input aria-label={"Local alias for "+d.id} defaultValue={d.alias || ""} placeholder="Add a label" maxLength={32} onBlur={e=>{
                       const alias=e.target.value.trim().replace(/[\p{Cc}\p{Cf}]/gu,"");
                       if(alias!==(d.alias||""))save(contacts().map(item=>item.key===d.key?{...item,alias}:item))
                     }}/>
                   </label>}
-                  {!d.blocked && <strong>{d.alias || d.name || "Remote desktop"}</strong>}
-                  {d.last && <small>{d.role} session · {new Date(d.last).toLocaleString()}</small>}
-                  {!d.blocked && (available.get(d.id)===d.key?<span className="present">● Available</span>:<span>Status private or offline</span>)}
-                  <button type="button" disabled={d.blocked || !mine.id || updating} onClick={()=>{
-                    setAddress(d.id);
-                    if(!name.trim())return setNotice("Enter your display name to join.");
-                    start(false,undefined,d.id);
-                  }}>{d.blocked?"Blocked":"Request"} {d.id}</button>
-                  {!d.blocked && <button type="button" aria-pressed={!!d.favorite} aria-label={"Favorite "+d.id} onClick={()=>save(contacts().map(item=>item.key===d.key?{...item,favorite:!item.favorite}:item))}>{d.favorite?"★":"☆"}</button>}
-                  <button type="button" onClick={()=>save(contacts().filter(item=>item.key!==d.key))}>{d.blocked?"Unblock":"Forget"}</button>
                 </div>)}
                 <button type="button" onClick={()=>save(contacts().filter(item=>item.blocked))}>Clear history and saved keys</button>
               </section>}

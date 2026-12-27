@@ -113,13 +113,15 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             action() {},
             prepare(v) {
               window.control = v.control;
+              return 144;
             },
             sharing: async () => window.control,
             input: (e) => window.actions.push(e),
             pause() {},
             end() {},
           };
-        navigator.mediaDevices.getDisplayMedia = async () => {
+        navigator.mediaDevices.getDisplayMedia = async (options) => {
+          window.requestRate = options.video.frameRate;
           window.captures++;
           const c = document.createElement("canvas");
           c.width = hd ? 1920 : 800;
@@ -490,6 +492,20 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         .getAttribute("aria-pressed"),
       "true",
     );
+    if (!process.env.BROWSER_HOST)
+      assert.deepEqual(await h.evaluate(() => window.requestRate), {ideal:144});
+    if (process.env.DIRECT && !process.env.SOAK_SECONDS) {
+      assert.equal(await g.getByLabel("Your display name").inputValue(), "Test guest");
+      const before = await h.evaluate(() => window.captures);
+      await click(h, "Start invitation");
+      await h.getByText("Private invitation").waitFor();
+      await click(g, "Request " + original);
+      await h.getByText("Human requests access").waitFor();
+      await click(h, "Deny");
+      await g.getByLabel("Connection ID").waitFor();
+      assert.equal(await h.evaluate(() => window.captures), before);
+      console.log("Recents requested fresh approval after reload. Denial started no capture.");
+    }
     await click(g, "Forget");
     assert.equal(await alias.count(), 0);
     console.log("WebSocket application bytes across both clients", traffic);

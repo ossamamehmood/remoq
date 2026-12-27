@@ -322,3 +322,25 @@ html[data-panel] .connect form {
 .connect .device-list button {width:auto;min-height:40px;padding:6px 10px;font-size:14px;font-variant-numeric:tabular-nums}
 .connect .device-list button[aria-pressed=true] {color:#bcff55}
 .connect .device-list .present {color:#bcff55}
+.connect .route-note {
+  padding: 12px 16px;
+  margin-block: 16px;
+  border-left: 3px solid #bcff55;
+  background: #141619;
+  line-height: 1.5;
+}
+.connect .route-note strong {color:#bcff55}
+.connect .device-list > div {
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:14px;
+  background:#101114;
+}
+.connect .device-list > div > :is(label,strong,small) {
+  flex-basis:100%;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.connect .device-list > small {display:block;line-height:1.5;margin-bottom:10px}
+.connect .device-list label {margin-block:8px 0}
+.connect .device-list label input {min-height:36px;padding:7px 10px;font-size:14px}
