@@ -1,3 +1,4 @@
+import {contacts,save,type Device} from "./devices";
 import {register,service} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
@@ -108,6 +109,15 @@ export default function Connect({ launch }: { launch?: Launch }) {
   }, [state?.status]);
   const managed=!launch && !import.meta.env.VITE_SIGNAL_HOST;
   const [mine, rotate] = useState(()=>managed?{id:"",secret:""}:invitation());
+  const [devices,list]=useState<Device[]>([]);
+  useEffect(()=>{
+    if(!managed||!service)return;
+    const refresh=()=>{try{list(contacts())}catch{setNotice("Local device history is unavailable.")}};
+    refresh();
+    window.addEventListener("remoq-devices",refresh);
+    window.addEventListener("storage",refresh);
+    return ()=>{window.removeEventListener("remoq-devices",refresh);window.removeEventListener("storage",refresh)};
+  },[]);
   const [custom,edit]=useState("");
   useEffect(()=>{
     if(!managed)return;
@@ -167,7 +177,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     void sample();
     return () => { done = true; clearTimeout(timer); };
   }, [statsOpen, linked, paused]);
-  function start(host: boolean, initial?: Launch) {
+  function start(host: boolean, initial?: Launch, target=address) {
     if (updating) return;
     let server: RTCIceServer | undefined;
     if (relay.current?.open) {
@@ -194,7 +204,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       host,
       set,
       initial?.role ?? role,
-      identity?.id ?? address.trim().toLowerCase(),
+      identity?.id ?? target.trim().toLowerCase(),
       identity?.secret ?? password.trim().toLowerCase(),
       !!identity,
       initial?.name ?? name,
@@ -439,6 +449,19 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   ? "Click the video to use the keyboard if the host grants control."
                   : "For agents that can operate this browser. The host sees your role and approves the session."}
               </p>
+              {managed && devices.length>0 && <section className="device-list">
+                <h4>Recents on this device</h4>
+                {devices.map(d=><div key={d.key}>
+                  <button type="button" disabled={d.blocked || !mine.id || updating} onClick={()=>{
+                    setAddress(d.id);
+                    if(!name.trim())return setNotice("Enter your display name to join.");
+                    start(false,undefined,d.id);
+                  }}>{d.blocked?"Blocked":"Request"} {d.id}</button>
+                  {!d.blocked && <button type="button" aria-pressed={!!d.favorite} aria-label={"Favorite "+d.id} onClick={()=>save(contacts().map(item=>item.key===d.key?{...item,favorite:!item.favorite}:item))}>{d.favorite?"★":"☆"}</button>}
+                  <button type="button" onClick={()=>save(contacts().filter(item=>item.key!==d.key))}>{d.blocked?"Unblock":"Forget"}</button>
+                </div>)}
+                <button type="button" onClick={()=>save(contacts().filter(item=>item.blocked))}>Clear history and saved keys</button>
+              </section>}
             </form>
             <div className="hostbox">
               <ShieldCheck />
@@ -581,6 +604,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onCancel={() => session.current?.end()}
             >
               <small>{state.role} requests access</small>{state.peerId && <p>Device {state.peerId} · Name unverified</p>}
+              {state.peerId && <button onClick={()=>session.current?.block()}>Deny and block device</button>}
               {state.relayed && <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>

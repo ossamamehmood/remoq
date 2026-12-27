@@ -55,10 +55,30 @@ const control = new WebSocketServer({
   maxPayload: 52000,
   perMessageDeflate: false,
 });
+// Keep only an opaque room hash and its rolling reconnect deadline. A
+// process restart must not let an expired ticket establish a new room.
+db.exec(
+  "CREATE TABLE IF NOT EXISTS leases (token TEXT PRIMARY KEY, expires INTEGER NOT NULL)",
+);
+const issue = db.prepare("INSERT INTO leases VALUES (?,?)");
+const valid = db.prepare("SELECT 1 FROM leases WHERE token=? AND expires>?");
+const renew = db.prepare(
+  "UPDATE leases SET expires=? WHERE token=? AND expires>?",
+);
+const revoke = db.prepare("DELETE FROM leases WHERE token=?");
+const prune = db.prepare("DELETE FROM leases WHERE expires<=?");
+setInterval(() => prune.run(Date.now()), 60000).unref();
 const media = attachRelay(
   (value, tag) =>
     /^[a-f0-9]{64}$/.test(tag) &&
-    timingSafeEqual(Buffer.from(sign(value)), Buffer.from(tag)),
+    timingSafeEqual(Buffer.from(sign(value)), Buffer.from(tag)) &&
+    !!valid.get(sign(value.slice(1)), Date.now()),
+  (room, ended) => {
+    const token = sign(room),
+      now = Date.now();
+    if (ended) revoke.run(token);
+    else renew.run(now + 150000, token, now);
+  },
 );
 const origins = new Set([
   "file://",
@@ -91,11 +111,13 @@ const send = (ws, m) => {
 const close = (ws, code = 4404) => ws.close(code);
 control.on("connection", (ws, ip) => {
   const challenge = random();
+  let offerTimer;
   const timer = setTimeout(() => close(ws), 15000);
   send(ws, { challenge });
   ws.on("error", () => ws.terminate());
   ws.once("close", () => {
     clearTimeout(timer);
+    clearTimeout(offerTimer);
     if (hosts.get(ws.id) === ws) hosts.delete(ws.id);
     if (ws.partner && ws.partner.partner === ws) {
       ws.partner.partner = null;
@@ -115,12 +137,16 @@ control.on("connection", (ws, ip) => {
           m.description.length > 48000
         )
           return close(ws);
+        clearTimeout(offerTimer);
         ws.sent = true;
         return send(ws.partner, { description: m.description });
       }
       if (
         raw.length > 2048 ||
         !["register", "listen", "join", "rename"].includes(m.op) ||
+        typeof m.pub !== "string" ||
+        typeof m.exchange !== "string" ||
+        typeof m.signature !== "string" ||
         !/^[A-Za-z0-9+/]{87}=$/.test(m.pub) ||
         !/^[A-Za-z0-9+/]{87}=$/.test(m.exchange) ||
         typeof m.target !== "string" ||
@@ -149,6 +175,18 @@ control.on("connection", (ws, ip) => {
         )
       )
         return close(ws);
+      const exchange = Buffer.from(m.exchange, "base64");
+      if (exchange[0] !== 4 || exchange.toString("base64") !== m.exchange)
+        return close(ws);
+      createPublicKey({
+        key: {
+          kty: "EC",
+          crv: "P-256",
+          x: exchange.subarray(1, 33).toString("base64url"),
+          y: exchange.subarray(33).toString("base64url"),
+        },
+        format: "jwk",
+      });
       let id = lookup.get(m.pub)?.id;
       if (!id && m.op === "register" && allow("new/" + ip, 30, 3600000)) {
         do {
@@ -196,7 +234,9 @@ control.on("connection", (ws, ip) => {
       host.partner = ws;
       ws.partner = host;
       host.sent = false;
-      const room = random();
+      const room = (ws.room = random());
+      issue.run(sign(room), Date.now() + 150000);
+      offerTimer = setTimeout(() => close(ws), 15000);
       for (const side of [ws, host]) {
         const role = side === host ? "h" : "g";
         send(side, {

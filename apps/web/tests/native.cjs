@@ -52,7 +52,7 @@ let host, guest, editor;
     await g
       .getByLabel("Connection ID")
       .fill(await h.getByLabel("Your ID", { exact: true }).inputValue());
-    await g
+    if(!process.env.VITE_REMOQ_ORIGIN)await g
       .getByLabel("One-time password")
       .fill(
         await h.getByLabel("One-time password", { exact: true }).inputValue(),

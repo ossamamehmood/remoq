@@ -181,7 +181,10 @@ export class Relay {
           this.canvas.width = bitmap.width;
           this.canvas.height = bitmap.height;
         }
-        this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
+        // Transfer ownership where supported to avoid a second raster copy.
+        const renderer=this.canvas.getContext("bitmaprenderer");
+        if(renderer)renderer.transferFromImageBitmap(bitmap);
+        else this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
         this.frames++;
         this.traffic += plain.length;
         this.firstFrame?.();

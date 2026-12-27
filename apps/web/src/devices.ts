@@ -1,0 +1,32 @@
+import { service } from "./registry";
+export type Device = {
+  id: string;
+  key: string;
+  favorite?: boolean;
+  blocked?: boolean;
+};
+const storage = "remoq.contacts.v2." + service;
+export function contacts(): Device[] {
+  const list = JSON.parse(localStorage.getItem(storage) || "[]");
+  if (
+    !Array.isArray(list) ||
+    list.some((d) => !/^\d{9}$/.test(d.id) || typeof d.key !== "string")
+  )
+    throw Error("Invalid device history");
+  return list.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
+}
+export function save(list: Device[]) {
+  localStorage.setItem(storage, JSON.stringify(list));
+  window.dispatchEvent(new Event("remoq-devices"));
+}
+export function remember(id: string, key: string, blocked = false) {
+  const list = contacts();
+  if (list.some((d) => d.id === id && d.key !== key))
+    throw Error("Device key changed");
+  const known = list.find((d) => d.key === key);
+  if (known?.blocked && !blocked) throw Error("Device blocked");
+  save([
+    { id, key, blocked, favorite: !blocked && known?.favorite },
+    ...list.filter((d) => d.key !== key),
+  ]);
+}

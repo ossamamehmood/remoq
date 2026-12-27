@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {contacts,remember} from "./devices";
 import {coordinate} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
@@ -197,7 +198,13 @@ export class Session {
     );
   private directory?:WebSocket;
   private ticket="";
+  private identity="";
   private room="";
+  block(){
+    if(!this.host || this.state.status!=="request" || !this.state.peerId || !this.identity)return;
+    try{remember(this.state.peerId,this.identity,true)}
+    finally{this.end("Request denied.")}
+  }
   private async requestDevice(){
     if(!this.host){
       this.update({status:"waiting",message:"Checking the network…"});
@@ -225,6 +232,11 @@ export class Session {
           this.update({peerId:undefined,secret:"",message:"Guest left. The invitation is still active."});
         }else if(!this.relay && this.state.status!=="connecting")this.end("The other participant left or declined.");
       }else if(m.room && m.secret && m.ticket){
+        if(!m.peer || !m.identity || this.room || this.consumed || this.state.status!=="waiting")return this.end("Request changed. Start a new invitation.");
+        const devices=contacts();
+        if(devices.some(d=>d.key===m.identity && d.blocked))return this.end("Blocked device.");
+        if(devices.some(d=>d.id===m.peer && d.key!==m.identity))return this.end("Device key changed. Verify separately before removing the previous device from Recents.");
+        this.identity=m.identity;
         this.room=m.room;
         this.ticket=m.ticket;
         this.update({peerId:m.peer,secret:m.secret});
@@ -910,6 +922,10 @@ export class Session {
       this.deadline = Infinity;
       window.addEventListener("offline", this.offline);
       window.addEventListener("online", this.online);
+      if(this.state.peerId && this.identity){
+        try{remember(this.state.peerId,this.identity)}
+        catch{return this.end("Device trust could not be saved. Check site storage.")}
+      }
       this.update({started:Date.now()});
       this.update({
         secret: "",
