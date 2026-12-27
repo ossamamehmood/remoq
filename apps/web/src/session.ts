@@ -841,7 +841,6 @@ export class Session {
       }) => MediaStreamTrack & { writable: WritableStream<VideoFrame> };
     };
     const source = new api.MediaStreamTrackProcessor({ track });
-    let lastTimestamp=-1;
     const output = (this.output = new api.MediaStreamTrackGenerator({
       kind: "video",
     }));
@@ -859,19 +858,7 @@ export class Session {
           frame.close();
           return;
         }
-        // Capture clocks can differ across sources and sessions. Keep the
-        // generated WebRTC track on one increasing microsecond timeline.
-        // Re-wrap the buffer without rasterizing it or retaining the source.
-        if (this.relay) {
-          controller.enqueue(frame);
-          return;
-        }
-        lastTimestamp=Math.max(lastTimestamp+1,Math.round(performance.now()*1000));
-        try {
-          controller.enqueue(new VideoFrame(frame,{timestamp:lastTimestamp}));
-        } finally {
-          frame.close();
-        }
+        controller.enqueue(frame);
       },
     });
     void source.readable

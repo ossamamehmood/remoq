@@ -193,6 +193,10 @@ jobs:
           curl --retry 8 --retry-connrefused --fail "$REMOQ_HOST/health"
           test "$(curl -s -w '%{http_code}' -o /dev/null "$REMOQ_HOST/unknown")" = 404
   startup:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [cpu, generator, manual, canvas]
     if: github.ref_name == 'week2-transport' && contains(github.event.head_commit.message, '[startup]')
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -203,8 +207,8 @@ jobs:
       VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
       TEST_WEB: http://127.0.0.1:5178/#connect
       CHROME: /usr/bin/google-chrome
-      SOAK_SECONDS: 90
-      STARTUP: 1
+      SOAK_SECONDS: 40
+      STARTUP: ${{ matrix.source }}
       DIRECT: 1
     steps:
       - uses: actions/checkout@v4

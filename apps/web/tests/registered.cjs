@@ -85,7 +85,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         });
     }
     await h.addInitScript(
-      ({ hd, browserOnly }) => {
+      ({ hd, browserOnly, variant }) => {
         window.actions = [];
         window.captures = 0;
         if (!browserOnly)
@@ -106,7 +106,8 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
           const c = document.createElement("canvas");
           c.width = hd ? 1920 : 800;
           c.height = hd ? 1080 : 450;
-          const ctx = c.getContext("2d");
+          const ctx = c.getContext("2d",{willReadFrequently:variant==="cpu"});
+          window.processed=0;
           window.draws = 0;
           const t = setInterval(
             () => {
@@ -127,12 +128,16 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
               }
               ctx.fillStyle = "black";
               ctx.fillText(String(Date.now()), 100, 100);
+              if(writer && writer.desiredSize>0)writer.write(new VideoFrame(c,{timestamp:Math.round(performance.now()*1000)}));
+              if(variant==="manual")track.requestFrame();
             },
             hd ? 33 : 70,
           );
-          const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
+          const source=variant==="generator"?new MediaStreamTrackGenerator({kind:"video"}):null;
+          const writer=source?.writable.getWriter();
+          const stream = (window.synthetic = source?new MediaStream([source]):c.captureStream(variant==="manual"?0:hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
-          track.getSettings = () => ({
+          track.getSettings = () => (window.processed++,{
             displaySurface: browserOnly ? "browser" : "monitor",
             width: c.width,
             height: c.height,
@@ -141,7 +146,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         };
       },
       {
-        hd: !!process.env.SOAK_SECONDS,
+        variant:process.env.STARTUP,hd: !!process.env.SOAK_SECONDS,
         browserOnly: !!process.env.BROWSER_HOST,
       },
     );
@@ -315,7 +320,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
             ]);
           if (process.env.STARTUP) {
             const sender = await h.evaluate(async () => ({
-              draws: window.draws,
+              draws: window.draws,processed:window.processed,muted:window.synthetic.getVideoTracks()[0].muted,
               ...(await window.videoSample()),
             }));
             const receiver = await g.evaluate(() => window.videoSample());
