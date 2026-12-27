@@ -57,6 +57,10 @@ CPU and proportional set size estimates include the Playwright process and its b
 
 To reproduce, build v1.10.0 separately with its localhost PeerJS and relay fixtures on ports 9019 and 9099. Serve it on 5178. Serve the independent test web build on 5194 with its own directory. Run `BASELINE=1 node tests/performance.cjs` and `node tests/performance.cjs` from apps/web, then repeat in reverse order. Keep other desktop workloads idle.
 
+## Extended recovery test
+
+A local Chromium run restored the approved relay session after the independent process was stopped for 90 seconds with persistent state. A fresh keypress reached the recording bridge. The test also passed a separate 16-second interruption, pause, permission scope and disconnect. These checks use synthetic pixels and input. Reproduce with `REMOQ_LONG_OUTAGE=1 node tests/restart-service.cjs` and the [restart fixture](HOSTING.md). The 120-second client retry budget does not extend server authorization.
+
 ## Release blockers
 
 1. Provision a persistent, authorized independent WSS origin with durable identity storage. The [self-hosting instructions](HOSTING.md) cover the server and proxy. A free software license alone supplies no public bandwidth.

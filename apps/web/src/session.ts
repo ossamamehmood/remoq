@@ -476,7 +476,7 @@ export class Session {
     this.channel = undefined;
     this.suspend(reason);
     if (!this.recoveryTimer) this.recoveryTimer = window.setTimeout(() =>
-      this.end("Recovery timed out. Start a new invitation."), 90000);
+      this.end("Recovery timed out. Start a new invitation."), 120000);
     clearTimeout(this.relayTimer);
     const delay = Math.min(5000, 350 * 2 ** this.retries++) + Math.random()*250;
     this.retryTimer = window.setTimeout(() => this.retry(),delay);

@@ -5,8 +5,10 @@ const { spawn } = require("node:child_process");
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || "/usr/bin/chromium",
   });
-  const proc = spawn(process.env.PANEL, ["--print-url"]);
-  try {
+  const processes = [];
+  async function openPanel() {
+    const proc = spawn(process.env.PANEL, ["--print-url"]);
+    processes.push(proc);
     const page = await browser.newPage({
       viewport: { width: 1220, height: 970 },
     });
@@ -15,9 +17,6 @@ const { spawn } = require("node:child_process");
     page.on("console", (m) => {
       if (m.type() === "error") console.error(m.text().slice(0, 160));
     });
-    await page.routeWebSocket("wss://0.peerjs.com/**", (socket) =>
-      socket.send(JSON.stringify({ type: "OPEN" })),
-    );
     const lines = require("node:readline")
       .createInterface({ input: proc.stdout })
       [Symbol.asyncIterator]();
@@ -25,36 +24,34 @@ const { spawn } = require("node:child_process");
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
     await page.goto(url);
     await assert.rejects(fetch(url));
-    const input = (name) => page.getByLabel(name, { exact: true });
-    const button = (name) => page.getByRole("button", { name, exact: true });
-    const id = await input("Your ID").inputValue();
-    const password = await input("Your invitation password").inputValue();
+    await page.getByRole("button", {name:"Start invitation"}).click({trial:true});
+    const id = await page.getByLabel("Your ID", {exact:true}).inputValue();
     assert.match(id, /^[0-9]{9}$/);
-    assert.match(password, /^[a-z2-9]{12}$/);
-    await button("New ID").click();
-    const next = await input("Your ID").inputValue();
-    assert.notEqual(id, next);
-    assert.notEqual(
-      password,
-      await input("Your invitation password").inputValue(),
-    );
+    assert.equal(await page.getByLabel(/password/i).count(), 0);
+    return {page, id};
+  }
+  try {
+    const {page:host, id} = await openPanel();
+    const {page:guest, id:other} = await openPanel();
+    assert.notEqual(id, other);
     if (process.env.SHOT)
-      await page.screenshot({ path: process.env.SHOT, fullPage: true });
-    await page.getByLabel(/Your display name/).fill("Test host");
-    await button("AI Agent").click();
-    await input("Connection ID").fill(id);
-    await input("One-time password").fill(password);
-    assert.equal(await button("AI Agent").getAttribute("aria-pressed"), "true");
-    await button("Start invitation").click();
-    await page.getByText("Private invitation").waitFor();
-    assert.equal(await input("Your ID").inputValue(), next);
-    await button("Disconnect").click();
-    assert.notEqual(await input("Your ID").inputValue(), next);
-    console.log(
-      "Standalone panel passed generation, rotation, guest form, invitation and disconnect",
-    );
+      await host.screenshot({path: process.env.SHOT, fullPage:true});
+    const click = (page, name) => page.getByRole("button", {name, exact:true}).click();
+    await click(host, "Start invitation");
+    await host.getByText("Private invitation").waitFor();
+    await guest.getByLabel("Your display name").fill("Test guest");
+    await click(guest, "AI Agent");
+    await guest.getByLabel("Connection ID").fill(id);
+    await guest.getByLabel("Use compatibility relay first").check();
+    await click(guest, "Connect");
+    await host.getByText("AI Agent requests access").waitFor();
+    await click(host, "Deny");
+    await guest.getByLabel("Connection ID").waitFor();
+    await host.getByRole("button", {name:"Start invitation"}).click({trial:true});
+    assert.equal(await host.getByLabel("Your ID", {exact:true}).inputValue(), id);
+    console.log("Standalone panels passed registration, invitation, denial and stable ID");
   } finally {
-    proc.kill();
+    for (const proc of processes) proc.kill();
     await browser.close();
   }
 })();

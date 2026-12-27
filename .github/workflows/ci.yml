@@ -21,8 +21,10 @@ jobs:
       - run: cargo test --locked --workspace
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - run: bash packaging/unix.sh
+        env:
+          VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
       - run: |
           cd apps/web
           if [ "$RUNNER_OS" = macOS ]; then
@@ -32,6 +34,9 @@ jobs:
             export CHROME=/usr/bin/google-chrome
             export PANEL="../../Remoq-Linux-x64/desktop"
           fi
+          REMOQ_TEST=1 REMOQ_REVIEWED_HOST=1 node transport/server.js &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:9080/health
           node tests/panel.cjs
           if [ "$RUNNER_OS" = Linux ]; then PACKAGED=1 node tests/host.cjs; fi
       - if: runner.os == 'Linux'
@@ -41,7 +46,7 @@ jobs:
           timeout 60 xvfb-run -a env GDK_BACKEND=x11 python3 packaging/linux-smoke.py
       - uses: actions/upload-artifact@v4
         with:
-          name: unix-${{ matrix.os }}
+          name: TEST-ONLY-unix-${{ matrix.os }}
           path: dist/*.tar.gz
           if-no-files-found: error
   build:

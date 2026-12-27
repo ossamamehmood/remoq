@@ -50,7 +50,7 @@ async function stop() {
       if (m !== "restart") return;
       try {
         await stop();
-        await delay(2500);
+        await delay(process.env.REMOQ_LONG_OUTAGE === "1" ? 90000 : 2500);
         await start();
         test.send("restarted");
       } catch (e) {

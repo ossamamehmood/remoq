@@ -11,7 +11,7 @@ out=here/'dist'/f'Remoq-{system}-{arch}'
 if out.exists(): raise SystemExit(f'Choose a clean build directory. Already exists: {out}')
 if len(sys.argv)>2:
     archive=Path(sys.argv[2])
-    checks=json.loads((here/'node_modules/electron/checksums.json').read_text())
+    checks=json.loads((here/'node_modules/electron/checksums.json').read_text(encoding='utf-8'))
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==checks[archive.name]
     shutil.unpack_archive(archive,out)
 else:
@@ -34,7 +34,7 @@ dest=resources/'app'
 dest.mkdir()
 for f in ['package.json','main.cjs','update.cjs','preload.cjs','toolbar.html','pointer.html','bar.cjs','panel.html']:
     shutil.copy2(here/f,dest/f)
-assert '127.0.0.1:9012' not in (dest/'panel.html').read_text()
+assert '127.0.0.1:9012' not in (dest/'panel.html').read_text(encoding='utf-8')
 target=root/'target'
 if cross: target=target/'aarch64-apple-darwin'
 if system=='win32' and platform.system()!='Windows':target=target/'x86_64-pc-windows-gnu'

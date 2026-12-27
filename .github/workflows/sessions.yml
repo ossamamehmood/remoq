@@ -86,7 +86,7 @@ jobs:
           NO_PAIR=1 node tests/registered.cjs
           FORCE_RELAY=1 node tests/registered.cjs
           VITE_REMOQ_ORIGIN=ws://127.0.0.1:9085 npm run build
-          node tests/restart-service.cjs
+          REMOQ_LONG_OUTAGE=1 node tests/restart-service.cjs
   native-directory:
     strategy:
       fail-fast: false
