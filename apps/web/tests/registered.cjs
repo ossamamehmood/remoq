@@ -327,14 +327,15 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         console.log("Recovered after service restart");
       }
       if (input && process.env.SOAK_SECONDS) {
-        const end = Date.now() + Number(process.env.SOAK_SECONDS) * 1000;
+        const began = Date.now();
+        const end = began + Number(process.env.SOAK_SECONDS) * 1000;
         const signal = traffic.signal;
         let previous = 0,
           last = Date.now();
         while (Date.now() < end - 100) {
           await g.waitForTimeout(
             Math.min(
-              process.env.STARTUP ? 5000 : 30000,
+              Date.now() - began < 90000 ? 5000 : 30000,
               Math.max(0, end - Date.now()),
             ),
           );
@@ -374,10 +375,12 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
           previous = sample[0];
           assert.equal(traffic.signal, signal);
           console.log(
-            "Decoded frames and size",
+            "Playback frames and size",
             sample,
             "relay bytes",
             traffic.relay,
+            "sender reattachments",
+            await h.evaluate(()=>window.resets),
           );
           await g.getByText("Live · mouse and keyboard enabled").waitFor();
           await g.locator("video").click();
