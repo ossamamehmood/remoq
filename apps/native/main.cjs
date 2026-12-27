@@ -365,7 +365,9 @@ try {
         control: v.control === true,
         until: Date.now() + 60000,
       };
-      return true;
+      // Capture uses the primary display. Zero indicates an unknown refresh rate.
+      const hz = screen.getPrimaryDisplay().displayFrequency;
+      return Number.isFinite(hz) && hz > 0 ? hz : true;
     }
     return false;
   });

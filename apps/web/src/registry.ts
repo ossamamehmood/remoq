@@ -1,6 +1,7 @@
 // The configured directory is trusted for ID assignment. A device key stays
 // local. Each connection uses a new exchange key and a fresh server challenge.
 import { transportOrigin } from "../transport/origin.mjs";
+export const allowRelay = import.meta.env.VITE_REMOQ_ALLOW_RELAY === "1";
 const configured = transportOrigin(import.meta.env.VITE_REMOQ_ORIGIN);
 export const service =
   configured && new URL(configured).host !== location.host ? configured : "";
@@ -110,7 +111,7 @@ export function coordinate(
           const host = op === "listen";
           if (
             !/^[a-f0-9]{64}$/.test(m.room) ||
-            !/^[a-f0-9]{64}$/.test(m.ticket) ||
+            (m.ticket !== null && !/^[a-f0-9]{64}$/.test(m.ticket)) ||
             !/^\d{9}$/.test(m.peer) ||
             !/^\d{9}$/.test(m.own) ||
             (!host && target !== m.peer)
@@ -179,7 +180,7 @@ export function coordinate(
             peer: m.peer,
             room: m.room,
             secret,
-            ticket: m.ticket,
+            ticket: m.ticket ?? "",
             identity: m.identity,
           });
         } else

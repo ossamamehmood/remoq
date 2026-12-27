@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {contacts,remember} from "./devices";
-import {coordinate} from "./registry";
+import {coordinate,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 import type { DataConnection, Peer } from "peerjs";
@@ -12,7 +12,7 @@ declare global {
       checkUpdate: () => Promise<string>;
       installUpdate: () => Promise<boolean>;
       dictate: () => Promise<string>;
-      prepare: (value: object) => Promise<boolean> | void;
+      prepare: (value: object) => Promise<boolean | number> | void;
       sharing: () => Promise<boolean>;
       input: (value: object) => void;
       recovering?: (flag: boolean) => void;
@@ -146,6 +146,12 @@ export class Session {
   private action?: AbortController;
   private inNative = false;
   private state: Snapshot;
+  private readonly directOnly: boolean;
+  private get routeError() {
+    return this.directOnly
+      ? "Direct connection unavailable. Try the desktop app or a network that permits WebRTC. No relay was used."
+      : routeFailure;
+  }
   constructor(
     readonly host: boolean,
     private emit: (state: Snapshot) => void,
@@ -158,7 +164,9 @@ export class Session {
     private forceRelay = false,
     private visible=false,
   ) {
-    this.config = network(relay);
+    this.directOnly = !secret && !allowRelay;
+    this.config = network(this.directOnly ? undefined : relay);
+    if (this.directOnly) this.forceRelay = false;
     this.trace.note((host ? "host" : "guest") + (relay ? " TURN configured" : " WebRTC first"));
     const credentials =
       host && !nativeInvitation ? invitation() : { id, secret };
@@ -213,6 +221,10 @@ export class Session {
         await this.prepareOffer();
         if(this.expired())return;
         if(!this.offer.includes("a=candidate:")){
+          if (this.directOnly) {
+            this.trace.note("No local ICE candidates. Stopped before contacting the host.");
+            return this.end(this.routeError);
+          }
           this.trace.note("No guest candidates. Using independent relay.");
           this.discardOffer();
         }
@@ -233,7 +245,7 @@ export class Session {
           this.room=this.ticket="";
           this.update({peerId:undefined,secret:"",message:"Guest left. The invitation is still active."});
         }else if(!this.relay && this.state.status!=="connecting")this.end("The other participant left or declined.");
-      }else if(m.room && m.secret && m.ticket){
+      }else if(m.room && m.secret && m.ticket !== undefined){
         if(!m.peer || !m.identity || this.room || this.consumed || this.state.status!=="waiting")return this.end("Request changed. Start a new invitation.");
         const devices=contacts();
         if(devices.some(d=>d.key===m.identity && d.blocked))return this.end("Blocked device.");
@@ -373,7 +385,7 @@ export class Session {
   // point never grants permission to try a different transport.
   private fallbackTimer?:number;
   private async armFallback(answer:string){
-    if(!this.room || this.state.started || this.expired())return;
+    if(this.directOnly || !this.ticket || !this.room || this.state.started || this.expired())return;
     const token=await proof(this.state.secret,JSON.stringify(["remoq-approved-relay",this.room,this.state.role,this.offer,answer]));
     if(typeof token!=="string" || this.expired() || this.state.started)return;
     this.resumeKey=token;
@@ -381,7 +393,7 @@ export class Session {
     this.fallbackTimer=window.setTimeout(()=>this.fallback(),8000);
   }
   private fallback(){
-    if(this.expired() || this.state.started || this.relay || !this.resumeKey ||
+    if(this.directOnly || this.expired() || this.state.started || this.relay || !this.resumeKey ||
        !this.room || this.state.status!=="connecting")return false;
     clearTimeout(this.fallbackTimer);
     this.discardOffer();
@@ -494,6 +506,7 @@ export class Session {
       .finally(() => track.stop());
   }
   private connectRelay(room: string, announce: () => void, resume = false) {
+    if (this.directOnly || (this.directory && !this.ticket)) return this.end(this.routeError);
     this.trace.note("opening encrypted compatibility relay");
     const failed = (reason: string, retry = false) => {
       if (this.closed || this.relay !== link) return;
@@ -592,7 +605,7 @@ export class Session {
     if (this.host) {
       this.update({ message: "Checking the incoming connection before approval…" });
       this.attemptTimer = window.setTimeout(() => fail("attempt timeout"), 30000);
-    } else this.timeout(30000, routeFailure);
+    } else this.timeout(30000, this.routeError);
     const pc = conn.peerConnection;
     this.trace.watch(pc, "pair");
     pc.addEventListener("icegatheringstatechange", () => {
@@ -743,6 +756,9 @@ export class Session {
     )
       return this.fail();
     if (this.expired()) return;
+    // A remote TURN allocation would still forward our media through a third party.
+    if (this.directOnly && /^a=candidate:.*\styp\s+relay\b/im.test(sdp))
+      return this.end(this.routeError);
     this.update({ peerName: name });
     if (this.host) {
       this.trace.note("credentials verified, awaiting approval");
@@ -757,7 +773,7 @@ export class Session {
     } else {
       if (role !== this.state.role || !this.pc) return this.fail();
       this.update({ status: "connecting", message: "Approved. Connecting the video stream…" });
-      this.timeout(30000, routeFailure);
+      this.timeout(30000, this.routeError);
       await this.armFallback(sdp);
       if(this.pc&&!this.expired())await this.pc.setRemoteDescription({ type: "answer", sdp });
     }
@@ -781,6 +797,10 @@ export class Session {
           values.push(Math.round(1000 * pair.currentRoundTripTime) + " ms round trip");
       }
       if (item.type === (this.host ? "outbound-rtp" : "inbound-rtp") && item.kind === "video") {
+        if (item.qualityLimitationReason)
+          values.push("Encoder limit: " + item.qualityLimitationReason);
+        if (item.jitterBufferEmittedCount > 0 && Number.isFinite(item.jitterBufferDelay))
+          values.push((1000 * item.jitterBufferDelay / item.jitterBufferEmittedCount).toFixed(1) + " ms average jitter buffer");
         if(Number.isFinite(item.jitter))values.push((item.jitter*1000).toFixed(1)+" ms jitter");
         if(Number.isFinite(item.packetsLost))values.push(item.packetsLost+" packets lost");
         if(Number.isFinite(item.framesDropped))values.push(item.framesDropped+" dropped frames");
@@ -883,14 +903,14 @@ export class Session {
   private forward(track: MediaStreamTrack, surface: string) {
     // Fail closed on browsers that cannot inspect each frame before transmission.
     const api = window as unknown as {
-      MediaStreamTrackProcessor: new (options: { track: MediaStreamTrack }) => {
+      MediaStreamTrackProcessor: new (options: { track: MediaStreamTrack; maxBufferSize: number }) => {
         readable: ReadableStream<VideoFrame>;
       };
       MediaStreamTrackGenerator: new (options: {
         kind: "video";
       }) => MediaStreamTrack & { writable: WritableStream<VideoFrame> };
     };
-    const source = new api.MediaStreamTrackProcessor({ track });
+    const source = new api.MediaStreamTrackProcessor({ track, maxBufferSize: 1 });
     const output = (this.output = new api.MediaStreamTrackGenerator({
       kind: "video",
     }));
@@ -930,6 +950,7 @@ export class Session {
         "Choose the surface you approved. Keep private content out of view.",
     });
     let stage="display capture";
+    let refresh = 0;
     try {
       if (window.remoq) {
         allowDesktop = true;
@@ -940,10 +961,13 @@ export class Session {
           control,
         });
         if(this.expired())return;
+        if (typeof prepared === "number" && Number.isFinite(prepared) && prepared > 0) refresh = prepared;
         if(prepared===false)return this.end("Desktop permission request was refused.");
       }
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
+          // A preference, never a fixed minimum or maximum.
+          ...(refresh ? {frameRate: {ideal: refresh}} : {}),
           displaySurface: allowDesktop ? "monitor" : "browser",
           ...(this.credential ? {width:{ideal:screen.width}} : {}),
         },
@@ -976,6 +1000,15 @@ export class Session {
         if (this.direct && (!control || surface !== "monitor"))
           return this.end("Unexpected sharing scope.");
       }
+      if (!refresh && !this.relay) {
+        // Browser hosts can only query the selected source after consent.
+        const maximum = track.getCapabilities?.().frameRate?.max;
+        if (maximum && Number.isFinite(maximum) && maximum > (track.getSettings().frameRate ?? 0)) {
+          await track.applyConstraints({...track.getConstraints(), frameRate:{ideal:maximum}})
+            .catch(() => this.trace.note("Using browser-selected capture rate"));
+          if (this.expired()) return;
+        }
+      }
       stage="video forwarding";
       const outbound = this.forward(track, surface);
       if (this.relay) {
@@ -993,11 +1026,20 @@ export class Session {
       const pc = this.transport();
       pc.ondatachannel = (e) => this.bindChannel(e.channel);
       await pc.setRemoteDescription({ type: "offer", sdp: this.offer });
-      pc.addTrack(outbound, new MediaStream([outbound]));
+      const sender = pc.addTrack(outbound, new MediaStream([outbound]));
       await pc.setLocalDescription(await pc.createAnswer());
-      await gather(pc);
+      // Keep input responsive under load. Let WebRTC control bitrate, resolution
+      // and frame pacing. Unsupported sender hints must not abort a session.
+      const tune = async () => {
+        try {
+          const params = sender.getParameters();
+          params.degradationPreference = "balanced";
+          await sender.setParameters(params);
+        } catch { this.trace.note("Using default encoder adaptation"); }
+      };
+      await Promise.all([gather(pc), tune()]);
       if (this.expired()) return;
-      this.timeout(30000, routeFailure);
+      this.timeout(30000, this.routeError);
       const answer=pc.localDescription!.sdp;
       await this.sendSignal(answer);
       await this.armFallback(answer);
@@ -1023,7 +1065,7 @@ export class Session {
       window.addEventListener("offline", this.offline);
       window.addEventListener("online", this.online);
       if(this.state.peerId && this.identity){
-        try{remember(this.state.peerId,this.identity,false,this.state.role)}
+        try{remember(this.state.peerId,this.identity,false,this.state.role,this.state.peerName)}
         catch{return this.end("Device trust could not be saved. Check site storage.")}
       }
       this.update({started:Date.now()});

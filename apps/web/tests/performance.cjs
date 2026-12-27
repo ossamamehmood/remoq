@@ -85,7 +85,7 @@ async function run() {
         .fill(
           await h.getByLabel("One-time password", { exact: true }).inputValue(),
         );
-    await g.getByLabel("Use compatibility relay first").check();
+    if (!process.env.DIRECT) await g.getByLabel("Use compatibility relay first").check();
     await click(g, "Connect");
     await h.getByLabel("Allow mouse and keyboard control").check();
     await click(h, "Accept");
@@ -150,6 +150,7 @@ async function run() {
       widths,
     }));
     assert.equal(await h.evaluate(() => window.sequence), 100);
+    if (process.env.DIRECT) assert.equal(bytes, 0);
     console.log(
       JSON.stringify({
         legacy,
@@ -159,7 +160,7 @@ async function run() {
         fps: samples.length / seconds,
         frameAgeMs: distribution(samples),
         keyToVideoMs: distribution(delays),
-        mbps: (8 * bytes) / seconds / 1e6,
+        relayMbps: (8 * bytes) / seconds / 1e6,
       }),
     );
     await click(h, "Disconnect");

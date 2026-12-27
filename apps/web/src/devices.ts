@@ -3,6 +3,7 @@ export type Device = {
   id: string;
   key: string;
   alias?: string;
+  name?: string;
   last?: number;
   role?: string;
   favorite?: boolean;
@@ -27,6 +28,7 @@ export function remember(
   key: string,
   blocked = false,
   role?: string,
+  name?: string,
 ) {
   const list = contacts();
   if (list.some((d) => d.id === id && d.key !== key))
@@ -39,6 +41,7 @@ export function remember(
       key,
       blocked,
       alias: known?.alias,
+      name: blocked ? undefined : name?.replace(/[\p{Cc}\p{Cf}]/gu,"").trim().slice(0,32) || known?.name,
       last: blocked ? undefined : Date.now(),
       role,
       favorite: !blocked && known?.favorite,

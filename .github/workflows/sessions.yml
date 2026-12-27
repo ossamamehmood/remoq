@@ -1,7 +1,7 @@
 name: Attended desktop tests
 on:
   push:
-    branches: [main, native-sessions, week2-transport]
+    branches: [main, native-sessions, week2-transport, direct-performance]
     paths-ignore: ["**/*.md"]
     tags: ['v*']
   workflow_dispatch:
@@ -54,6 +54,32 @@ jobs:
           sleep 1
           CHROME=/usr/bin/google-chrome FORCE_RELAY=1 TEST_WEB=http://127.0.0.1:5178/#connect node tests/relay.cjs
           REMOQ_DURATION_TEST=0 FORCE_RELAY=1 timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+  direct-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
+      CHROME: /usr/bin/google-chrome
+      DIRECT: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          npm run build
+          REMOQ_TEST=1 node transport/server.js &
+          npm run preview -- --host 127.0.0.1 --port 5194 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5194/ >/dev/null
+          node tests/direct-only.cjs
+          node tests/registered.cjs
+          node tests/performance.cjs
   directory:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -61,6 +87,8 @@ jobs:
       run:
         working-directory: apps/web
     env:
+      REMOQ_ALLOW_RELAY: "1"
+      VITE_REMOQ_ALLOW_RELAY: "1"
       VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
       TEST_WEB: http://127.0.0.1:5178/#connect
       CHROME: /usr/bin/google-chrome
@@ -99,6 +127,8 @@ jobs:
         shell: bash
         working-directory: apps/web
     env:
+      REMOQ_ALLOW_RELAY: "1"
+      VITE_REMOQ_ALLOW_RELAY: "1"
       VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
     steps:
       - uses: actions/checkout@v4
@@ -145,6 +175,8 @@ jobs:
       run:
         working-directory: apps/web
     env:
+      REMOQ_ALLOW_RELAY: "1"
+      VITE_REMOQ_ALLOW_RELAY: "1"
       VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
       TEST_WEB: http://127.0.0.1:5178/#connect
       CHROME: /usr/bin/google-chrome

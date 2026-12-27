@@ -12,6 +12,7 @@ const env = {
   REMOQ_DB: join(state, "test.sqlite"),
   REMOQ_SERVICE_KEY: randomBytes(32).toString("hex"),
   REMOQ_TEST: "1",
+  REMOQ_ALLOW_RELAY: "1",
   PORT: "9085",
 };
 let server;

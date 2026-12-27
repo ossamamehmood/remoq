@@ -25,6 +25,7 @@ jobs:
       - run: bash packaging/unix.sh
         env:
           VITE_REMOQ_ORIGIN: ws://127.0.0.1:9080
+          VITE_REMOQ_ALLOW_RELAY: "1"
       - run: |
           cd apps/web
           if [ "$RUNNER_OS" = macOS ]; then
@@ -34,7 +35,7 @@ jobs:
             export CHROME=/usr/bin/google-chrome
             export PANEL="../../Remoq-Linux-x64/desktop"
           fi
-          REMOQ_TEST=1 REMOQ_REVIEWED_HOST=1 node transport/server.js &
+          REMOQ_TEST=1 REMOQ_ALLOW_RELAY=1 REMOQ_REVIEWED_HOST=1 node transport/server.js &
           trap 'kill $!' EXIT
           curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:9080/health
           node tests/panel.cjs

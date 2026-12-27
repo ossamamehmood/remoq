@@ -1,5 +1,5 @@
 import {contacts,save,type Device} from "./devices";
-import {availability,register,service} from "./registry";
+import {availability,register,service,allowRelay} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Monitor,
@@ -108,6 +108,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     return () => clearInterval(timer);
   }, [state?.status]);
   const managed=!launch && !import.meta.env.VITE_SIGNAL_HOST;
+  const directOnly = managed && !allowRelay;
   const [mine, rotate] = useState(()=>managed?{id:"",secret:""}:invitation());
   const [visible,publish]=useState(false);
   const [available,online]=useState(new Map<string,string>());
@@ -392,7 +393,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <details ref={relay} className="relay">
+          {directOnly ? <p className="route-note"><strong>Direct only</strong> · The directory connects your IDs. Video and input travel between devices. Both networks must allow WebRTC.</p> : <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {
@@ -406,7 +407,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             <label>TURN over TLS<input autoComplete="off" spellCheck={false} placeholder="turns:relay.example.org:443?transport=tcp" /></label>
             <label>Relay username<input autoComplete="off" spellCheck={false} /></label>
             <label>Temporary relay credential<input type="password" autoComplete="off" /></label>
-          </details>
+          </details>}
           <div className="panels">
             <form
               onSubmit={(e) => {
@@ -463,10 +464,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   maxLength={32}
                 />
               </label>}
-              <label className="permission">
+              {!directOnly && <label className="permission">
                 <input type="checkbox" checked={forceRelay} onChange={e => useRelay(e.target.checked)} />
                 Use compatibility relay first
-              </label>
+              </label>}
               <button disabled={updating || renaming || !mine.id} className="cta">
                 Connect <ArrowUpRight />
               </button>
@@ -476,7 +477,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   : "For agents that can operate this browser. The host sees your role and approves the session."}
               </p>
               {managed && devices.length>0 && <section className="device-list">
-                <h4>Recents on this device</h4>
+                <h4>Recents on this device</h4><small>Request access again with one click. No screen images are saved.</small>
                 {devices.map(d=><div key={d.key}>
                   {!d.blocked && <label>Local alias
                     <input aria-label={"Local alias for "+d.id} defaultValue={d.alias || ""} placeholder="Add a label" maxLength={32} onBlur={e=>{
@@ -484,6 +485,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                       if(alias!==(d.alias||""))save(contacts().map(item=>item.key===d.key?{...item,alias}:item))
                     }}/>
                   </label>}
+                  {!d.blocked && <strong>{d.alias || d.name || "Remote desktop"}</strong>}
                   {d.last && <small>{d.role} session · {new Date(d.last).toLocaleString()}</small>}
                   {!d.blocked && (available.get(d.id)===d.key?<span className="present">● Available</span>:<span>Status private or offline</span>)}
                   <button type="button" disabled={d.blocked || !mine.id || updating} onClick={()=>{
@@ -546,7 +548,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses a device directory and Google and Cloudflare STUN. These services and the other participant may see your network address. If the guest finds no WebRTC candidates, Remoq tries an encrypted WebSocket relay on the independent connection service. It can see network metadata. Brief relay outages pause input while Remoq tries to reconnect.
+            Pairing uses a device directory and Google and Cloudflare STUN. These services and the other participant may see your network address. {directOnly ? "No relay fallback. An ID requests access. Each connection needs your approval." : "When a direct route fails, an independent encrypted relay may carry the stream and see network metadata."}
           </p>
         </>
       ) : (

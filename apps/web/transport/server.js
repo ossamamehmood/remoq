@@ -16,6 +16,7 @@ import { attachRelay } from "./relay.js";
 
 if (process.env.VERCEL) throw Error("Independent host required");
 const local = process.env.REMOQ_TEST === "1";
+const relayEnabled = process.env.REMOQ_ALLOW_RELAY === "1";
 const key =
   process.env.REMOQ_SERVICE_KEY ||
   (local ? randomBytes(32).toString("hex") : "");
@@ -93,7 +94,7 @@ if (local)
   for (const port of [5194, 5178]) origins.add("http://127.0.0.1:" + port);
 server.on("upgrade", (req, socket, head) => {
   const target =
-    req.url === "/signal" ? control : req.url === "/relay" ? media : null;
+    req.url === "/signal" ? control : relayEnabled && req.url === "/relay" ? media : null;
   const ip =
     process.env.REMOQ_TRUST_PROXY === "1"
       ? req.headers["x-real-ip"]
@@ -167,6 +168,7 @@ control.on("connection", (ws, ip) => {
         // One signed offer and answer only. Never a general message pipe.
         if (
           !ws.partner ||
+          (!relayEnabled && m.description === "relay") ||
           ws.sent ||
           typeof m.description !== "string" ||
           m.description.length > 48000
@@ -289,14 +291,14 @@ control.on("connection", (ws, ip) => {
       ws.partner = host;
       host.sent = false;
       const room = (ws.room = random());
-      issue.run(sign(room), Date.now() + 150000);
+      if (relayEnabled) issue.run(sign(room), Date.now() + 150000);
       offerTimer = setTimeout(() => close(ws), 15000);
       for (const side of [ws, host]) {
         const role = side === host ? "h" : "g";
         send(side, {
           ...side.partner.claim,
           room,
-          ticket: sign(role + room),
+          ticket: relayEnabled ? sign(role + room) : null,
           peer: side.partner.id,
           exchange: side.partner.exchange,
           identity: side.partner.pub,
