@@ -22,7 +22,7 @@ The connection statistics view shows aggregate WebRTC measurements on the local 
 
 Run Remoq as an ordinary user. Only configure trusted local MCP clients. A program already running under your account may have other ways to control the desktop. Remoq does not sandbox other applications.
 
-- The MCP process reads newline-delimited JSON over stdio. Requests are limited to 64 KiB. A connection needs approval, expires after ten minutes and grants no unattended actions. Each new action asks separately. A pending dialog can remain open, so reject stale prompts.
+- The MCP process reads newline-delimited JSON over stdio. Requests are limited to 64 KiB. A connection needs approval, expires after ten minutes without a successful approved action and grants no unattended actions. Each new action asks separately. A pending dialog can remain open, so reject stale prompts.
 - A screenshot contains the primary screen or, on Linux, the full X11 desktop, including private windows and any visible secrets. No automatic redaction is applied. The client may forward content to its model provider.
 - Review the target, text and current application before accepting. A click can submit a form or trigger another irreversible action. Windows input targeting is sensitive to focus and UI changes. Do not approve input on security prompts.
 - The MCP tool list has no shell, filesystem, clipboard, transfer or network listener. Stop the server in your client to end access. Closing the configuration window alone does not revoke a connection.

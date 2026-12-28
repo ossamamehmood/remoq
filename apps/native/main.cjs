@@ -315,6 +315,22 @@ app.whenReady().then(() => {
   ipcMain.on("name", (e) => {
     e.returnValue = hostname().split(".")[0].slice(0, 32);
   });
+  ipcMain.handle("local-agent-path", async (e) => {
+    if (!sender(e, win, "panel.html") || active) return "";
+    const directory = !app.isPackaged
+      ? path.resolve(__dirname, "../../target/debug")
+      : process.platform === "darwin"
+        ? path.dirname(process.execPath)
+        : process.resourcesPath;
+    const binary = path.join(directory, process.platform === "win32" ? "remoq.exe" : "remoq");
+    const fs = require("node:fs/promises");
+    try {
+      await fs.access(binary, require("node:fs").constants.X_OK);
+      return (await fs.stat(binary)).isFile() ? binary : "";
+    } catch {
+      return "";
+    }
+  });
   ipcMain.handle("dictate", (e) => {
     const a = active;
     if (

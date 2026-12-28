@@ -344,3 +344,13 @@ html[data-panel] .connect form {
 .connect .device-list > small {display:block;line-height:1.5;margin-bottom:10px}
 .connect .device-list label {margin-block:8px 0}
 .connect .device-list label input {min-height:36px;padding:7px 10px;font-size:14px}
+
+.connect .local-agent { margin: 16px 0; border-top: 1px solid #364139; padding-top: 14px; }
+.connect .local-agent summary { color: #baff57; cursor: pointer; font-weight: 600; }
+.connect .local-agent p { overflow-wrap: anywhere; margin: 12px 0; }
+.connect .local-agent :is(select,textarea) {
+  display: block; width: 100%; margin: 8px 0; padding: 10px; border-radius: 8px;
+  color: #eef4ea; background: #101513; border: 1px solid #435248; box-sizing: border-box;
+}
+.connect .local-agent textarea { font: 13px/1.5 monospace; resize: vertical; }
+.connect .local-agent [role=status] { margin-left: 8px; }

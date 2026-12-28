@@ -8,6 +8,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
   const send = (event: object) => session.transmit(event);
   let frame = 0;
   let latest: PointerEvent | undefined;
+  let receivedAt = 0;
   function cancelMove() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -56,6 +57,12 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
   function flush() {
     frame = 0;
     if (!latest) return;
+    // Don't replay a stale hover after congestion or a background tab resumes.
+    if (performance.now() - receivedAt > 250) return cancelMove();
+    if (session.movePending()) {
+      frame = requestAnimationFrame(flush);
+      return;
+    }
     const pos = point(latest);
     latest = undefined;
     if (!pos) return;
@@ -63,6 +70,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
   }
   video.addEventListener("pointermove", (e) => {
     latest = e;
+    receivedAt = performance.now();
     if (!session.movePending()) {
       if (frame) cancelAnimationFrame(frame);
       flush();

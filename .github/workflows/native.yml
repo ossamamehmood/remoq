@@ -57,6 +57,7 @@ jobs:
           npm run build:desktop
           node panel.mjs
           if [ "$RUNNER_OS" = Linux ]; then
+            node tests/movement.mjs
             CHROME=/usr/bin/google-chrome node tests/setup.cjs
           fi
           cp build/panel.html ../native/
@@ -65,6 +66,9 @@ jobs:
           npm audit --audit-level=high
           node update.test.cjs
           if [ "$RUNNER_OS" = macOS ]; then python3 package.py; else python package.py; fi
+      - name: Check offline local agent setup and bundled connector
+        if: runner.os == 'Linux'
+        run: cd apps/web && xvfb-run -a node tests/local-agent.cjs
       - run: |
           cd apps/native/dist
           if [ "$RUNNER_OS" = Windows ]; then cp Remoq-win32-x64/resources/remoq.exe . && 7z a -tzip Remoq-Windows-x64.zip Remoq-win32-x64; else tar czf "Remoq-$RUNNER_OS-$ELECTRON_INSTALL_ARCH.tar.gz" Remoq-*/; fi

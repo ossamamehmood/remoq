@@ -15,6 +15,41 @@ import {
 import { invitation, Session, type Snapshot, type Role } from "./session";
 import "./connect.css";
 import { attachViewer } from "./live";
+function LocalAgent() {
+  const [path, setPath] = useState<string>();
+  const [codex, setCodex] = useState(true);
+  const [feedback, setFeedback] = useState("");
+  const getPath = window.remoq?.localAgentPath;
+  if (!getPath) return null;
+  const config = codex
+    ? `[mcp_servers.remoq]\ncommand = ${JSON.stringify(path)}\nargs = ["agent", "mcp"]`
+    : JSON.stringify({mcpServers:{remoq:{command:path,args:["agent","mcp"]}}}, null, 2);
+  return <details className="local-agent" onToggle={e=>{
+    if (e.currentTarget.open) getPath().then(setPath).catch(()=>setPath(""));
+  }}>
+    <summary>Connect a local AI agent</summary>
+    <p>Use an MCP client on this computer without streaming video. Cloud browser chats cannot use this local connection.</p>
+    {path === undefined ? <p>Checking connector…</p> : !path ?
+      <p role="status">Connector unavailable. Check that the complete desktop package is installed.</p> :
+      <>
+        <label>Local client
+          <select value={codex?"codex":"json"} onChange={e=>{setCodex(e.target.value==="codex");setFeedback("")}}>
+            <option value="codex">Codex · TOML</option>
+            <option value="json">Claude Desktop · MCP JSON</option>
+          </select>
+        </label>
+        <p>Merge into <code>{codex?"~/.codex/config.toml":"claude_desktop_config.json"}</code> without replacing other servers. Restart the client and ask it to run <code>remoq_connect</code>.</p>
+        <textarea readOnly aria-label="Local agent configuration" rows={5} value={config} onFocus={e=>e.target.select()}/>
+        <button type="button" onClick={async()=>{
+          try {await navigator.clipboard.writeText(config);setFeedback("Copied")}
+          catch {setFeedback("Select the configuration and copy it manually.")}
+        }}>Copy configuration</button>
+        <span role="status">{feedback}</span>
+        <p>Approve each screenshot, click or text entry. The client may send screenshots to its AI provider. Stop the MCP server in your client to disconnect.</p>
+      </>}
+  </details>;
+}
+
 type Launch = {
   name?: string;
   host: boolean;
@@ -562,6 +597,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 {auto?"Keep Connect open. Share your ID and accept only requests you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}{" "}
                 Verify the caller separately.
               </p>
+              <LocalAgent />
               {!auto && location.hostname === "127.0.0.1" &&
                 document.documentElement.dataset.panel !== "local" && (
                   <details>

@@ -34,3 +34,9 @@ cp apps/web/build/panel.html apps/native/
 ```
 
 For local development build the input binary without --release and run npm start in apps/native. The app opens a local package resource. No local HTTP server or external browser is required.
+
+## Local agent without a video stream
+
+Open **Connect a local AI agent** and select the client running on this computer. Merge the copied entry into its settings, restart the client and ask it to call `remoq_connect`. Refresh the entry if you move the application or its install path changes.
+
+The local connector does not charge Vercel for session traffic. Screenshots are unmasked and may be sent to the client's model provider. Approve only expected actions. The tool supports screenshots, left clicks and short printable ASCII input. Linux requires X11, Zenity, xdotool and ImageMagick import. macOS may require Screen Recording and Accessibility permissions. Stop the MCP server in your client to disconnect. A cloud browser cannot use this local connector.

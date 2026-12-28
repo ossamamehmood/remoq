@@ -5,6 +5,7 @@ const event = (topic, fn) => {
   return () => ipcRenderer.removeListener(topic, listener);
 };
 contextBridge.exposeInMainWorld("remoq", {
+  localAgentPath: () => ipcRenderer.invoke("local-agent-path"),
   checkUpdate: () => ipcRenderer.invoke("update-check"),
   installUpdate: () => ipcRenderer.invoke("update-install"),
   name: ipcRenderer.sendSync("name"),

@@ -64,7 +64,7 @@ pub fn tool_definitions() -> Value {
 
 #[derive(Default)]
 pub struct McpServer {
-    started: Option<std::time::Instant>,
+    last_approved: Option<std::time::Instant>,
 }
 impl McpServer {
     pub fn new() -> Self {
@@ -152,36 +152,49 @@ impl McpServer {
         }
     }
 
+    fn perform_approved(
+        &mut self,
+        perform: impl FnOnce(std::time::Instant) -> Result<Value, &'static str>,
+    ) -> Result<Value, &'static str> {
+        let last = self
+            .last_approved
+            .ok_or("Connect and obtain approval first")?;
+        let result = perform(last)?;
+        // Status polling, declined prompts and failed input never renew consent.
+        self.last_approved = Some(std::time::Instant::now());
+        Ok(result)
+    }
+
     fn call(&mut self, name: &str, args: &Value) -> Result<Value, &'static str> {
         let text = |message: &str| Ok(json!({"content":[{"type":"text","text":message}]}));
-        if self.started.is_some_and(|t| t.elapsed().as_secs() >= 600) {
-            self.started = None;
+        if self
+            .last_approved
+            .is_some_and(|t| t.elapsed().as_secs() >= 600)
+        {
+            self.last_approved = None;
         }
         match name {
             "remoq_disconnect" => {
-                self.started = None;
+                self.last_approved = None;
                 text("Disconnected")
             }
-            "remoq_status" => text(if self.started.is_some() {
+            "remoq_status" => text(if self.last_approved.is_some() {
                 "Connected locally"
             } else {
                 "Disconnected"
             }),
             "remoq_connect" => {
-                self.started = None;
+                self.last_approved = None;
                 {
                     desktop::approve(
-                        "Start a 10-minute local agent session? Each screenshot, click and text entry still needs your approval.",
+                        "Start a local agent session? Approve each screenshot, click and text entry separately. The session ends after 10 minutes without a successful approved action.",
                     )?;
-                    self.started = Some(std::time::Instant::now());
-                    text("Connected locally for ten minutes")
+                    self.last_approved = Some(std::time::Instant::now());
+                    text("Connected locally. Expires after ten idle minutes.")
                 }
             }
             "remoq_click" | "remoq_type" | "remoq_screenshot" => {
-                if self.started.is_none() {
-                    return Err("Connect and obtain approval first");
-                }
-                desktop::perform(name, args, self.started.unwrap())
+                self.perform_approved(|last| desktop::perform(name, args, last))
             }
             _ => Err("Unknown tool"),
         }
@@ -225,12 +238,26 @@ mod tests {
             )
             .is_none()
         );
-        assert!(srv.started.is_none());
+        assert!(srv.last_approved.is_none());
+    }
+    #[test]
+    fn only_successful_approved_actions_refresh_idle_time() {
+        let last = std::time::Instant::now() - std::time::Duration::from_secs(590);
+        let mut srv = McpServer {
+            last_approved: Some(last),
+        };
+        srv.call("remoq_status", &json!({})).unwrap();
+        assert!(srv.perform_approved(|_| Err("User declined")).is_err());
+        assert_eq!(srv.last_approved, Some(last));
+        srv.perform_approved(|_| Ok(json!({}))).unwrap();
+        assert!(srv.last_approved.unwrap() > last);
+        srv.call("remoq_disconnect", &json!({})).unwrap();
+        assert!(srv.last_approved.is_none());
     }
     #[test]
     fn expired_sessions_fail_closed() {
         let mut srv = McpServer::new();
-        srv.started = Some(std::time::Instant::now() - std::time::Duration::from_secs(601));
+        srv.last_approved = Some(std::time::Instant::now() - std::time::Duration::from_secs(601));
         assert!(srv.call("remoq_screenshot", &json!({})).is_err());
     }
 }

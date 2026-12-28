@@ -9,6 +9,7 @@ declare global {
     remoq?: {
       name: string;
       windows: boolean;
+      localAgentPath?: () => Promise<string>;
       checkUpdate: () => Promise<string>;
       installUpdate: () => Promise<boolean>;
       dictate: () => Promise<string>;

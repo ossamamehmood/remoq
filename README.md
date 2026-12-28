@@ -57,8 +57,10 @@ Approved sessions continue while connected. Stay present and disconnect when don
 
 ## Local MCP setup
 
-1. Run `remoq setup`. This generates a local HTML file in the user's .remoq directory and opens it in the system browser. No local web service is required.
-2. Copy the JSON and merge the remoq entry into the MCP settings of a local stdio client. Restart it. The client should launch the absolute path to the executable with arguments `agent mcp`.
+The local client runs on the computer being controlled. Remoq uses standard input and output with no video stream, connection ID or relay. A cloud-only chat cannot reach this process. Your client may send screenshots and text to its AI provider. Every action needs local approval. Ten minutes without a successful approved action ends the session.
+
+1. In a desktop build from this revision, open **Connect a local AI agent**. Choose [Codex](https://developers.openai.com/codex/mcp/) or [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers). For the older CLI setup, run `remoq setup` to open the local JSON configuration page.
+2. Copy the configuration and merge the Remoq entry into `~/.codex/config.toml` or the client's JSON MCP settings. Keep other servers intact. Restart it. The client should launch the absolute path to the executable with arguments `agent mcp`.
 3. Request `remoq_connect`, then `remoq_status`. Reject unexpected prompts. Screenshots are unmasked and can include multiple monitors on Linux.
 4. Use `remoq_screenshot`, `remoq_click` with x and y, or `remoq_type` with 1–256 printable ASCII characters. Review the target and exact text before approving. Focus, display scaling and keyboard layouts can affect input.
 5. Use `remoq_disconnect` or stop the server process in your client. Closing the setup page alone leaves the server running.
