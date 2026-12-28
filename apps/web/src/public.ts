@@ -28,6 +28,7 @@ export function listen(
   incoming: () => boolean,
 ) {
   let disposed = false,
+    watchdog = 0,
     retry = 0,
     delay = 1500,
     last = 0;
@@ -46,8 +47,13 @@ export function listen(
         ],
       },
     }));
-    function offline(reason = "Reconnecting…") {
+    const unavailable = "Discovery unavailable. Check secure WebSocket access to 0.peerjs.com and your network’s trusted certificates. Retrying automatically…";
+    watchdog = window.setTimeout(() => offline(
+      "Discovery timed out. The secure WebSocket to 0.peerjs.com did not open. Retrying automatically…",
+    ), 8000);
+    function offline(reason = unavailable) {
       if (disposed || router !== peer) return;
+      clearTimeout(watchdog);
       router = undefined;
       peer.destroy();
       status("", reason);
@@ -56,6 +62,7 @@ export function listen(
     }
     peer.on("open", () => {
       if (router === peer) {
+        clearTimeout(watchdog);
         delay = 1500;
         status(id, "");
       }
@@ -70,7 +77,7 @@ export function listen(
         offline(
           e.type === "unavailable-id"
             ? "ID in use. Close other Remoq tabs or reset your ID."
-            : "Discovery unavailable. Retrying…",
+            : unavailable,
         );
     });
     peer.on("call", (c) => c.close());
@@ -112,6 +119,7 @@ export function listen(
   start();
   return () => {
     disposed = true;
+    clearTimeout(watchdog);
     clearTimeout(retry);
     router?.destroy();
     router = undefined;

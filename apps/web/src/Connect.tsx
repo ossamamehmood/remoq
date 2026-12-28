@@ -513,6 +513,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 <input type="checkbox" checked={forceRelay} onChange={e => useRelay(e.target.checked)} />
                 Use compatibility relay first
               </label>}
+              {auto && !mine.id && offline.startsWith("Discovery") && <p>
+                Connect is waiting for discovery. Your ID has not changed.
+                {!allowRelay && " This build has no HTTPS fallback. Changing the host ID or guest role will not help."}
+              </p>}
               <button disabled={updating || renaming || !mine.id} className="cta">
                 Connect <ArrowUpRight />
               </button>

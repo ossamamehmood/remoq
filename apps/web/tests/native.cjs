@@ -30,6 +30,11 @@ let host, guest, editor;
       args: [...localDns,dir],
     }));
     const h = await a.firstWindow();
+    if(httpOnly){
+      h.on("requestfailed",r=>console.log("Failed",r.resourceType(),r.failure()?.errorText));
+      h.on("response",r=>console.log("Response",r.request().resourceType(),r.status()));
+      h.on("pageerror",e=>console.log("Page error",e.name));
+    }
     await h.getByLabel("Your ID", { exact: true }).waitFor();
     if (process.platform === "darwin")
       console.log(

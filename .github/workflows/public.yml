@@ -33,6 +33,7 @@ jobs:
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
           export CHROME=/usr/bin/google-chrome
+          if [ "${{ matrix.discovery }}" = local ]; then node tests/discovery.cjs; fi
           node tests/public.cjs
           BROWSER_HOST=1 node tests/public.cjs
   fallback:
@@ -63,6 +64,7 @@ jobs:
           npm run build
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
+          node tests/polling.cjs
           ROUTE=direct node tests/public.cjs
           ROUTE=none node tests/public.cjs
           HTTP_ONLY=1 ROUTE=none node tests/public.cjs

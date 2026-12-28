@@ -62,6 +62,7 @@ export function polling(target, origins, allow, maxClients, maxRecord) {
   return (req, res, ip) => {
     res.setHeader("Cache-Control", "no-store");
     const origin = req.headers.origin;
+    if(process.env.REMOQ_TEST_HTTP_ONLY==="1" && process.env.REMOQ_TEST==="1") console.log("Test poll",req.method,origins.has(origin),origin==="null",!!req.headers["x-remoq-session"]);
     const reject = () => {
       res.writeHead(403);
       res.end();
@@ -73,6 +74,8 @@ export function polling(target, origins, allow, maxClients, maxRecord) {
       if (!/^[a-f0-9-]{36}$/.test(key || "")) return reject();
       const query = new URL(req.url, "https://localhost").searchParams;
       if (
+        query.getAll("EIO").length !== 1 ||
+        query.getAll("transport").length !== 1 ||
         query.get("EIO") !== "4" ||
         query.get("transport") !== "polling" ||
         query.has("j") ||
