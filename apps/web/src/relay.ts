@@ -1,3 +1,4 @@
+import { ImagePacing } from "./image-pacing";
 import {openTransport,CompatibilityConnection,type Connection} from "./transport";
 // Only encrypted packets travel through the compatibility relay. The room is
 // random per attempt. Each endpoint contributes fresh entropy to the traffic
@@ -35,6 +36,29 @@ export class Relay {
   telemetry = false;
   adaptive = false;
   economical = false;
+  private pacing = new ImagePacing();
+  private wake?: () => void;
+  inputActivity() {
+    if (!this.economical || !this.host) return;
+    this.pacing.input(performance.now());
+    this.wake?.();
+  }
+  private async waitForImage() {
+    while (this.readyState === "open") {
+      const wait = this.pacing.delay(performance.now());
+      if (wait < 1) return;
+      await new Promise<void>(resolve => {
+        const done = () => {
+          clearTimeout(timer);
+          this.wake = undefined;
+          resolve();
+        };
+        const timer = window.setTimeout(done, wait);
+        // Input interrupts idle sampling only. Recheck debt before reading.
+        this.wake = done;
+      });
+    }
+  }
   get polling() {
     return this.socket instanceof CompatibilityConnection && this.socket.polling;
   }
@@ -294,7 +318,8 @@ export class Relay {
       // Wait before reading. The processor retains the latest frame, even if
       // the display stops changing during the pacing interval.
       const wait = this.spacing - (performance.now() - this.lastVideo);
-      if (wait > 0) await new Promise(resolve => setTimeout(resolve,wait));
+      if (light) await this.waitForImage();
+      else if (wait > 0) await new Promise(resolve => setTimeout(resolve,wait));
       // Keep the latest source frame in the processor until the link drains.
       while (this.readyState === "open" && permitted() &&
              (this.bufferedAmount > 128*1024 || this.outstanding.length >= 96 ||
@@ -305,6 +330,7 @@ export class Relay {
         this.pressure = Math.min(1,this.pressure+0.03);
         await new Promise(resolve => setTimeout(resolve,12));
       }
+      if (this.readyState !== "open") return;
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
@@ -337,13 +363,10 @@ export class Relay {
         if (!this.adaptive) this.spacing = Math.max(this.spacing,blob.size/1500);
         const data = new Uint8Array(await blob.arrayBuffer());
         if (light) {
-          // Check for changes five times a second. A changed frame spends its
-          // byte budget before the next capture. Compare the full encoded image
-          // so single character edits are not missed by pixel sampling.
-          this.spacing = 200;
-          if (previous && previous.length === data.length &&
-              previous.every((byte, index) => byte === data[index])) continue;
-          this.spacing = Math.max(this.spacing, data.length / 20);
+          const same = previous && previous.length === data.length &&
+            previous.every((byte, index) => byte === data[index]);
+          this.pacing.record(now, same ? 0 : data.length);
+          if (same) continue;
         }
         if (permitted() && this.readyState === "open") {
           if (light) previous = data;
@@ -363,6 +386,7 @@ export class Relay {
   }
   close(code = 4003) {
     this.readyState = "closed";
+    this.wake?.();
     this.secret = "";
     clearInterval(this.heartbeat);
     void this.writer?.abort().catch(()=>{});

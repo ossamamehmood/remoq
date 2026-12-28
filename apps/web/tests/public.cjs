@@ -89,7 +89,10 @@ const assert = require("node:assert/strict");
               return 144;
             },
             sharing: async () => window.control,
-            input: (e) => window.actions.push(e),
+            input: (e) => {
+              window.actions.push(e);
+              if(window.still && e.op==="button" && e.down)window.changed=true;
+            },
             pause() {},
             end() {},
           };
@@ -221,12 +224,14 @@ const assert = require("node:assert/strict");
           assert.ok(motion>1000 && motion<150000);
           assert.ok(bytes<motion/4);
         }
-        await h.evaluate(()=>{window.changed=true});
+        const start=performance.now();
+        await g.locator("video").click();
         await g.waitForFunction(()=>{
           const ctx=document.createElement("canvas").getContext("2d");
           ctx.drawImage(document.querySelector("video"),0,0);
           return ctx.getImageData(10,10,1,1).data[1]<130;
         },null,{timeout:4000});
+        console.log("Synthetic click to visible change including automation (ms)", Math.round(performance.now()-start));
         await cdp.detach();
       }
       await g.locator("video").click();

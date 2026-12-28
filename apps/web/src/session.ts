@@ -1182,8 +1182,11 @@ export class Session {
             this.epoch === m.epoch &&
             m.event &&
             typeof m.event === "object"
-          )
+          ) {
             window.remoq?.input(m.event);
+            if (["key", "button", "wheel"].includes(m.event.op))
+              this.relay?.inputActivity();
+          }
           return;
         }
         if (
