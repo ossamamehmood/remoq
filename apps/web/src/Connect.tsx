@@ -438,7 +438,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {directOnly ? <p className="route-note"><strong>Direct only</strong> · Your ID lets others request access. Video and input travel between devices. Both networks must allow WebRTC.</p> : <details ref={relay} className="relay">
+          {auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · An encrypted relay takes over if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Your ID lets others request access. Video and input travel between devices. Both networks must allow WebRTC.</p> : <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {
@@ -509,7 +509,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   maxLength={32}
                 />
               </label>}
-              {!directOnly && <label className="permission">
+              {!auto && !directOnly && <label className="permission">
                 <input type="checkbox" checked={forceRelay} onChange={e => useRelay(e.target.checked)} />
                 Use compatibility relay first
               </label>}
@@ -600,7 +600,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses {auto?"PeerJS discovery":"a device directory"} and Google and Cloudflare STUN. These services and the other participant may see your network address. {directOnly ? "No relay fallback. An ID requests access. Each connection needs your approval." : "When a direct route fails, an independent encrypted relay may carry the stream and see network metadata."}
+            Pairing uses {auto?(directOnly?"PeerJS discovery":"independent discovery, PeerJS"):"a device directory"} and Google and Cloudflare STUN. These services and the other participant may see your network address. {directOnly ? "No relay fallback. An ID requests access. Each connection needs your approval." : "When a direct route fails, an independent encrypted relay may carry the stream and see network metadata."}
           </p>
         </>
       ) : (

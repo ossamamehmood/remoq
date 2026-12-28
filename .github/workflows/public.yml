@@ -1,7 +1,7 @@
 name: Public ID
 on:
   push:
-    branches: [main, public-id]
+    branches: [main, public-id, public-fallback]
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,3 +35,33 @@ jobs:
           export CHROME=/usr/bin/google-chrome
           node tests/public.cjs
           BROWSER_HOST=1 node tests/public.cjs
+  fallback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_COMPATIBILITY: ws://127.0.0.1:9080
+      VITE_REMOQ_TEST_PEER: "1"
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx tsc --noEmit --skipLibCheck --jsx react-jsx --esModuleInterop --target es2022 --moduleResolution bundler --module esnext src/main.tsx src/desktop.tsx
+      - run: |
+          REMOQ_PUBLIC_IDS=1 REMOQ_TEST=1 REMOQ_ALLOW_RELAY=1 node transport/server.js &
+          node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 > /dev/null &
+          npm run build
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
+          sleep 2
+          ROUTE=direct node tests/public.cjs
+          ROUTE=none node tests/public.cjs
+          ROUTE=disabled node tests/public.cjs
+          BROWSER_HOST=1 ROUTE=none node tests/public.cjs
+          ROUTE=failed node tests/public.cjs

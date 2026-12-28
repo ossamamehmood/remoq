@@ -6,11 +6,35 @@ const assert = require("node:assert/strict");
   });
   const h = await b.newPage(),
     g = await b.newPage();
+  const mode=process.env.ROUTE;
+  let relays=0;
   try {
+    if(mode==="disabled")await g.addInitScript(()=>{window.RTCPeerConnection=undefined});
+    if(mode==="none")await g.addInitScript(()=>{
+      const proto=RTCPeerConnection.prototype;
+      const read=Object.getOwnPropertyDescriptor(proto,"localDescription").get;
+      Object.defineProperty(proto,"localDescription",{get(){
+        const d=read.call(this);
+        return d?{type:d.type,sdp:d.sdp.replace(/^a=candidate:.*\r\n/gm,"")}:d;
+      }});
+    });
+    if(mode==="failed")await g.addInitScript(()=>{
+      const original=RTCPeerConnection.prototype.setRemoteDescription;
+      RTCPeerConnection.prototype.setRemoteDescription=function(desc){
+        if(desc.type==="answer"){window.unpaired=true;return Promise.resolve()}
+        return original.call(this,desc);
+      }
+    });
     for (const p of [h, g]) {
       p.setDefaultTimeout(35000);
       p.on("pageerror", (e) => console.error(e.message.slice(0, 125)));
-      p.on("websocket", (w) => console.log(new URL(w.url()).host));
+      p.on("websocket", w=>{
+        const u=new URL(w.url());
+        if(u.pathname==="/relay"){
+          assert.equal(u.origin,"ws://127.0.0.1:9080");
+          relays++;
+        }
+      });
     }
     await h.addInitScript(
       ({ hd, browserOnly, variant }) => {
@@ -122,6 +146,16 @@ const assert = require("node:assert/strict");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth > 0,
       );
+      await g.waitForFunction(()=>{
+        const v=document.querySelector("video");
+        if(!v||v.videoWidth!==800)return false;
+        const ctx=document.createElement("canvas").getContext("2d");
+        ctx.drawImage(v,0,0);
+        return ctx.getImageData(10,10,1,1).data[1]>210;
+      });
+      if(mode==="failed")assert.ok(await g.evaluate(()=>window.unpaired));
+      if(mode && mode!=="direct")assert.ok(relays>=2);
+      else assert.equal(relays,0);
       await g.locator("video").click();
       await g.keyboard.press("a");
       if (!process.env.BROWSER_HOST)

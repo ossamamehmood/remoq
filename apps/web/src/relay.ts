@@ -3,9 +3,9 @@
 // keys and uses a separate key per direction, with ordered records.
 const bytes = new TextEncoder();
 const text = new TextDecoder("utf-8", { fatal: true });
-import {service} from "./registry";
+import {service,compatibility} from "./registry";
 const fixture=import.meta.env.VITE_RELAY_URL || "";
-const url = service ? service+"/relay" :
+const url = compatibility ? compatibility+"/relay" : service ? service+"/relay" :
   /^ws:\/\/127\.0\.0\.1:\d+\/api\/relay$/.test(fixture) ? fixture : "";
 const challenge = () => crypto.getRandomValues(new Uint8Array(32));
 function iv(counter: number) {

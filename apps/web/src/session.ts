@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {contacts,remember} from "./devices";
-import {coordinate,publicPairing,allowRelay} from "./registry";
+import {coordinate,compatibility,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 import type { DataConnection, Peer } from "peerjs";
@@ -218,7 +218,12 @@ export class Session {
     if(!this.host){
       this.update({status:"waiting",message:"Checking the network…"});
       if(!this.forceRelay) {
-        await this.prepareOffer();
+        try { await this.prepareOffer(); }
+        catch(error){
+          if(!compatibility || this.expired())throw error;
+          this.trace.note("WebRTC offer unavailable. Checking encrypted fallback.");
+          this.discardOffer();
+        }
         if(this.expired())return;
         if(!this.offer.includes("a=candidate:")){
           if (this.directOnly) {
@@ -239,6 +244,10 @@ export class Session {
         this.timeout(300000,"Invitation expired.");
         this.update({status:"waiting",message:"Listening for requests for five minutes. Only approve a caller you recognize."});
       }else if(m.left){
+        if(publicPairing){
+          if(!this.relay && this.state.status!=="connecting")this.end("The other participant disconnected.");
+          return;
+        }
         if(this.host && !this.consumed && this.state.status==="waiting"){
           clearTimeout(this.relayTimer);
           this.relay?.close();
@@ -268,6 +277,7 @@ export class Session {
       if(!this.closed && !this.state.started && this.state.status!=="connecting")
         this.end("Device unavailable. Check the ID and make sure both devices have Connect open.");
     },{
+      needsRelay:!this.host&&!this.offer,
       visible:known.filter(d=>this.visible && d.favorite && !d.blocked).map(d=>d.key),
       blocked:known.filter(d=>d.blocked).map(d=>d.key),
     });
@@ -513,7 +523,7 @@ export class Session {
       if (this.closed || this.relay !== link) return;
       if (retry && this.resumeKey && this.state.started) return this.recover(link,reason);
       this.trace.note(reason);
-      if (this.host && !this.consumed && this.state.status === "waiting") {
+      if (!publicPairing && this.host && !this.consumed && this.state.status === "waiting") {
         link.close();
         this.relay = undefined;
         clearTimeout(this.relayTimer);
@@ -759,7 +769,7 @@ export class Session {
       return this.fail();
     if (this.expired()) return;
     // A remote TURN allocation would still forward our media through a third party.
-    if (this.directOnly && /^a=candidate:.*\styp\s+relay\b/im.test(sdp))
+    if ((this.directOnly || publicPairing) && /^a=candidate:.*\styp\s+relay\b/im.test(sdp))
       return this.end(this.routeError);
     this.update({ peerName: name });
     if (this.host) {

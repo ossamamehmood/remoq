@@ -18,6 +18,8 @@ import { attachRelay } from "./relay.js";
 if (process.env.VERCEL) throw Error("Independent host required");
 const local = process.env.REMOQ_TEST === "1";
 const relayEnabled = process.env.REMOQ_ALLOW_RELAY === "1";
+const publicIds = process.env.REMOQ_PUBLIC_IDS === "1";
+if (publicIds && !relayEnabled) throw Error("Public compatibility mode requires relay support");
 const site = process.env.REMOQ_DIRECT_SITE === "1" ? directSite(local) : null;
 if (site && relayEnabled) throw Error("The direct site cannot relay media");
 const key =
@@ -27,7 +29,7 @@ if (!/^[a-f0-9]{64}$/.test(key))
   throw Error("Set a private 32-byte hex REMOQ_SERVICE_KEY");
 process.umask(0o077);
 const db = new DatabaseSync(
-  process.env.REMOQ_DB || (local ? ":memory:" : "remoq.sqlite"),
+  process.env.REMOQ_DB || (local || publicIds ? ":memory:" : "remoq.sqlite"),
 );
 db.exec(
   "CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, pub TEXT UNIQUE NOT NULL)",
@@ -36,6 +38,8 @@ const lookup = db.prepare("SELECT id FROM devices WHERE pub=?");
 const select = db.prepare("SELECT pub FROM devices WHERE id=?");
 const register = db.prepare("INSERT INTO devices VALUES (?,?)");
 const change = db.prepare("UPDATE devices SET id=? WHERE pub=?");
+// Identical to numberFor in public.ts. A routing number never authenticates a caller.
+const publicId = pub => String(100000000 + createHash("sha256").update(pub).digest().readUInt32BE(0) % 900000000);
 const entry = (host, pub) =>
   createHash("sha256")
     .update(host.claim.challenge + pub)
@@ -158,7 +162,7 @@ control.on("connection", (ws, ip) => {
             !good(m.blocked) ||
             !good(m.visible) ||
             hosts.has(ws.id) ||
-            lookup.get(ws.pub)?.id !== ws.id
+            (!publicIds && lookup.get(ws.pub)?.id !== ws.id)
           )
             return close(ws);
           clearTimeout(offerTimer);
@@ -229,7 +233,8 @@ control.on("connection", (ws, ip) => {
         },
         format: "jwk",
       });
-      let id = lookup.get(m.pub)?.id;
+      if (publicIds && !["listen","join"].includes(m.op)) return close(ws);
+      let id = publicIds ? publicId(m.pub) : lookup.get(m.pub)?.id;
       if (!id && m.op === "register" && allow("new/" + ip, 30, 3600000)) {
         do {
           id = String(randomInt(100000000, 1000000000));
@@ -314,4 +319,5 @@ control.on("connection", (ws, ip) => {
     }
   });
 });
-server.listen(Number(process.env.PORT || 9080), "127.0.0.1");
+server.listen(Number(process.env.PORT || 9080),
+  publicIds && !local && process.env.REMOQ_CONTAINER === "1" ? "0.0.0.0" : "127.0.0.1");
