@@ -8,6 +8,9 @@ const fs = require("node:fs");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
 assert.equal(process.env.GITHUB_ACTIONS, "true");
+const nativeID = process.env.REMOQ_NATIVE_ID === "1";
+const tlsTest = process.env.REMOQ_TLS_TEST === "1";
+const localDns = tlsTest ? ["--host-resolver-rules=MAP remoq.test 127.0.0.1"] : [];
 const restricted = process.env.REMOQ_RESTRICTED_BROWSER === "1";
 const linux = process.platform === "linux";
 if (linux)
@@ -23,7 +26,7 @@ let host, guest, editor;
   try {
     const a = (host = await _electron.launch({
       executablePath: require(path.join(dir, "node_modules/electron")),
-      args: [dir],
+      args: [...localDns,dir],
     }));
     const h = await a.firstWindow();
     await h.getByLabel("Your ID", { exact: true }).waitFor();
@@ -57,31 +60,35 @@ let host, guest, editor;
       g=await guest.firstWindow();
       console.log("Native guest on second virtual display");
     }else{
-      guest = await chromium.launch({ channel: "chrome" });
+      guest = await chromium.launch({ channel: "chrome", args:localDns });
       g = await guest.newPage();
       if(restricted)await g.addInitScript(()=>{window.RTCPeerConnection=undefined});
       await g.goto("http://127.0.0.1:5178/#connect");
     }
     await h.getByLabel("Your display name").fill("Studio");
     await g.getByLabel("Your display name").fill("Test guest");
-    if(!restricted){
+    if(!restricted && !nativeID){
       await button(h, "Start invitation");
       await h.getByText("Private invitation").waitFor();
     }
     await g
       .getByLabel("Connection ID")
       .fill(await h.getByLabel("Your ID", { exact: true }).inputValue());
-    if(!restricted && !process.env.VITE_REMOQ_ORIGIN)await g
+    if(!nativeID && !restricted && !process.env.VITE_REMOQ_ORIGIN)await g
       .getByLabel("One-time password")
       .fill(
         await h.getByLabel("One-time password", { exact: true }).inputValue(),
       );
     await button(g, "AI Agent");
     if (process.env.FORCE_RELAY) await g.getByLabel("Use compatibility relay first").check();
+    const sockets=[];
+    g.on("websocket",w=>sockets.push(new URL(w.url())));
+    const dial=Date.now();
     await button(g, "Connect");
     await h.getByText("AI Agent requests access").waitFor();
     if (restricted || process.env.FORCE_RELAY) await h.getByText(/Encrypted independent relay/).waitFor();
-    console.log("Pair reached permission dialog");
+    console.log("Pair reached permission dialog in ms",Date.now()-dial);
+    if(nativeID)assert.equal(await h.getByText(/Encrypted independent relay/).count(),0);
     await h.getByRole("checkbox").check();
     if (!restricted && !process.env.FORCE_RELAY) {
       // Drop the initial grant notification to verify guest-initiated sync.
@@ -96,6 +103,7 @@ let host, guest, editor;
         };
       });
     }
+    const approved=Date.now();
     await button(h, "Accept");
     await g
       .getByText("Live · mouse and keyboard enabled")
@@ -112,7 +120,18 @@ let host, guest, editor;
     await g.waitForFunction(
       () => document.querySelector("video")?.videoWidth > 1,
     );
-    console.log("Real desktop stream and active control");
+    console.log("Real desktop stream and active control, ms from approval", Date.now()-approved);
+    if(nativeID || tlsTest){
+      assert.ok(!sockets.some(u=>u.hostname.endsWith("vercel.app")));
+      if(tlsTest)assert.ok(sockets.some(u=>u.href==="wss://remoq.test:9443/relay"));
+      if(nativeID)assert.ok(!sockets.some(u=>u.pathname==="/relay"));
+      await button(g,"Connection stats");
+      await wait(4500);
+      const stats=await g.locator(".session-stats").innerText();
+      console.log(stats);
+      assert.match(stats,nativeID?/Selected pair/:/Encrypted WebSocket relay/);
+      await button(g,"Connection stats");
+    }
     await a.evaluate(({ screen }) => {
       screen.emit("display-metrics-changed", {}, screen.getPrimaryDisplay(), [
         "workArea",

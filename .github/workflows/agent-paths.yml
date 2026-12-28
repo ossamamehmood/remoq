@@ -1,0 +1,62 @@
+name: Isolated agent transport comparison
+on:
+  push:
+    branches: [agent-path-tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        guest: [native, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_TEST_PEER: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev xvfb xdotool python3-tk libnss3-tools
+          cargo build --locked -p remoq-cli --features enigo --bin remoq-input
+          npm ci
+          (cd ../native && npm ci && node -e 'require("electron")')
+      - run: |
+          if [ "${{ matrix.guest }}" = browser ]; then
+            export VITE_REMOQ_COMPATIBILITY=wss://remoq.test:9443
+            npm run build
+          fi
+          npm run build:desktop
+          node panel.mjs
+          sed 's|https://0.peerjs.com wss://0.peerjs.com|http://127.0.0.1:9012 ws://127.0.0.1:9012|' build/panel.html > ../native/panel.html
+          node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 >/dev/null &
+          if [ "${{ matrix.guest }}" = native ]; then
+            REMOQ_NATIVE_ID=1 xvfb-run -a -s "-screen 0 1280x900x24" bash -ec '
+              export REMOQ_GUEST_DISPLAY="$DISPLAY" REMOQ_GUEST_AUTH="$XAUTHORITY"
+              xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+            '
+          else
+            REMOQ_PUBLIC_IDS=1 REMOQ_TEST=1 REMOQ_ALLOW_RELAY=1 node transport/server.js &
+            node_modules/.bin/vite preview --host 127.0.0.1 --port 5178 &
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=remoq.test -addext subjectAltName=DNS:remoq.test -keyout test.key -out test.crt 2>/dev/null
+            node tests/host-tls.mjs &
+            export HOME="$(mktemp -d)"
+            for db in "$HOME/.pki/nssdb" "$HOME/.local/share/pki/nssdb"; do
+              mkdir -p "$db"
+              certutil -N --empty-password -d "sql:$db"
+              certutil -A -n remoq-test -t 'C,,' -d "sql:$db" -i test.crt
+            done
+            curl --cacert test.crt --resolve remoq.test:9443:127.0.0.1 -fsS --retry 5 --retry-all-errors https://remoq.test:9443/health
+            REMOQ_RESTRICTED_BROWSER=1 REMOQ_TLS_TEST=1 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+          fi
