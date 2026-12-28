@@ -72,6 +72,7 @@ jobs:
           HTTP_ONLY=1 ROUTE=none node tests/public.cjs
           node tests/image-pacing.mjs
           MEASURE_HTTP=check HTTP_ONLY=guest ROUTE=none node tests/public.cjs
+          INVITE=1 HTTP_ONLY=guest ROUTE=none node tests/public.cjs
           ROUTE=disabled node tests/public.cjs
           BROWSER_HOST=1 ROUTE=none node tests/public.cjs
           ROUTE=failed node tests/public.cjs

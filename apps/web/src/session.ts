@@ -273,7 +273,7 @@ export class Session {
         let secret = m.secret;
         if (this.invite) {
           const v = this.invite;
-          if (!this.directOnly || v.id!==this.state.id || Date.now()>=v.until)
+          if (!publicPairing || v.id!==this.state.id || Date.now()>=v.until)
             return this.end("Invalid or expired invitation.");
           const bound = await proof(v.key, JSON.stringify(["remoq-invite-v1",v.id,v.until,m.room,m.secret]));
           if (typeof bound !== "string" || this.expired()) return this.fail();
@@ -587,8 +587,8 @@ export class Session {
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
         this.consumed = true;
-        this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
-        this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
+        if (!this.verifyRequest(m.role, m.name)) return this.end("Invalid, expired or revoked invitation.");
+        this.update({role:m.role, relayed:true, status:"request",
           message:"Secure request. Confirm the caller separately before sharing."});
         link.send('{"pending":true}');
       } else if (m.pending === true && !this.state.sent) {
@@ -751,6 +751,23 @@ export class Session {
       else this.signal!.send(description);
     }
   }
+  // Run only after authenticating the initial request, never on transport resume.
+  private verifyRequest(role: string, name: string) {
+    if (this.invite) {
+      if (role !== "AI Agent" || Date.now() >= this.invite.until ||
+          (this.host && !this.consumeInvite?.()))
+        return false;
+      this.consumeInvite = undefined;
+    }
+    this.update({ peerName: name, invited: !!this.invite });
+    if (this.host) {
+      this.trace.note("credentials verified, awaiting approval");
+      const remaining = this.invite ? this.invite.until - Date.now() : Infinity;
+      this.timeout(Math.min(90000, remaining), remaining < 90000 ?
+        "Invitation expired. Create a new one." : "Approval timed out. Ask the guest to reconnect.");
+    }
+    return true;
+  }
   private async receiveSignal(data: unknown) {
     if (typeof data !== "string" || data.length > 48000) return this.fail();
     const { role, sdp, tag, name = "", nameTag } = JSON.parse(data);
@@ -791,18 +808,8 @@ export class Session {
     // A remote TURN allocation would still forward our media through a third party.
     if ((this.directOnly || publicPairing) && /^a=candidate:.*\styp\s+relay\b/im.test(sdp))
       return this.end(this.routeError);
-    if (this.invite) {
-      if (role !== "AI Agent" || Date.now() >= this.invite.until ||
-          (this.host && !this.consumeInvite?.()))
-        return this.end("Invalid, expired or revoked invitation.");
-      this.consumeInvite = undefined;
-    }
-    this.update({ peerName: name, invited: !!this.invite });
+    if (!this.verifyRequest(role, name)) return this.end("Invalid, expired or revoked invitation.");
     if (this.host) {
-      this.trace.note("credentials verified, awaiting approval");
-      const remaining = this.invite ? this.invite.until - Date.now() : Infinity;
-      this.timeout(Math.min(90000, remaining), remaining < 90000 ?
-        "Invitation expired. Create a new one." : "Approval timed out. Ask the guest to reconnect.");
       this.offer = sdp;
       this.update({
         role,

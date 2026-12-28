@@ -301,7 +301,7 @@ export default function Connect({ launch, invitation: link }: { launch?: Launch;
   function start(host: boolean, initial?: Launch, target=address) {
     if (updating || renaming) return;
     const invite = host ? current.current : redeem;
-    if (!host && (invite === null || (invite && !directOnly) || (invite && (target!==invite.id || role!=="AI Agent" || Date.now()>=invite.until)))) {
+    if (!host && (invite === null || (invite && !auto) || (invite && (target!==invite.id || role!=="AI Agent" || Date.now()>=invite.until)))) {
       setNotice("Invitation expired or invalid. Ask for a new link.");
       return;
     }
@@ -643,10 +643,10 @@ export default function Connect({ launch, invitation: link }: { launch?: Launch;
                 {auto?"Keep Connect open. Share your ID and accept only requests you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}{" "}
                 Verify the caller separately.
               </p>
-              {auto && directOnly && mine.id && redeem===undefined &&
+              {auto && mine.id && redeem===undefined &&
                 <section className="agent-invite">
                   <h4>Temporary AI invitation</h4>
-                  <p>Direct WebRTC required. Send the link privately. One verified request uses it, even if you deny access.</p>
+                  <p>{directOnly ? "Direct WebRTC required." : "Direct first, with encrypted relay fallback."} Send the link privately. One verified request uses it, even if you deny access.</p>
                   {!issued ? <button type="button" onClick={()=>{
                     current.current = issue(mine.id);
                     showInvite(current.current);

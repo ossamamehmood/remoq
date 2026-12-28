@@ -76,21 +76,36 @@ let host, guest, editor;
       await button(h, "Start invitation");
       await h.getByText("Private invitation").waitFor();
     }
-    await g
-      .getByLabel("Connection ID")
-      .fill(await h.getByLabel("Your ID", { exact: true }).inputValue());
-    if(!nativeID && !restricted && !process.env.VITE_REMOQ_ORIGIN)await g
-      .getByLabel("One-time password")
-      .fill(
-        await h.getByLabel("One-time password", { exact: true }).inputValue(),
-      );
-    await button(g, "AI Agent");
+    const useLink = httpOnly && !process.env.REMOQ_GUEST_DISPLAY;
+    if (useLink) {
+      await h.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        configurable: true, value: { writeText: async value => { window.copiedLink = value; } }
+      }));
+      await button(h, "Create five-minute invitation");
+      await button(h, "Copy private invitation");
+      await h.getByText("Copied", { exact: true }).waitFor();
+      const hash = await h.evaluate(() => new URL(window.copiedLink).hash);
+      await g.evaluate(value => { location.hash = value; }, hash);
+      await g.getByText("Join by invitation", { exact: true }).waitFor();
+      await g.waitForFunction(() => location.hash === "#connect");
+    } else {
+      await g
+        .getByLabel("Connection ID")
+        .fill(await h.getByLabel("Your ID", { exact: true }).inputValue());
+      if(!nativeID && !restricted && !process.env.VITE_REMOQ_ORIGIN)await g
+        .getByLabel("One-time password")
+        .fill(
+          await h.getByLabel("One-time password", { exact: true }).inputValue(),
+        );
+      await button(g, "AI Agent");
+    }
     if (process.env.FORCE_RELAY) await g.getByLabel("Use compatibility relay first").check();
     const sockets=[];
     g.on("websocket",w=>sockets.push(new URL(w.url())));
     const dial=Date.now();
     await button(g, "Connect");
     await h.getByText("AI Agent requests access").waitFor();
+    if (useLink) await h.getByText(/One-time invitation verified/).waitFor();
     if (restricted || process.env.FORCE_RELAY) await h.getByText(/Encrypted independent relay/).waitFor();
     console.log("Pair reached permission dialog in ms",Date.now()-dial);
     if(nativeID)assert.equal(await h.getByText(/Encrypted independent relay/).count(),0);
