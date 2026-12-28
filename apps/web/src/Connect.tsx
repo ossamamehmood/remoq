@@ -365,7 +365,25 @@ export default function Connect({ launch }: { launch?: Launch }) {
       </label>
     );
   }
-  if (selfHosted && !active && (!service || settings)) return <DirectorySetup />;
+  const updateControls = native && (
+    <div className="updates">
+      <span role="status">
+        {updating ? "Preparing update… Keep Remoq open." :
+          checking ? "Checking for updates…" :
+          hasUpdate ? "Remoq " + upgrade + " available" :
+          upgrade === "offline" ? "Could not check for updates" :
+          upgrade === "" ? "Up to date" : "Desktop updates"}
+      </span>
+      <button type="button" className={hasUpdate ? "cta" : ""}
+        disabled={checking || updating}
+        onClick={hasUpdate ? install : check}>
+        {updating ? "Updating…" : hasUpdate ? "Update and restart" : "Check for updates"}
+      </button>
+    </div>
+  );
+  if (selfHosted && !active && (!service || settings)) return (
+    <section className="connect">{updateControls}<DirectorySetup /></section>
+  );
   if (launch && !active)
     return (
       <section className="connect">
@@ -384,22 +402,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           <small>
             {native ? "Remoq / Desktop" : "Attended sessions · WebRTC"}
           </small>
-          {native && (
-            <div className="updates">
-              <span role="status">
-                {updating ? "Preparing update… Keep Remoq open." :
-                  checking ? "Checking for updates…" :
-                  hasUpdate ? "Remoq " + upgrade + " available" :
-                  upgrade === "offline" ? "Could not check for updates" :
-                  upgrade === "" ? "Up to date" : "Desktop updates"}
-              </span>
-              <button type="button" className={hasUpdate ? "cta" : ""}
-                disabled={checking || updating}
-                onClick={hasUpdate ? install : check}>
-                {updating ? "Updating…" : hasUpdate ? "Update and restart" : "Check for updates"}
-              </button>
-            </div>
-          )}
+          {updateControls}
           {selfHosted && <button type="button" disabled={updating || renaming} onClick={()=>showSettings(true)}>Change directory · {new URL(service).host}</button>}
           <h2>Connect by ID.</h2>
           {!managed && <p>Legacy pairing · use only with a matching older client.</p>}

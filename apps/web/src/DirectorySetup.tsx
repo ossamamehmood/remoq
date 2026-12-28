@@ -4,7 +4,7 @@ import {directoryKey, service, trustedEndpoint} from "./registry";
 export default function DirectorySetup() {
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
-  return <section className="connect">
+  return <div>
     <small>Remoq Direct · Self-hosted</small>
     <h2>Choose your directory</h2>
     <form style={{maxWidth:580}} onSubmit={event => {
@@ -29,5 +29,5 @@ export default function DirectorySetup() {
       {service && <button type="button" onClick={()=>location.reload()}>Cancel</button>}
       <p>Changing directories switches your device ID and recent connections. Each grant still requires approval.</p>
     </form>
-  </section>;
+  </div>;
 }
