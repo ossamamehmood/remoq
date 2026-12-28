@@ -74,3 +74,9 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
 See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.13.md) and the [security policy](SECURITY.md).
+
+### Temporary invitations for browser agents
+
+On builds with **Create five-minute invitation**, open Connect, create the link and copy it privately. Open it in a WebRTC-capable browser. Enter a display name and select **Connect**. Verify the caller separately, check for **One-time invitation verified**, then choose whether to approve viewing and control. The link is spent even on denial. Regular nine-digit ID requests are separate.
+
+This is a direct invitation. It cannot make a restricted cloud browser gather network candidates. No account, external tunnel or server-side session storage is added. See [invitation security](SECURITY.md#temporary-ai-invitations).

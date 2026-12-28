@@ -800,7 +800,9 @@ export class Session {
     this.update({ peerName: name, invited: !!this.invite });
     if (this.host) {
       this.trace.note("credentials verified, awaiting approval");
-      this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
+      const remaining = this.invite ? this.invite.until - Date.now() : Infinity;
+      this.timeout(Math.min(90000, remaining), remaining < 90000 ?
+        "Invitation expired. Create a new one." : "Approval timed out. Ask the guest to reconnect.");
       this.offer = sdp;
       this.update({
         role,

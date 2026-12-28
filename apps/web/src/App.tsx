@@ -1,3 +1,4 @@
+import {parse} from "./invite";
 import React, { useState, useEffect, useRef } from "react";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -390,7 +391,6 @@ function Home() {
     </>
   );
 }
-import {parse} from "./invite";
 
 function route() {
   const hash = location.hash;

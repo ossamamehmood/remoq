@@ -40,3 +40,9 @@ For local development build the input binary without --release and run npm start
 Open **Connect a local AI agent** and select the client running on this computer. Merge the copied entry into its settings, restart the client and ask it to call `remoq_connect`. Refresh the entry if you move the application or its install path changes.
 
 The local connector does not charge Vercel for session traffic. Screenshots are unmasked and may be sent to the client's model provider. Approve only expected actions. The tool supports screenshots, left clicks and short printable ASCII input. Linux requires X11, Zenity, xdotool and ImageMagick import. macOS may require Screen Recording and Accessibility permissions. Stop the MCP server in your client to disconnect. A cloud browser cannot use this local connector.
+
+## Temporary AI invitation
+
+In the direct Connect panel select **Create five-minute invitation**, then **Copy private invitation**. Share the link in a trusted private channel. The guest opens it, checks the ID, sets a name and selects Connect. Look for **One-time invitation verified**, confirm who is calling, and approve only the necessary permissions. The first verified request uses the link. Choose **Revoke invitation** to cancel an unused link. Disconnect ends an active session.
+
+Both devices must support direct WebRTC. The link cannot connect a cloud browser with no available ICE candidates.

@@ -29,3 +29,11 @@ Run Remoq as an ordinary user. Only configure trusted local MCP clients. A progr
 - Desktop updates trust GitHub's latest stable release API and HTTPS. The package URL is constructed from a fixed repository and a validated numeric version. Downloads are bounded and checked against GitHub's SHA-256 digest before launch. Updates require local confirmation outside a session. macOS additionally verifies the ad hoc bundle signature. Windows uses a silent per-user installer. On macOS and Linux keep updates in a private, writable location. A compromised publisher could replace both. Independent release signatures and Windows Authenticode signing remain outstanding.
 
 Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/ossamamehmood/remoq/security/advisories/new). Avoid posting screenshots, tokens or sensitive client logs publicly.
+
+### Temporary AI invitations
+
+A host can issue one link while its direct Connect panel is open. Send it privately. The URL fragment contains the public routing number, expiration and a random 256-bit invitation key. Remoq removes the fragment before rendering and keeps the key in memory. The original link can still appear in clipboard history, chat, extensions or screenshots. Anyone with a copy can attempt to redeem it. Names and roles are self-reported.
+
+The host checks its own expiration and binds the invitation to the existing authenticated pairing exchange. The first verified AI request consumes the invitation before approval, including on denial. Revoking, closing the panel or creating a new invitation invalidates an unused key. Expiry limits joining, not the duration of an approved session. Use Disconnect to end access. The link does not disable ordinary ID requests. They require their own approval and do not display the invitation verification notice.
+
+The direct build needs WebRTC at both ends. A link cannot change the guest network's connectivity or provide TURN or an HTTPS relay. Session media and input travel between the approved peers. No tunnel opens on the host.

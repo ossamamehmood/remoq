@@ -88,7 +88,7 @@ function Diagnostics({session}: {session: Session}) {
 export default function Connect({ launch, invitation: link }: { launch?: Launch; invitation?: AgentInvite | null }) {
   const [issued, showInvite] = useState<AgentInvite>();
   const current = useRef<AgentInvite | undefined>(undefined);
-  const [redeem, useLink] = useState(link);
+  const [redeem, setRedemption] = useState(link);
   const [linkLabel, labelLink] = useState("Copy private invitation");
   function revoke() {
     current.current = undefined;
@@ -97,8 +97,13 @@ export default function Connect({ launch, invitation: link }: { launch?: Launch;
   }
   useEffect(()=>{
     if (!issued) return;
+    const clear = () => revoke();
+    window.addEventListener("pagehide", clear);
     const timer = window.setTimeout(revoke, Math.max(0, issued.until-Date.now()));
-    return ()=>clearTimeout(timer);
+    return ()=>{
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", clear);
+    };
   },[issued]);
   const [role, setRole] = useState<Role>(link?"AI Agent":"Human"),
     [address, setAddress] = useState(link?.id ?? ""),
@@ -199,7 +204,8 @@ export default function Connect({ launch, invitation: link }: { launch?: Launch;
   },[]);
   useEffect(()=>{
     if (link !== undefined && !activeSession.current) {
-      useLink(link);
+      if(current.current) revoke();
+      setRedemption(link);
       setAddress(link?.id ?? "");
       setRole("AI Agent");
     }
@@ -295,7 +301,7 @@ export default function Connect({ launch, invitation: link }: { launch?: Launch;
   function start(host: boolean, initial?: Launch, target=address) {
     if (updating || renaming) return;
     const invite = host ? current.current : redeem;
-    if (!host && (invite === null || (invite && (target!==invite.id || role!=="AI Agent" || Date.now()>=invite.until)))) {
+    if (!host && (invite === null || (invite && !directOnly) || (invite && (target!==invite.id || role!=="AI Agent" || Date.now()>=invite.until)))) {
       setNotice("Invitation expired or invalid. Ask for a new link.");
       return;
     }
@@ -536,7 +542,7 @@ export default function Connect({ launch, invitation: link }: { launch?: Launch;
               <h3>{redeem ? "Join by invitation" : "Connect to someone"}</h3>
               {redeem!==undefined && <>
                 <p role="status">{redeem ? "Single-use AI Agent invitation. The host must approve access." : "Invalid or expired invitation. Ask for a new link."}</p>
-                <button type="button" onClick={()=>{useLink(undefined);setAddress("");}}>Discard invitation</button>
+                <button type="button" onClick={()=>{setRedemption(undefined);setAddress("");}}>Discard invitation</button>
               </>}
               <div className="modes">
                 {(["Human", "AI Agent"] as Role[]).map((r, i) => (
