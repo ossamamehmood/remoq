@@ -8,7 +8,8 @@ const assert = require("node:assert/strict");
     g = await b.newPage();
   const mode = process.env.ROUTE;
   let relays = 0;
-  const httpOnly=process.env.HTTP_ONLY==="1";
+  const mixed=process.env.HTTP_ONLY==="guest";
+  const httpOnly=mixed || process.env.HTTP_ONLY==="1";
   const requests=new Set();
   try {
     if (mode === "disabled")
@@ -47,7 +48,7 @@ const assert = require("node:assert/strict");
       });
     for (const p of [h, g]) {
       p.setDefaultTimeout(35000);
-      if(httpOnly){
+      if(httpOnly && (!mixed || p===g)){
         await p.addInitScript(()=>{
           // A proxy accepts normal HTTP requests but never finishes the upgrade.
           window.WebSocket=class extends EventTarget {
@@ -69,6 +70,7 @@ const assert = require("node:assert/strict");
         const u = new URL(w.url());
         if (u.pathname === "/relay") {
           assert.equal(u.origin, "ws://127.0.0.1:9080");
+          if(mixed)assert.ok(p===h,"Only the host can open a WebSocket relay");
           relays++;
         }
       });
@@ -192,7 +194,8 @@ const assert = require("node:assert/strict");
       });
       if (mode === "failed") assert.ok(await g.evaluate(() => window.unpaired));
       if(httpOnly){
-        assert.equal(relays,0);
+        if(mixed)assert.ok(relays>0);
+        else assert.equal(relays,0);
         assert.ok(requests.has("/poll/signal/") && requests.has("/poll/relay/"));
       }else if (mode && mode !== "direct") assert.ok(relays >= 2);
       else assert.equal(relays, 0);

@@ -8,9 +8,17 @@ Build from apps/web with the Dockerfile at transport/Dockerfile. The unprivilege
 
 The public service checks signatures and derives nine-digit routing IDs from the same device public keys as 1.12. It holds pairing and lease state in memory. An instance restart invalidates outstanding relay tickets. Both clients must connect to the same instance. A free service can go to sleep or exhaust its quota. Direct connectivity via PeerJS remains available when independent discovery is offline, provided both peers have WebRTC and can reach PeerJS.
 
+## Networks that allow HTTPS requests only
+
+Expose `/poll/signal/` and `/poll/relay/` on the same independent TLS origin as the WebSockets. Preserve trailing slashes, the query string, Origin and custom headers. Allow GET, POST and OPTIONS with a timeout of at least 40 seconds. Disable caching and request logging, including query strings, headers and bodies. Keep the process on a single instance because routing and session keys live in memory.
+
+When an independent WebSocket fails to open within five seconds, the client tries Engine.IO long polling. Each transport has a separate random session header. The desktop panel can omit Origin on local file requests and uses a desktop marker that web CORS does not permit. These headers do not authenticate a person. The signed device exchange, relay tickets, host approval, control grant and encrypted records still apply. Media stays direct when WebRTC succeeds. Polling uses more requests and bandwidth than WebSockets and cannot promise equivalent latency.
+
+A successful HTTPS GET to PeerJS does not demonstrate working WebSocket discovery or a usable ICE path. Verify that the operator and guest network permit the service and trust its certificate chain. Never disable TLS checks. If the guest cannot reach that origin or the service runs out of quota, the relay is unavailable.
+
 ## Verification before release
 
 1. Build the Dockerfile, start the image on loopback with REMOQ_ORIGINS=http://127.0.0.1:5194 and test its /health endpoint. Use the Public ID workflow to check direct sessions, no ICE, disabled WebRTC, failure after approval and native input.
 2. Deploy behind independent TLS. Use isolated profiles with synthetic capture for a cross-network test on the actual endpoint. Check no relay media on the healthy route, approval before capture, denial, same-ID retry, control, pause and stop. Check provider usage. Do not use third-party IDs.
-3. Pin the tested WSS origin in apps/web/transport/origin.mjs as releaseCompatibility. Use the same commit for the website and installed clients. VITE_REMOQ_COMPATIBILITY is a build-time test override only. Do not use it for releases. The draft workflow refuses a blank, insecure or Vercel-hosted release origin.
+3. Pin the tested WSS origin in apps/web/transport/origin.mjs as releaseCompatibility. Use the same commit for the website and installed clients. VITE_REMOQ_COMPATIBILITY is a build-time test override only. Do not use it for releases. The v1.13.0 draft workflow enforces a blank origin for its direct-only packages. For a compatibility release replace that check with a required validated independent origin and verify it in every packaged panel.
 4. Validate the deployed browser and packaged desktop on the same origin before publishing. To roll back, restore the prior deployment and client release. Do not route sessions through the website.

@@ -16,6 +16,8 @@ Copy **Your ID** and keep Connect open. Paste the nine digits on the other devic
 
 PeerJS Cloud handles discovery. Google and Cloudflare STUN help establish a direct WebRTC path. Video and input never flow through Vercel. Both networks must permit direct WebRTC.
 
+**If Connect stays disabled**, check whether your network permits secure WebSockets to `0.peerjs.com`. Opening the HTTPS page alone does not test discovery. Changing the nine-digit ID or selecting Human instead of AI Agent cannot fix a blocked network route. The [independent HTTPS fallback](deploy/transport/PUBLIC.md) needs an operator deployment and is inactive in the public v1.13.0 downloads.
+
 ## Which side needs the app?
 
 | What you want to do | Use | Access |
