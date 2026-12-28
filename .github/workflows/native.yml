@@ -10,6 +10,7 @@ env:
   ARTIFACT_PREFIX: Remoq-Direct
 jobs:
   package:
+    if: "!contains(github.event.head_commit.message, '[stage-p2p-1.13]')"
     strategy:
       fail-fast: false
       matrix:
@@ -158,29 +159,43 @@ jobs:
           $restarted | ForEach-Object { $null = $_.CloseMainWindow() }
 
   draft:
-    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[stage-direct-1.13]')
-    needs: install-check
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[stage-p2p-1.13]')
     permissions:
       contents: write
+      actions: read
+    env:
+      VERIFIED_RUN: '52250588208'
+      VERIFIED_SHA: fa421b25016b647cc35c4b25ecef4df8d3c1dd18
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the tested native build and unchanged application inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN"
+          gh api "$run" | jq -e '.head_sha == env.VERIFIED_SHA and .head_branch == "main" and .event == "push" and .path == ".github/workflows/native.yml" and .conclusion == "success"'
+          gh api "$run/jobs" | jq -e '[.jobs[] | select(.conclusion=="success") | .name] | contains(["installer","install-check","package (windows-latest, x64)","package (ubuntu-latest, x64)","package (macos-15-intel, arm64)","package (macos-15-intel, x64)"])'
+          git merge-base --is-ancestor "$VERIFIED_SHA" HEAD
+          git diff --exit-code "$VERIFIED_SHA" HEAD -- . ':(exclude).github/workflows/native.yml' ':(exclude)docs/RELEASE-1.13.md' ':(exclude)README.md'
       - uses: actions/download-artifact@v4
         with:
-          pattern: Remoq-*
+          github-token: ${{ github.token }}
+          run-id: ${{ env.VERIFIED_RUN }}
+          pattern: Remoq-Direct-*
           path: artifacts
           merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          node --input-type=module -e 'import {releaseCompatibility,transportOrigin} from "./apps/web/transport/origin.mjs"; transportOrigin(releaseCompatibility,true)'
+          node --input-type=module -e 'import {releaseCompatibility} from "./apps/web/transport/origin.mjs"; if(releaseCompatibility !== "") throw Error("Direct-only release requires an empty relay origin")'
           test "$(node -p "require('./apps/native/package.json').version")" = 1.13.0
-          zip -q artifacts/Remoq-Direct-Source.zip LICENSE deploy/transport/{Caddyfile,remoq-transport.service,DIRECT.md} apps/web/{package.json,package-lock.json,desktop.config.ts,panel.mjs,build-direct.mjs,src/{Connect.tsx,DirectorySetup.tsx,desktop.tsx,connect.css,index.css,devices.ts,live.ts,public.ts,registry.ts,relay.ts,routes.ts,session.ts},transport/{origin.mjs,server.js,relay.js,site.js},tests/{site.cjs,direct-only.cjs,registered.cjs,performance.cjs}}
-          cp deploy/transport/DIRECT.md "$RUNNER_TEMP/README.md"
-          zip -qj artifacts/Remoq-Direct-Source.zip "$RUNNER_TEMP/README.md"
+          git archive --format=zip -o artifacts/Remoq-Direct-Source.zip HEAD
           unzip -tq artifacts/Remoq-Direct-Source.zip
           # The CLI helper is bundled with the app, not a standalone desktop.
           test -s artifacts/remoq.exe
@@ -189,5 +204,19 @@ jobs:
           for f in remoq.exe Remoq-Setup-x64.exe Remoq-Windows-x64.zip Remoq-macOS-{x64,arm64}.tar.gz Remoq-Linux-x64.tar.gz; do test -s "$f"; done
           unzip -tq Remoq-Windows-x64.zip
           for f in *.tar.gz; do gzip -t "$f"; done
+          python3 - <<'PYTHON'
+          import glob,tarfile,zipfile,json
+          def check(paths,read):
+              names=[n for n in paths if n.endswith('/app/package.json')]
+              assert len(names)==1, names
+              assert json.loads(read(names[0]))['version']=='1.13.0'
+              panel=read(names[0].replace('package.json','panel.html'))
+              assert b'0.peerjs.com' in panel and b'127.0.0.1:9012' not in panel
+          with zipfile.ZipFile('Remoq-Windows-x64.zip') as z:
+              check(z.namelist(),z.read)
+          for filename in glob.glob('*.tar.gz'):
+              with tarfile.open(filename) as t:
+                  check(t.getnames(),lambda n:t.extractfile(n).read())
+          PYTHON
           sha256sum remoq.exe Remoq-*.exe *.zip *.tar.gz > SHA256SUMS.txt
-          gh release create v1.13.0 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.13.0 — Automatic connection fallback" --notes-file ../docs/RELEASE-1.13.md remoq.exe Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt
+          gh release create v1.13.0 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.13.0 — Native P2P" --notes-file ../docs/RELEASE-1.13.md remoq.exe Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt
