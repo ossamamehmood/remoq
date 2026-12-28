@@ -390,12 +390,22 @@ function Home() {
     </>
   );
 }
+import {parse} from "./invite";
+
+function route() {
+  const hash = location.hash;
+  if (!hash.startsWith("#invite/")) return {page:hash.slice(1)};
+  history.replaceState(null, "", "#connect");
+  return {page:"connect", invitation:parse(hash) ?? null};
+}
+const firstRoute = route();
+
 export default function App() {
-  const [page, set] = useState(location.hash.slice(1)),
+  const [{page, invitation}, set] = useState(firstRoute),
     [menu, open] = useState(false);
   useEffect(() => {
     const fn = () => {
-      set(location.hash.slice(1));
+      set(route());
       open(false);
       window.scrollTo(0, 0);
     };
@@ -457,7 +467,7 @@ export default function App() {
             <Setup />,
             <Security />,
             <Downloads />,
-            <React.Suspense fallback={<p role="status">Opening connection panel…</p>}><Connect /></React.Suspense>,
+            <React.Suspense fallback={<p role="status">Opening connection panel…</p>}><Connect invitation={invitation} /></React.Suspense>,
           ][idx]
         }
       </main>

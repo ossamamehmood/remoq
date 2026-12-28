@@ -35,6 +35,7 @@ jobs:
           export CHROME=/usr/bin/google-chrome
           if [ "${{ matrix.discovery }}" = local ]; then node tests/discovery.cjs; fi
           node tests/public.cjs
+          if [ "${{ matrix.discovery }}" = local ]; then INVITE=1 node tests/public.cjs; fi
           BROWSER_HOST=1 node tests/public.cjs
   fallback:
     runs-on: ubuntu-latest

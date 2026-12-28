@@ -1,3 +1,4 @@
+import { issue, inviteURL, type AgentInvite } from "./invite";
 import {contacts,save,type Device} from "./devices";
 import DirectorySetup from "./DirectorySetup";
 import {publicPairing,listenPublic,resetPublicId,availability,register,service,allowRelay,selfHosted} from "./registry";
@@ -84,9 +85,23 @@ function Diagnostics({session}: {session: Session}) {
   );
 }
 
-export default function Connect({ launch }: { launch?: Launch }) {
-  const [role, setRole] = useState<Role>("Human"),
-    [address, setAddress] = useState(""),
+export default function Connect({ launch, invitation: link }: { launch?: Launch; invitation?: AgentInvite | null }) {
+  const [issued, showInvite] = useState<AgentInvite>();
+  const current = useRef<AgentInvite | undefined>(undefined);
+  const [redeem, useLink] = useState(link);
+  const [linkLabel, labelLink] = useState("Copy private invitation");
+  function revoke() {
+    current.current = undefined;
+    showInvite(undefined);
+    labelLink("Copy private invitation");
+  }
+  useEffect(()=>{
+    if (!issued) return;
+    const timer = window.setTimeout(revoke, Math.max(0, issued.until-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[issued]);
+  const [role, setRole] = useState<Role>(link?"AI Agent":"Human"),
+    [address, setAddress] = useState(link?.id ?? ""),
     [password, setPassword] = useState(""),
     [token, setToken] = useState(""),
     [text, setText] = useState("");
@@ -182,6 +197,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
     register().then(id=>{if(alive)rotate({id,secret:""})}).catch(()=>{if(alive)setNotice("Device registration failed. Check your network and site storage, then reload.")});
     return ()=>{alive=false};
   },[]);
+  useEffect(()=>{
+    if (link !== undefined && !activeSession.current) {
+      useLink(link);
+      setAddress(link?.id ?? "");
+      setRole("AI Agent");
+    }
+  },[link]);
   const displayNameField = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(() => {
     if (window.remoq?.name) return window.remoq.name;
@@ -266,12 +288,18 @@ export default function Connect({ launch }: { launch?: Launch }) {
     return () => { done = true; clearTimeout(timer); };
   }, [statsOpen, linked, paused]);
   incoming.current=()=>{
-    if(activeSession.current||active||!mine.id||updating||settings)return false;
+    if(activeSession.current||active||!mine.id||updating||settings||redeem!==undefined)return false;
     start(true);
     return true;
   };
   function start(host: boolean, initial?: Launch, target=address) {
     if (updating || renaming) return;
+    const invite = host ? current.current : redeem;
+    if (!host && (invite === null || (invite && (target!==invite.id || role!=="AI Agent" || Date.now()>=invite.until)))) {
+      setNotice("Invitation expired or invalid. Ask for a new link.");
+      return;
+    }
+    if (!host && current.current) revoke();
     if(auto&&!host&&target===mine.id){setNotice("Enter the other device’s ID.");return;}
     let server: RTCIceServer | undefined;
     if (relay.current?.open) {
@@ -309,6 +337,12 @@ export default function Connect({ launch }: { launch?: Launch }) {
       server,
       !host && forceRelay,
       host && visible,
+      invite || undefined,
+      host && invite ? () => {
+        if (current.current !== invite || Date.now() >= invite.until) return false;
+        revoke();
+        return true;
+      } : undefined,
     );
     publish(false);
     session.current = instance;
@@ -499,12 +533,17 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 start(false);
               }}
             >
-              <h3>Connect to someone</h3>
+              <h3>{redeem ? "Join by invitation" : "Connect to someone"}</h3>
+              {redeem!==undefined && <>
+                <p role="status">{redeem ? "Single-use AI Agent invitation. The host must approve access." : "Invalid or expired invitation. Ask for a new link."}</p>
+                <button type="button" onClick={()=>{useLink(undefined);setAddress("");}}>Discard invitation</button>
+              </>}
               <div className="modes">
                 {(["Human", "AI Agent"] as Role[]).map((r, i) => (
                   <button
                     key={r}
                     type="button"
+                    disabled={redeem!==undefined}
                     onClick={() => setRole(r)}
                     aria-pressed={role === r}
                   >
@@ -519,6 +558,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   required
                   autoComplete="off"
                   spellCheck={false}
+                  readOnly={redeem!==undefined}
                   value={address}
                   placeholder="123 456 789"
                   onChange={(e) =>
@@ -552,7 +592,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 Connect is waiting for discovery. Your ID has not changed.
                 {!allowRelay && " This build has no HTTPS fallback. Changing the host ID or guest role will not help."}
               </p>}
-              <button disabled={updating || renaming || !mine.id} className="cta">
+              <button disabled={updating || renaming || !mine.id || redeem===null} className="cta">
                 Connect <ArrowUpRight />
               </button>
               <p>
@@ -597,6 +637,23 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 {auto?"Keep Connect open. Share your ID and accept only requests you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}{" "}
                 Verify the caller separately.
               </p>
+              {auto && directOnly && mine.id && redeem===undefined &&
+                <section className="agent-invite">
+                  <h4>Temporary AI invitation</h4>
+                  <p>Direct WebRTC required. Send the link privately. One verified request uses it, even if you deny access.</p>
+                  {!issued ? <button type="button" onClick={()=>{
+                    current.current = issue(mine.id);
+                    showInvite(current.current);
+                  }}>Create five-minute invitation</button> : <>
+                    <p>Expires at {new Date(issued.until).toLocaleTimeString()}. Keep this panel open.</p>
+                    <button type="button" onClick={async()=>{
+                      if (issued!==current.current || Date.now()>=issued.until) return revoke();
+                      try {await navigator.clipboard.writeText(inviteURL(issued));labelLink("Copied");}
+                      catch {labelLink("Copy failed. Allow clipboard access and retry");}
+                    }}>{linkLabel}</button>
+                    <button type="button" onClick={revoke}>Revoke invitation</button>
+                  </>}
+                </section>}
               <LocalAgent />
               {!auto && location.hostname === "127.0.0.1" &&
                 document.documentElement.dataset.panel !== "local" && (
@@ -733,6 +790,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             >
               <small>{state.role} requests access</small>{state.peerId && <p>Device {state.peerId} · Name unverified</p>}
               {state.peerId && <button onClick={()=>session.current?.block()}>Deny and block device</button>}
+              {state.invited && <p>One-time invitation verified. Check the guest name before accepting.</p>}
               {state.relayed && <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>

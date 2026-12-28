@@ -167,12 +167,57 @@ const assert = require("node:assert/strict");
     assert.notEqual(host, guest);
     const click = (p, name) =>
       p.getByRole("button", { name, exact: true }).click();
-    for (const role of ["Human", "AI Agent"]) {
+    const testLink=process.env.INVITE==="1";
+    const create=async()=>{
+      await h.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
+        writeText:async s=>{window.copiedLink=s}
+      }}));
+      await click(h,"Create five-minute invitation");
+      await click(h,"Copy private invitation");
+      await h.getByText("Copied",{exact:true}).waitFor();
+      const hash=await h.evaluate(()=>new URL(window.copiedLink).hash);
+      assert.ok(hash.startsWith("#invite/"+host+"/"));
+      return hash;
+    };
+    const join=async hash=>{
+      await g.evaluate(v=>{location.hash=v},hash);
+      await g.getByText("Join by invitation",{exact:true}).waitFor();
+      await g.waitForFunction(()=>location.hash==="#connect");
+      assert.equal(await g.getByLabel("Connection ID",{exact:true}).inputValue(),host);
+      await click(g,"Connect");
+    };
+    const rejected=async hash=>{
+      await join(hash);
+      await g.getByText("Join by invitation",{exact:true}).waitFor();
+      await h.getByLabel("Your ID",{exact:true}).waitFor();
+      assert.equal(await h.evaluate(()=>window.captures),0);
+      await click(g,"Discard invitation");
+      await g.waitForTimeout(1800);
+    };
+    if(testLink){
+      const first=await create();
+      await click(h,"Revoke invitation");
+      await rejected(first);
+      const second=await create();
+      await rejected(second.slice(0,-1)+(second.endsWith("0")?"1":"0"));
+      await join(second);
+      await h.getByText(/One-time invitation verified/).waitFor();
+      await click(h,"Deny");
+      await g.getByText("Join by invitation",{exact:true}).waitFor();
+      await click(g,"Discard invitation");
+      await g.waitForTimeout(1800);
+      await rejected(second);
+      console.log("Revocation, tampering, denial and replay rejected before capture");
+    }
+    for (const role of testLink?["AI Agent"]:["Human", "AI Agent"]) {
+      if(testLink)await join(await create());
+      else {
       await click(g, role);
       await g
         .getByLabel("Connection ID", { exact: true })
         .fill(host.match(/.../g).join(" "));
       await click(g, "Connect");
+      }
       await h.getByText(role + " requests access").waitFor();
       await h.getByText("Device " + guest, { exact: false }).waitFor();
       assert.equal(await h.evaluate(() => window.captures), 0);

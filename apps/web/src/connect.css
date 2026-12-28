@@ -354,3 +354,7 @@ html[data-panel] .connect form {
 }
 .connect .local-agent textarea { font: 13px/1.5 monospace; resize: vertical; }
 .connect .local-agent [role=status] { margin-left: 8px; }
+
+.connect .agent-invite { margin: 18px 0; border-top: 1px solid #364139; padding-top: 16px; }
+.connect .agent-invite h4 { margin: 0; color: #c5ff78; font-size: 16px; }
+.connect .agent-invite button { margin: 6px 8px 0 0; }
