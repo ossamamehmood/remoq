@@ -58,7 +58,7 @@ jobs:
           docker build -t remoq-compatibility -f transport/Dockerfile .
           cid=$(docker run --rm --read-only --cap-drop ALL -d -p 127.0.0.1:9080:9080 -e REMOQ_ORIGINS=http://127.0.0.1:5194 remoq-compatibility)
           trap 'docker stop "$cid" >/dev/null' EXIT
-          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:9080/health
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:9080/health
           node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 > /dev/null &
           npm run build
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
