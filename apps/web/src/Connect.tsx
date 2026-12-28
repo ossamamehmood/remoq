@@ -1,6 +1,6 @@
 import {contacts,save,type Device} from "./devices";
 import DirectorySetup from "./DirectorySetup";
-import {availability,register,service,allowRelay,selfHosted} from "./registry";
+import {publicPairing,listenPublic,resetPublicId,availability,register,service,allowRelay,selfHosted} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Monitor,
@@ -103,20 +103,24 @@ export default function Connect({ launch }: { launch?: Launch }) {
     }
   }
   useEffect(() => {
-    if (!window.remoq || (state && state.status !== "closed")) return;
+    if (state && state.status !== "closed") return;
     activeSession.current = false;
+    if(!window.remoq)return;
     void check();
     const timer = setInterval(check, 6 * 60 * 60 * 1000);
     return () => clearInterval(timer);
   }, [state?.status]);
   const managed=!launch && !import.meta.env.VITE_SIGNAL_HOST;
+  const auto=managed && publicPairing;
+  const incoming=useRef(()=>false);
+  const [offline,setOffline]=useState("Getting your ID…");
   const directOnly = managed && !allowRelay;
   const [mine, rotate] = useState(()=>managed?{id:"",secret:""}:invitation());
   const [visible,publish]=useState(false);
   const [available,online]=useState(new Map<string,string>());
   const [devices,list]=useState<Device[]>([]);
   useEffect(()=>{
-    if(!managed||!service)return;
+    if(!managed||(!service&&!auto))return;
     const refresh=()=>{try{list(contacts())}catch{setNotice("Local device history is unavailable.")}};
     refresh();
     window.addEventListener("remoq-devices",refresh);
@@ -137,6 +141,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   }
   useEffect(()=>{
     if(!managed)return;
+    if(auto)return listenPublic((id,error)=>{rotate({id,secret:""});setOffline(error)},()=>incoming.current());
     if(!service){setNotice("This build needs an independent connection service.");return;}
     let alive=true;
     register().then(id=>{if(alive)rotate({id,secret:""})}).catch(()=>{if(alive)setNotice("Device registration failed. Check your network and site storage, then reload.")});
@@ -145,7 +150,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const displayNameField = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(() => {
     if (window.remoq?.name) return window.remoq.name;
-    try { return managed ? sessionStorage.getItem("remoq.displayName") ?? "" : ""; }
+    try { return managed ? sessionStorage.getItem("remoq.displayName") ?? (auto?"Browser guest":"") : ""; }
     catch { return ""; }
   });
   const [grant, permission] = useState(false);
@@ -225,8 +230,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
     void sample();
     return () => { done = true; clearTimeout(timer); };
   }, [statsOpen, linked, paused]);
+  incoming.current=()=>{
+    if(activeSession.current||active||!mine.id||updating||settings||busy.current)return false;
+    start(true);
+    return true;
+  };
   function start(host: boolean, initial?: Launch, target=address) {
     if (updating || renaming) return;
+    if(auto&&!host&&target===mine.id){setNotice("Enter the other device’s ID.");return;}
     let server: RTCIceServer | undefined;
     if (relay.current?.open) {
       const [url, user, key] = relay.current.querySelectorAll("input");
@@ -381,7 +392,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       </button>
     </div>
   );
-  if (selfHosted && !active && (!service || settings)) return (
+  if (selfHosted && !active && settings) return (
     <section className="connect">{updateControls}<DirectorySetup /></section>
   );
   if (launch && !active)
@@ -403,7 +414,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             {native ? "Remoq / Desktop" : "Attended sessions · WebRTC"}
           </small>
           {updateControls}
-          {selfHosted && <button type="button" disabled={updating || renaming} onClick={()=>showSettings(true)}>Change directory · {new URL(service).host}</button>}
+          {selfHosted && service && <button type="button" disabled={updating || renaming} onClick={()=>showSettings(true)}>Change directory · {new URL(service).host}</button>}
           <h2>Connect by ID.</h2>
           {!managed && <p>Legacy pairing · use only with a matching older client.</p>}
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
@@ -427,7 +438,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {directOnly ? <p className="route-note"><strong>Direct only</strong> · The directory connects your IDs. Video and input travel between devices. Both networks must allow WebRTC.</p> : <details ref={relay} className="relay">
+          {directOnly ? <p className="route-note"><strong>Direct only</strong> · Your ID lets others request access. Video and input travel between devices. Both networks must allow WebRTC.</p> : <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {
@@ -513,7 +524,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {managed && devices.length>0 && <section className="device-list">
                 <h4>Recent desktops</h4>
                 <small>Names are self-reported. Every request needs approval. No screen previews are saved.</small>
-                {devices.some(d=>!d.blocked) && <button type="button" onClick={refreshDevices} disabled={checkingDevices || !mine.id}>
+                {!auto && devices.some(d=>!d.blocked) && <button type="button" onClick={refreshDevices} disabled={checkingDevices || !mine.id}>
                   {checkingDevices ? "Checking…" : "Check availability"}
                 </button>}
                 {devices.map(d=><div key={d.key}>
@@ -540,14 +551,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
             <div className="hostbox">
               <ShieldCheck />
               <h3>Share your screen</h3>
-              {managed && devices.some(d=>d.favorite) && <label className="permission"><input type="checkbox" checked={visible} onChange={e=>publish(e.target.checked)}/>Show availability to favorites for this invitation</label>}
-              {detail("Your ID", mine.id)}
+              {managed && !auto && devices.some(d=>d.favorite) && <label className="permission"><input type="checkbox" checked={visible} onChange={e=>publish(e.target.checked)}/>Show availability to favorites for this invitation</label>}
+              {auto && !mine.id?<p role="status">{offline}</p>:detail("Your ID", mine.id)}
               {!managed && detail("Your invitation password", mine.secret)}
               <p>
-                This ID is offline until you click Start invitation. Wait for Private invitation before sharing.
+                {auto?"Keep Connect open. Share your ID and accept only requests you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}
                 Verify the caller separately.
               </p>
-              {location.hostname === "127.0.0.1" &&
+              {!auto && location.hostname === "127.0.0.1" &&
                 document.documentElement.dataset.panel !== "local" && (
                   <details>
                     <summary>Optional local input companion</summary>
@@ -569,14 +580,17 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   </details>
                 )}
               <div className="actions">
-                <button className="cta" disabled={updating || renaming || !mine.id} onClick={() => start(true)}>
+                {auto?<details><summary>Advanced</summary>
+                  <button onClick={resetPublicId}>Reset my ID</button>
+                  {selfHosted && <button onClick={()=>showSettings(true)}>Use private directory</button>}
+                </details>:<><button className="cta" disabled={updating || renaming || !mine.id} onClick={() => start(true)}>
                   Start invitation
                 </button>
                 {managed ? <details><summary>Change ID</summary>
                   <label>New nine-digit ID<input inputMode="numeric" maxLength={9} value={custom} onChange={e=>edit(e.target.value.replace(/[^0-9]/g,""))}/></label>
                   <p>Changing your ID releases the old number. It does not change the device key.</p>
                   <button type="button" disabled={custom.length!==9 || !mine.id || renaming} onClick={()=>changeId(custom)}>Save ID</button>
-                  <button type="button" disabled={!mine.id || renaming} onClick={()=>changeId("")}>Reset to random ID</button></details> : <button onClick={() => rotate(invitation())}>New ID</button>}
+                  <button type="button" disabled={!mine.id || renaming} onClick={()=>changeId("")}>Reset to random ID</button></details> : <button onClick={() => rotate(invitation())}>New ID</button>}</>}
               </div>
               <p>
                 {native
@@ -586,7 +600,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses a device directory and Google and Cloudflare STUN. These services and the other participant may see your network address. {directOnly ? "No relay fallback. An ID requests access. Each connection needs your approval." : "When a direct route fails, an independent encrypted relay may carry the stream and see network metadata."}
+            Pairing uses {auto?"PeerJS discovery":"a device directory"} and Google and Cloudflare STUN. These services and the other participant may see your network address. {directOnly ? "No relay fallback. An ID requests access. Each connection needs your approval." : "When a direct route fails, an independent encrypted relay may carry the stream and see network metadata."}
           </p>
         </>
       ) : (
@@ -649,7 +663,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           )}
           {host && state.status === "waiting" && (
             <div className="hostbox">
-              <h3>Private invitation</h3>
+              <h3>{auto?"Incoming connection":"Private invitation"}</h3>
               {detail("Your ID", state.id)}
               {!managed && detail("One-time password", state.secret)}
             </div>

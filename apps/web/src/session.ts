@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {contacts,remember} from "./devices";
-import {coordinate,allowRelay} from "./registry";
+import {coordinate,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 import type { DataConnection, Peer } from "peerjs";
@@ -205,7 +205,7 @@ export class Session {
     this.end(
       "Connection failed. Check the connection details, then create a new invitation.",
     );
-  private directory?:WebSocket;
+  private directory?:{send:(message:string)=>void;close:()=>void};
   private ticket="";
   private identity="";
   private room="";
@@ -230,6 +230,7 @@ export class Session {
         }
       }
     }
+    if(publicPairing)this.update({status:"waiting",message:"Verifying device…"});
     const known=this.host?contacts():[];
     const socket=this.directory=coordinate(this.host?"listen":"join",this.host?"":this.state.id,async m=>{
       if(this.expired()||this.state.started)return;
@@ -265,7 +266,7 @@ export class Session {
       }
     },()=>{
       if(!this.closed && !this.state.started && this.state.status!=="connecting")
-        this.end("Device unavailable. Check the ID, invitation and directory connection.");
+        this.end("Device unavailable. Check the ID and make sure both devices have Connect open.");
     },{
       visible:known.filter(d=>this.visible && d.favorite && !d.blocked).map(d=>d.key),
       blocked:known.filter(d=>d.blocked).map(d=>d.key),

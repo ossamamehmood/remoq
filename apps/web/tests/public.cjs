@@ -1,0 +1,127 @@
+const { chromium }=require("playwright");
+const assert=require("node:assert/strict");
+(async()=>{
+ const b=await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/chromium"});
+ const h=await b.newPage(),g=await b.newPage();
+ try{
+ for(const p of [h,g]){
+   p.setDefaultTimeout(35000);
+   p.on("pageerror",e=>console.error(e.message.slice(0,125)));
+   p.on("websocket",w=>console.log(new URL(w.url()).host));
+ }
+    await h.addInitScript(
+      ({ hd, browserOnly, variant }) => {
+        window.actions = [];
+        window.captures = 0;
+        if (!browserOnly)
+          window.remoq = {
+            name: "Test host",
+            checkUpdate: async () => "",
+            action() {},
+            prepare(v) {
+              window.control = v.control;
+              return 144;
+            },
+            sharing: async () => window.control,
+            input: (e) => window.actions.push(e),
+            pause() {},
+            end() {},
+          };
+        navigator.mediaDevices.getDisplayMedia = async (options) => {
+          window.requestRate = options.video.frameRate;
+          window.captures++;
+          const c = document.createElement("canvas");
+          c.width = hd ? 1920 : 800;
+          c.height = hd ? 1080 : 450;
+          const ctx = c.getContext("2d", {
+            willReadFrequently: variant === "cpu",
+          });
+          window.processed = 0;
+          window.resets = 0;
+          const replace = RTCRtpSender.prototype.replaceTrack;
+          if (window.captures === 1)
+            RTCRtpSender.prototype.replaceTrack = function (track) {
+              if (track) window.resets++;
+              return replace.call(this, track);
+            };
+          window.draws = 0;
+          const t = setInterval(
+            () => {
+              if (track.readyState === "ended") {
+                clearInterval(t);
+                return;
+              }
+              window.draws++;
+              ctx.fillStyle = "#bcff55";
+              ctx.fillRect(0, 0, c.width, c.height);
+              if (hd) {
+                const x = Math.floor(performance.now() / 3) % c.width;
+                ctx.fillStyle = "#3a52ff";
+                ctx.fillRect(x, 100, 250, 900);
+                ctx.fillStyle = "#141619";
+                for (let y = 100; y < 1050; y += 32)
+                  ctx.fillText("Remoq test motion " + y, (x + y) % 1700, y);
+              }
+              ctx.fillStyle = "black";
+              ctx.fillText(String(Date.now()), 100, 100);
+            },
+            hd ? 33 : 70,
+          );
+          const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
+          const track = stream.getVideoTracks()[0];
+          track.getSettings = () => (
+            window.processed++,
+            {
+              displaySurface: browserOnly ? "browser" : "monitor",
+              width: c.width,
+              height: c.height,
+            }
+          );
+          return stream;
+        };
+      },
+      {
+        variant: process.env.STARTUP,
+        hd: !!process.env.SOAK_SECONDS,
+        browserOnly: !!process.env.BROWSER_HOST,
+      },
+    );
+ const url="http://127.0.0.1:5194/#connect";
+ async function load(p){
+   await p.goto(url);
+   assert.equal(await p.locator('input[type=password]').count(),0);
+   const id=await p.getByLabel("Your ID",{exact:true}).inputValue();
+   assert.match(id,/^\d{9}$/);
+   return id;
+ }
+ const [host,guest]=await Promise.all([load(h),load(g)]);
+ assert.notEqual(host,guest);
+ const click=(p,name)=>p.getByRole("button",{name,exact:true}).click();
+ for(const role of ["Human","AI Agent"]){
+   await click(g,role);
+   await g.getByLabel("Connection ID",{exact:true}).fill(host.match(/.../g).join(" "));
+   await click(g,"Connect");
+   await h.getByText(role+" requests access").waitFor();
+   await h.getByText("Device "+guest,{exact:false}).waitFor();
+   assert.equal(await h.evaluate(()=>window.captures),0);
+   if(role==="Human"){
+     await click(h,"Deny");
+     await g.getByLabel("Connection ID",{exact:true}).waitFor();
+     await g.waitForTimeout(1700);
+     continue;
+   }
+   if(!process.env.BROWSER_HOST)await h.getByLabel("Allow mouse and keyboard control").check();
+   await click(h,"Accept");
+   await g.waitForFunction(()=>document.querySelector("video")?.videoWidth>0);
+   await g.locator("video").click();
+   await g.keyboard.press("a");
+   if(!process.env.BROWSER_HOST)await h.waitForFunction(()=>window.actions.some(e=>e.op==="button")&&window.actions.some(e=>e.op==="key"));
+   else assert.equal(await h.evaluate(()=>window.actions.length),0);
+   await g.keyboard.press("Control+Shift+x");
+   await h.getByLabel("Connection ID",{exact:true}).waitFor();
+   assert.equal(await h.getByLabel("Your ID",{exact:true}).inputValue(),host);
+ }
+ console.log("Nine-digit IDs, deny, retry, AI approval, video, permissions and disconnect passed.");
+ }catch(e){for(const p of [h,g])console.error((await p.innerText("body")).replace(/\d{9}/g,"ID").slice(-670));throw e}
+ finally{await b.close()}
+})();

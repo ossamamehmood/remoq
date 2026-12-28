@@ -1,3 +1,4 @@
+import {listen,pairPublic} from "./public";
 // The configured directory is trusted for ID assignment. A device key stays
 // local. Each connection uses a new exchange key and a fresh server challenge.
 import { transportOrigin } from "../transport/origin.mjs";
@@ -21,7 +22,7 @@ const configured = selfHosted ? savedDirectory() : transportOrigin(import.meta.e
 if (selfHosted) {
   const policy = document.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
-  policy.content = "connect-src " + (configured || "'none'");
+  policy.content = "connect-src " + (configured || "wss://0.peerjs.com https://0.peerjs.com");
   document.head.appendChild(policy);
 }
 const standalone = import.meta.env.VITE_REMOQ_DIRECT_SITE === "1";
@@ -29,6 +30,20 @@ const expected = location.origin.replace(/^http/, "ws");
 export const service = standalone
   ? (!allowRelay && configured === expected ? configured : "")
   : (configured && new URL(configured).host !== location.host ? configured : "");
+export const publicPairing = !standalone && !configured && !allowRelay && !import.meta.env.VITE_SIGNAL_HOST;
+const scope=service||"public-direct-v1";
+export function resetPublicId(){
+  if(!publicPairing || !confirm("Replace your ID? Anyone with the old ID will need your new number."))return;
+  const open=indexedDB.open("remoq-devices",1);
+  open.onsuccess=()=>{
+    const tx=open.result.transaction("keys","readwrite");
+    tx.objectStore("keys").delete(scope);
+    tx.oncomplete=()=>location.reload();
+  };
+}
+export function listenPublic(status:(id:string,error:string)=>void,incoming:()=>boolean){
+  return listen(cached??=device(),status,incoming);
+}
 const encode = (data: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(data)));
 const decode = (str: string) =>
@@ -51,9 +66,9 @@ async function device() {
       const db = open.result,
         tx = db.transaction("keys", "readwrite"),
         store = tx.objectStore("keys");
-      const read = store.get(service);
+      const read = store.get(scope);
       read.onsuccess = () => {
-        if (!read.result) store.add(keys, service);
+        if (!read.result) store.add(keys, scope);
       };
       tx.oncomplete = () => {
         db.close();
@@ -67,7 +82,7 @@ async function device() {
   });
 }
 type Operation = "register" | "rename" | "listen" | "join" | "presence";
-type EventData = {
+export type EventData = {
   available?: [string, string][];
   id?: string;
   listening?: string;
@@ -86,6 +101,7 @@ export function coordinate(
   lost: () => void,
   policy?: { visible: string[]; blocked: string[] },
 ) {
+  if(publicPairing && (op==="listen"||op==="join"))return pairPublic(cached??=device(),op==="listen",target,onData,lost);
   if (!service) throw Error("Independent transport is not configured");
   const socket = new WebSocket(service + "/signal");
   const local = crypto.subtle.generateKey(agreement, false, ["deriveBits"]);

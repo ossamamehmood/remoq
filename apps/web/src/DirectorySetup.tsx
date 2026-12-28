@@ -26,7 +26,8 @@ export default function DirectorySetup() {
       <label className="permission"><input type="checkbox" required />I trust this directory to identify devices and route requests.</label>
       {error && <p role="alert">{error}</p>}
       <button className="cta">Save and connect</button>
-      {service && <button type="button" onClick={()=>location.reload()}>Cancel</button>}
+      <button type="button" onClick={()=>location.reload()}>Cancel</button>
+      {service && <button type="button" onClick={()=>{localStorage.removeItem(directoryKey);location.reload()}}>Use public ID</button>}
       <p>Changing directories switches your device ID and recent connections. Each grant still requires approval.</p>
     </form>
   </div>;
