@@ -12,6 +12,8 @@
 
 ## Direct connections in the development build
 
+[Run the standalone Connect page and ID directory](deploy/transport/DIRECT.md) on one independent host. This deployment serves the same viewer for people and browser agents and disables relay traffic.
+
 Both desktop and browser guests can request a host by its nine-digit ID. An ID alone never grants access. Start an invitation on the host, verify the named guest and approve the specific session. **Recent desktops** stores names and device keys locally without screen images. Requesting a previous desktop still requires approval.
 
 The default build uses [an independent directory](docs/week2/HOSTING.md) for IDs and signaling. Once connected, video and input travel over WebRTC between the participants. No media relay runs by default. Networks that block direct WebRTC cannot use this mode. See [agent setup and limits](docs/sessions/README.md#browser-agents-and-recent-desktops).

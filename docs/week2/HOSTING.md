@@ -10,6 +10,8 @@ A relay consumes approximately 2.25 GB of outgoing traffic per hour at 5 Mbps, p
 
 ## Direct-only deployment (default)
 
+[Run the standalone Connect page and ID directory](../../deploy/transport/DIRECT.md) on one independent host. This deployment serves the same viewer for people and browser agents and disables relay traffic.
+
 A public ID still requires a reachable directory with persistent storage and a stable HTTPS/WSS origin. One small independent host can handle signaling. No media service, video storage or relay bandwidth is needed for direct sessions. Keep both relay flags unset. The directory rejects WebSocket upgrades to /relay and issues no relay leases. Clients reject remote TURN candidates and do not open compatibility sockets. This does not govern underlying VPN routing. Static website downloads, device registration, STUN and invitation messages still use some network capacity.
 
 For restricted-network testing only, opt into relay traffic with `VITE_REMOQ_ALLOW_RELAY=1` at build time on both clients and `REMOQ_ALLOW_RELAY=1` on the independent server. This can consume significant bandwidth. The production rollout guard still applies. Use separate builds and a private origin for relay tests.

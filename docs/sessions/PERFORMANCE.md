@@ -12,7 +12,7 @@ On the web or a desktop running Remoq 1.6, join a session and open **Connection 
 
 The web entry loads the connection interface on demand. The setup iframe uses native lazy loading and the launch film waits for playback. The connection panel reads WebRTC reports only on request, keeping selected numeric values in memory. A single sample completes before another is scheduled.
 
-The viewer combines high-frequency pointer movement and retains the last sample. Clicks and scrolls bypass that queue. The session still terminates when input exceeds the existing transport buffer limit.
+The viewer sends pointer movement immediately when the input channel is clear. During a backlog it keeps the most recent pending position and drops obsolete movement. Clicks and scrolls bypass that queue. The session still terminates when input exceeds the existing transport buffer limit.
 
 ## Reproduce checks
 

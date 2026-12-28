@@ -1,5 +1,13 @@
 # Week 2 transport verification
 
+## Standalone viewer and directory
+
+[Run 52225614443](https://github.com/ossamamehmood/remoq/actions/runs/52225614443/job/161501414604) served the dedicated Connect page and the ID directory on one loopback origin. Registration made no off-site HTTP or WebSocket requests. The page revalidated from cache and the device ID survived a directory process restart. Relay upgrades and a Vercel frontend origin were refused. Device-to-device negotiation still uses STUN.
+
+The simulated desktop and browser-host suites recorded 85,575 and 85,276 combined signaling bytes respectively, with zero relay bytes in both. Both roles passed the consent checks. Only the simulated desktop granted input. A separate 17.8-second 1080p trial requested 120 Hz, decoded 78.6 FPS and observed 45.8 video callbacks per second. Median frame age was 41 ms. Key-to-video latency was 60 / 91 / 92 ms at p50 / p95 / p99 across 100 sequential inputs. The browser and host ran on the same runner. These are not physical display measurements or public internet results.
+
+An [additional run on main](https://github.com/ossamamehmood/remoq/actions/runs/52195183368/job/161403888201) of the earlier 120 Hz experiment decoded 69.9 FPS with 43.5 callbacks/s and 71 ms median key-to-video delay. A higher capture request cannot guarantee lower delay.
+
 ## Direct-only development build
 
 [Run 52170349567](https://github.com/ossamamehmood/remoq/actions/runs/52170349567/job/161323791737) exercised revision a2e9189 with two Chromium contexts on one GitHub Linux runner. Both direct tests used moving synthetic 1920 × 1080 content, 100 sequential key acknowledgements encoded into video and no relay. The client measured frame callbacks and decoded RTP frames separately. Neither count measures a physical display.

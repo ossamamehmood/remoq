@@ -31,7 +31,7 @@ No source imported. GitHub metadata snapshot below gives stars / forks and lates
     Live → pause on loss → same authorized pair plus fresh frame → live
     Deny, stop, permission loss or failed authentication → closed
 
-Vercel serves static assets only. A self-hosted Node service with persistent SQLite storage handles enrollment and bounded signaling. TLS and a trusted registry bind IDs to device keys. The operator must protect this registry from key substitution. No public directory. Names are self-reported. A device key cannot grant remote access. Local consent remains mandatory. Keep the working release intact until the new service is provisioned. Do not use another project's public relay.
+The independent Connect page needs no Vercel assets or functions. The separate marketing site can still serve static assets. A self-hosted Node service with persistent SQLite storage handles enrollment and bounded signaling. TLS and a trusted registry bind IDs to device keys. The operator must protect this registry from key substitution. No public directory. Names are self-reported. A device key cannot grant remote access. Local consent remains mandatory. Keep the working release intact until the new service is provisioned. Do not use another project's public relay.
 
 ## Cost and gates
 
