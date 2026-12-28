@@ -76,7 +76,7 @@ async function run() {
         return stream;
       };
     }, requestedHz);
-    const url = "http://127.0.0.1:" + (legacy ? 5178 : 5194) + "/#connect";
+    const url = process.env.TEST_WEB || "http://127.0.0.1:" + (legacy ? 5178 : 5194) + "/#connect";
     await Promise.all([h.goto(url), g.goto(url)]);
     await click(h, "Start invitation");
     await h.getByText("Private invitation").waitFor();

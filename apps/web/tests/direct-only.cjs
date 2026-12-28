@@ -2,9 +2,9 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const WebSocket = require("ws");
-const url = "http://127.0.0.1:5194/#connect";
+const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
 async function run() {
-  const relay = new WebSocket("ws://127.0.0.1:9080/relay", { origin: new URL(url).origin });
+  const relay = new WebSocket((process.env.VITE_REMOQ_ORIGIN || "ws://127.0.0.1:9080") + "/relay", { origin: new URL(url).origin });
   await new Promise((resolve, reject) => {
     relay.once("open", () => reject(Error("Relay endpoint should be closed")));
     relay.once("error", resolve);

@@ -3,8 +3,11 @@
 import { transportOrigin } from "../transport/origin.mjs";
 export const allowRelay = import.meta.env.VITE_REMOQ_ALLOW_RELAY === "1";
 const configured = transportOrigin(import.meta.env.VITE_REMOQ_ORIGIN);
-export const service =
-  configured && new URL(configured).host !== location.host ? configured : "";
+const standalone = import.meta.env.VITE_REMOQ_DIRECT_SITE === "1";
+const expected = location.origin.replace(/^http/, "ws");
+export const service = standalone
+  ? (!allowRelay && configured === expected ? configured : "")
+  : (configured && new URL(configured).host !== location.host ? configured : "");
 const encode = (data: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(data)));
 const decode = (str: string) =>

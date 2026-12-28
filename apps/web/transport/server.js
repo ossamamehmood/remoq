@@ -1,6 +1,7 @@
 // Single-process registry and transport. Put a TLS terminator on this host.
 // Never forward this service through the website or a serverless function.
 import http from "node:http";
+import { directSite } from "./site.js";
 import { DatabaseSync } from "node:sqlite";
 import {
   randomBytes,
@@ -17,9 +18,11 @@ import { attachRelay } from "./relay.js";
 if (process.env.VERCEL) throw Error("Independent host required");
 const local = process.env.REMOQ_TEST === "1";
 const relayEnabled = process.env.REMOQ_ALLOW_RELAY === "1";
+const site = process.env.REMOQ_DIRECT_SITE === "1" ? directSite(local) : null;
+if (site && relayEnabled) throw Error("The direct site cannot relay media");
 const key =
   process.env.REMOQ_SERVICE_KEY ||
-  (local ? randomBytes(32).toString("hex") : "");
+  (local || !relayEnabled ? randomBytes(32).toString("hex") : "");
 if (!/^[a-f0-9]{64}$/.test(key))
   throw Error("Set a private 32-byte hex REMOQ_SERVICE_KEY");
 process.umask(0o077);
@@ -53,6 +56,7 @@ setInterval(() => {
   for (const [k, v] of limits) if (v.until <= Date.now()) limits.delete(k);
 }, 60000).unref();
 const server = http.createServer((req, res) => {
+  if (site && req.url === "/") return site.serve(req, res);
   res.writeHead(req.url === "/health" ? 204 : 404);
   res.end();
 });
@@ -88,9 +92,9 @@ const media = attachRelay(
 );
 const origins = new Set([
   "file://",
-  ...(process.env.REMOQ_ORIGINS || "https://remoq.vercel.app").split(","),
+  ...(site ? [site.origin] : (process.env.REMOQ_ORIGINS || "https://remoq.vercel.app").split(",")),
 ]);
-if (local)
+if (local && !site)
   for (const port of [5194, 5178]) origins.add("http://127.0.0.1:" + port);
 server.on("upgrade", (req, socket, head) => {
   const target =
@@ -104,7 +108,7 @@ server.on("upgrade", (req, socket, head) => {
     !target ||
     (!origins.has(req.headers.origin) &&
       !(
-        process.env.REMOQ_REVIEWED_HOST === "1" &&
+        !site && process.env.REMOQ_REVIEWED_HOST === "1" &&
         /^http:\/\/127\.0\.0\.1:[0-9]{4,5}$/.test(req.headers.origin)
       )) ||
     target.clients.size >= 256 ||

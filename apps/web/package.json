@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:direct": "node build-direct.mjs",
     "build:desktop": "vite build --config desktop.config.ts",
     "preview": "vite preview",
     "host": "node host.mjs"

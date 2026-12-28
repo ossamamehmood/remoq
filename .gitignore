@@ -37,3 +37,4 @@ remoq-identity.json
 /Remoq-macOS-universal/
 /apps/native/panel.html
 remoq.sqlite*
+/apps/web/direct-build/

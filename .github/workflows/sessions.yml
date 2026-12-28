@@ -1,7 +1,7 @@
 name: Attended desktop tests
 on:
   push:
-    branches: [main, native-sessions, week2-transport, direct-performance]
+    branches: [main, native-sessions, week2-transport, direct-performance, direct-site]
     paths-ignore: ["**/*.md"]
     tags: ['v*']
   workflow_dispatch:
@@ -54,6 +54,35 @@ jobs:
           sleep 1
           CHROME=/usr/bin/google-chrome FORCE_RELAY=1 TEST_WEB=http://127.0.0.1:5178/#connect node tests/relay.cjs
           REMOQ_DURATION_TEST=0 FORCE_RELAY=1 timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+  independent-viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_ORIGIN: ws://127.0.0.1:9081
+      CHROME: /usr/bin/google-chrome
+      DIRECT: "1"
+      REMOQ_TEST: "1"
+      TEST_WEB: http://127.0.0.1:9081/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          npm run build:direct
+          node tests/site.cjs
+          REMOQ_DIRECT_SITE=1 PORT=9081 node transport/server.js &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:9081/health
+          node tests/direct-only.cjs
+          node tests/registered.cjs
+          BROWSER_HOST=1 node tests/registered.cjs
+          SOURCE_HZ=120 node tests/performance.cjs
   direct-only:
     runs-on: ubuntu-latest
     timeout-minutes: 8

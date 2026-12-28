@@ -816,6 +816,9 @@ export class Session {
     return [...new Set(values)];
   }
 
+  movePending() {
+    return (this.channel?.bufferedAmount ?? 0) > 0;
+  }
   transmit(event: object) {
     if (
       this.host ||

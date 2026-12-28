@@ -51,7 +51,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
     options,
   );
   video.addEventListener("pointercancel", reset, options);
-  // Keep only the newest sample and read layout once per rendered frame.
+  // Send the first move immediately, then coalesce bursts to their latest position.
   // Buttons and wheel events carry their own coordinates and take precedence.
   function flush() {
     frame = 0;
@@ -63,7 +63,13 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
   }
   video.addEventListener("pointermove", (e) => {
     latest = e;
-    if (!frame) frame = requestAnimationFrame(flush);
+    if (!session.movePending()) {
+      if (frame) cancelAnimationFrame(frame);
+      flush();
+    } else if (!frame) {
+      // Do not let stale movement queue ahead of keys and clicks.
+      frame = requestAnimationFrame(flush);
+    }
   }, options);
   video.addEventListener(
     "wheel",
