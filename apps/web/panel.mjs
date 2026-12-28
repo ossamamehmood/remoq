@@ -1,10 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import {transportOrigin} from "./transport/origin.mjs";
+import {transportOrigin,releaseCompatibility} from "./transport/origin.mjs";
 const selfHosted = process.env.VITE_REMOQ_SELF_HOST === "1";
 if (selfHosted && (process.env.VITE_SIGNAL_HOST || process.env.VITE_REMOQ_ALLOW_RELAY === "1" || process.env.VITE_REMOQ_DIRECT_SITE === "1"))
   throw Error("Self-hosted desktop requires direct-only settings");
-const compatibility=transportOrigin(process.env.VITE_REMOQ_COMPATIBILITY, false);
+if(process.env.REMOQ_PACKAGE==="1" && process.env.VITE_REMOQ_COMPATIBILITY!==undefined && process.env.VITE_REMOQ_COMPATIBILITY!==releaseCompatibility)throw Error("Unexpected relay override in release package");
+const compatibility=transportOrigin(process.env.VITE_REMOQ_COMPATIBILITY ?? releaseCompatibility, false);
 if(compatibility && process.env.REMOQ_PACKAGE==="1")transportOrigin(compatibility,true);
 const transport=selfHosted ? "wss:" : transportOrigin(process.env.VITE_REMOQ_ORIGIN || (process.env.VITE_SIGNAL_HOST==="127.0.0.1"?"ws://127.0.0.1:9099":""),process.env.REMOQ_PACKAGE==="1");
 const direct = process.env.VITE_REMOQ_DIRECT_SITE === "1";

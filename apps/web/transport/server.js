@@ -24,7 +24,7 @@ const site = process.env.REMOQ_DIRECT_SITE === "1" ? directSite(local) : null;
 if (site && relayEnabled) throw Error("The direct site cannot relay media");
 const key =
   process.env.REMOQ_SERVICE_KEY ||
-  (local || !relayEnabled ? randomBytes(32).toString("hex") : "");
+  (local || publicIds || !relayEnabled ? randomBytes(32).toString("hex") : "");
 if (!/^[a-f0-9]{64}$/.test(key))
   throw Error("Set a private 32-byte hex REMOQ_SERVICE_KEY");
 process.umask(0o077);

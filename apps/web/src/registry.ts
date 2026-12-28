@@ -1,55 +1,89 @@
-import {listen,pairPublic,numberFor} from "./public";
+import { listen, pairPublic, numberFor } from "./public";
 // The configured directory is trusted for ID assignment. A device key stays
 // local. Each connection uses a new exchange key and a fresh server challenge.
-import { transportOrigin } from "../transport/origin.mjs";
+import { transportOrigin, releaseCompatibility } from "../transport/origin.mjs";
 const privateRelay = import.meta.env.VITE_REMOQ_ALLOW_RELAY === "1";
 export const selfHosted = import.meta.env.VITE_REMOQ_SELF_HOST === "1";
 export const directoryKey = "remoq.direct.directory";
-export function trustedEndpoint(value:string) {
+export function trustedEndpoint(value: string) {
   const url = new URL(value.trim());
-  if (url.protocol !== "https:" || url.username || url.password || url.href !== url.origin + "/")
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.href !== url.origin + "/"
+  )
     throw Error("Use an HTTPS origin");
   return transportOrigin(url.origin.replace(/^https:/, "wss:"), true);
 }
 function savedDirectory() {
   try {
     const value = localStorage.getItem(directoryKey);
-    if (value && trustedEndpoint(value.replace(/^wss:/, "https:")) === value) return value;
-  } catch { /* An invalid or absent choice must never start a connection. */ }
+    if (value && trustedEndpoint(value.replace(/^wss:/, "https:")) === value)
+      return value;
+  } catch {
+    /* An invalid or absent choice must never start a connection. */
+  }
   return "";
 }
-const configured = selfHosted ? savedDirectory() : transportOrigin(import.meta.env.VITE_REMOQ_ORIGIN);
+const configured = selfHosted
+  ? savedDirectory()
+  : transportOrigin(import.meta.env.VITE_REMOQ_ORIGIN);
 const standalone = import.meta.env.VITE_REMOQ_DIRECT_SITE === "1";
-export const publicPairing = !standalone && !configured && !privateRelay && !import.meta.env.VITE_SIGNAL_HOST;
+export const publicPairing =
+  !standalone &&
+  !configured &&
+  !privateRelay &&
+  !import.meta.env.VITE_SIGNAL_HOST;
 // Both clients ship with the same origin. Never infer it from the site serving the viewer.
-export const compatibility = publicPairing ? transportOrigin(import.meta.env.VITE_REMOQ_COMPATIBILITY) : "";
-if (compatibility && new URL(compatibility).host === location.host) throw Error("Independent relay required");
+export const compatibility = publicPairing
+  ? transportOrigin(
+      import.meta.env.VITE_REMOQ_COMPATIBILITY ?? releaseCompatibility,
+    )
+  : "";
+if (compatibility && new URL(compatibility).host === location.host)
+  throw Error("Independent relay required");
 export const allowRelay = privateRelay || !!compatibility;
 if (selfHosted) {
   const policy = document.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
-  policy.content = "connect-src " + (configured || "wss://0.peerjs.com https://0.peerjs.com "+compatibility);
+  policy.content =
+    "connect-src " +
+    (configured || "wss://0.peerjs.com https://0.peerjs.com " + compatibility);
   document.head.appendChild(policy);
 }
 const expected = location.origin.replace(/^http/, "ws");
 export const service = standalone
-  ? (!allowRelay && configured === expected ? configured : "")
-  : (configured && new URL(configured).host !== location.host ? configured : "");
+  ? !allowRelay && configured === expected
+    ? configured
+    : ""
+  : configured && new URL(configured).host !== location.host
+    ? configured
+    : "";
 
-const scope=service||"public-direct-v1";
-export function resetPublicId(){
-  if(!publicPairing || !confirm("Replace your ID? Anyone with the old ID will need your new number."))return;
-  const open=indexedDB.open("remoq-devices",1);
-  open.onsuccess=()=>{
-    const tx=open.result.transaction("keys","readwrite");
+const scope = service || "public-direct-v1";
+export function resetPublicId() {
+  if (
+    !publicPairing ||
+    !confirm(
+      "Replace your ID? Anyone with the old ID will need your new number.",
+    )
+  )
+    return;
+  const open = indexedDB.open("remoq-devices", 1);
+  open.onsuccess = () => {
+    const tx = open.result.transaction("keys", "readwrite");
     tx.objectStore("keys").delete(scope);
-    tx.oncomplete=()=>location.reload();
+    tx.oncomplete = () => location.reload();
   };
 }
-export function listenPublic(status:(id:string,error:string)=>void,incoming:()=>boolean){
-  const pair=cached??=device();
-  if(!compatibility)return listen(pair,status,incoming);
-  return standby(pair,status,incoming);
+export function listenPublic(
+  status: (id: string, error: string) => void,
+  incoming: () => boolean,
+) {
+  const pair = (cached ??= device());
+  if (!compatibility) return listen(pair, status, incoming);
+  return standby(pair, status, incoming);
 }
 const encode = (data: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(data)));
@@ -101,69 +135,129 @@ export type EventData = {
   left?: boolean;
   identity?: string;
 };
-type Receive = (event:EventData)=>Promise<void>;
-let handoff: ((receive:Receive, lost:()=>void)=>WebSocket)|undefined;
-let reachable=false;
+type Receive = (event: EventData) => Promise<void>;
+let handoff: ((receive: Receive, lost: () => void) => WebSocket) | undefined;
+let reachable = false;
 
 // One idle signed socket receives requests even if the browser has no WebRTC.
 // A request consumes its exchange key. Reopen with a fresh challenge on every close.
-function standby(pair:Promise<CryptoKeyPair>,status:(id:string,error:string)=>void,incoming:()=>boolean){
-  let stopped=false, timer=0, backoff=1000, primary="", secondary="", error="Connecting…";
-  let socket:WebSocket|undefined;
-  function publish(){
-    if(!stopped) status(primary||secondary,primary||secondary?"":error);
+function standby(
+  pair: Promise<CryptoKeyPair>,
+  status: (id: string, error: string) => void,
+  incoming: () => boolean,
+) {
+  let stopped = false,
+    timer = 0,
+    backoff = 1000,
+    primary = "",
+    secondary = "",
+    error = "Connecting…";
+  let socket: WebSocket | undefined;
+  function publish() {
+    if (!stopped)
+      status(primary || secondary, primary || secondary ? "" : error);
   }
-  const stopPeer=typeof RTCPeerConnection==="function" ? listen(pair,(id,msg)=>{
-    secondary=id;error=msg;publish();
-  },incoming):()=>{};
-  function open(){
-    let accept:Receive|undefined, ended:(()=>void)|undefined;
-    const link=directorySocket(compatibility,"listen","",async event=>{
-      if(stopped)return;
-      if(event.listening){
-        const own=encode(await crypto.subtle.exportKey("raw",(await pair).publicKey));
-        if(event.listening!==await numberFor(own))throw Error("ID mismatch");
-        if(stopped||link.readyState!==1)return;
-        primary=event.listening;reachable=true;backoff=1000;publish();
-        return;
-      }
-      if(!accept){
-        if(!primary||!event.room)throw Error("Unexpected pairing");
-        handoff=(receive,lost)=>{accept=receive;ended=lost;return link};
-        try{if(!incoming())return link.close()}finally{handoff=undefined}
-      }
-      if(!accept)throw Error("Request not claimed");
-      await (accept as Receive)(event);
-    },()=>{
-      ended?.();
-      if(stopped)return;
-      primary="";reachable=false;publish();
-      timer=window.setTimeout(open,ended?100:backoff);
-      backoff=Math.min(30000,backoff*2);
-    },{visible:[],blocked:[]});
-    socket=link;
+  const stopPeer =
+    typeof RTCPeerConnection === "function"
+      ? listen(
+          pair,
+          (id, msg) => {
+            secondary = id;
+            error = msg;
+            publish();
+          },
+          incoming,
+        )
+      : () => {};
+  function open() {
+    let accept: Receive | undefined, ended: (() => void) | undefined;
+    const link = directorySocket(
+      compatibility,
+      "listen",
+      "",
+      async (event) => {
+        if (stopped) return;
+        if (event.listening) {
+          const own = encode(
+            await crypto.subtle.exportKey("raw", (await pair).publicKey),
+          );
+          if (event.listening !== (await numberFor(own)))
+            throw Error("ID mismatch");
+          if (stopped || link.readyState !== 1) return;
+          primary = event.listening;
+          reachable = true;
+          backoff = 1000;
+          publish();
+          return;
+        }
+        if (!accept) {
+          if (!primary || !event.room) throw Error("Unexpected pairing");
+          handoff = (receive, lost) => {
+            accept = receive;
+            ended = lost;
+            return link;
+          };
+          try {
+            if (!incoming()) return link.close();
+          } finally {
+            handoff = undefined;
+          }
+        }
+        if (!accept) throw Error("Request not claimed");
+        await (accept as Receive)(event);
+      },
+      () => {
+        ended?.();
+        if (stopped) return;
+        primary = "";
+        reachable = false;
+        publish();
+        timer = window.setTimeout(open, ended ? 100 : backoff);
+        backoff = Math.min(30000, backoff * 2);
+      },
+      { visible: [], blocked: [] },
+    );
+    socket = link;
   }
   open();
-  return ()=>{stopped=true;reachable=false;clearTimeout(timer);socket?.close();stopPeer()};
+  return () => {
+    stopped = true;
+    reachable = false;
+    clearTimeout(timer);
+    socket?.close();
+    stopPeer();
+  };
 }
 export function coordinate(
   op: Operation,
   target: string,
   onData: (event: EventData) => Promise<void>,
   lost: () => void,
-  policy?: { visible: string[]; blocked: string[]; needsRelay?:boolean },
+  policy?: { visible: string[]; blocked: string[]; needsRelay?: boolean },
 ) {
-  if(publicPairing && (op==="listen"||op==="join")){
-    if(op==="listen" && handoff)return handoff(onData,lost);
-    if(op==="join" && compatibility && (reachable || policy?.needsRelay))
-      return directorySocket(compatibility,op,target,onData,lost,policy);
-    return pairPublic(cached??=device(),op==="listen",target,onData,lost);
+  if (publicPairing && (op === "listen" || op === "join")) {
+    if (op === "listen" && handoff) return handoff(onData, lost);
+    if (op === "join" && compatibility && (reachable || policy?.needsRelay))
+      return directorySocket(compatibility, op, target, onData, lost, policy);
+    return pairPublic(
+      (cached ??= device()),
+      op === "listen",
+      target,
+      onData,
+      lost,
+    );
   }
   if (!service) throw Error("Independent transport is not configured");
-  return directorySocket(service,op,target,onData,lost,policy);
+  return directorySocket(service, op, target, onData, lost, policy);
 }
-function directorySocket(origin:string,op:Operation,target:string,onData:Receive,lost:()=>void,
-  policy?:{visible:string[];blocked:string[]}){
+function directorySocket(
+  origin: string,
+  op: Operation,
+  target: string,
+  onData: Receive,
+  lost: () => void,
+  policy?: { visible: string[]; blocked: string[] },
+) {
   const socket = new WebSocket(origin + "/signal");
   const local = crypto.subtle.generateKey(agreement, false, ["deriveBits"]);
   let challenge = "";
@@ -218,12 +312,23 @@ function directorySocket(origin:string,op:Operation,target:string,onData:Receive
             (!host && target !== m.peer)
           )
             throw Error();
-          if(publicPairing){
-            const own=encode(await crypto.subtle.exportKey("raw",(await (cached??=device())).publicKey));
-            if(!m.ticket || !/^[a-f0-9]{64}$/.test(m.challenge) ||
-              typeof m.identity!=="string" || m.identity.length!==88 ||
-              encode(decode(m.identity).buffer)!==m.identity ||
-              m.peer!==await numberFor(m.identity) || m.own!==await numberFor(own))throw Error("ID mismatch");
+          if (publicPairing) {
+            const own = encode(
+              await crypto.subtle.exportKey(
+                "raw",
+                (await (cached ??= device())).publicKey,
+              ),
+            );
+            if (
+              !m.ticket ||
+              !/^[a-f0-9]{64}$/.test(m.challenge) ||
+              typeof m.identity !== "string" ||
+              m.identity.length !== 88 ||
+              encode(decode(m.identity).buffer) !== m.identity ||
+              m.peer !== (await numberFor(m.identity)) ||
+              m.own !== (await numberFor(own))
+            )
+              throw Error("ID mismatch");
           }
           const identity = await crypto.subtle.importKey(
             "raw",
