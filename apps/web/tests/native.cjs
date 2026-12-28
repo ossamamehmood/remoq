@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
 assert.equal(process.env.GITHUB_ACTIONS, "true");
+const restricted = process.env.REMOQ_RESTRICTED_BROWSER === "1";
 const linux = process.platform === "linux";
 if (linux)
   assert.match(
@@ -58,16 +59,19 @@ let host, guest, editor;
     }else{
       guest = await chromium.launch({ channel: "chrome" });
       g = await guest.newPage();
+      if(restricted)await g.addInitScript(()=>{window.RTCPeerConnection=undefined});
       await g.goto("http://127.0.0.1:5178/#connect");
     }
     await h.getByLabel("Your display name").fill("Studio");
     await g.getByLabel("Your display name").fill("Test guest");
-    await button(h, "Start invitation");
-    await h.getByText("Private invitation").waitFor();
+    if(!restricted){
+      await button(h, "Start invitation");
+      await h.getByText("Private invitation").waitFor();
+    }
     await g
       .getByLabel("Connection ID")
       .fill(await h.getByLabel("Your ID", { exact: true }).inputValue());
-    if(!process.env.VITE_REMOQ_ORIGIN)await g
+    if(!restricted && !process.env.VITE_REMOQ_ORIGIN)await g
       .getByLabel("One-time password")
       .fill(
         await h.getByLabel("One-time password", { exact: true }).inputValue(),
@@ -76,10 +80,10 @@ let host, guest, editor;
     if (process.env.FORCE_RELAY) await g.getByLabel("Use compatibility relay first").check();
     await button(g, "Connect");
     await h.getByText("AI Agent requests access").waitFor();
-    if (process.env.FORCE_RELAY) await h.getByText(/Encrypted independent relay/).waitFor();
+    if (restricted || process.env.FORCE_RELAY) await h.getByText(/Encrypted independent relay/).waitFor();
     console.log("Pair reached permission dialog");
     await h.getByRole("checkbox").check();
-    if (!process.env.FORCE_RELAY) {
+    if (!restricted && !process.env.FORCE_RELAY) {
       // Drop the initial grant notification to verify guest-initiated sync.
       await h.evaluate(() => {
         const send = RTCDataChannel.prototype.send;

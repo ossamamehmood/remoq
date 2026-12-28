@@ -65,3 +65,46 @@ jobs:
           ROUTE=disabled node tests/public.cjs
           BROWSER_HOST=1 ROUTE=none node tests/public.cjs
           ROUTE=failed node tests/public.cjs
+  restricted-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/web
+    env:
+      REMOQ_PUBLIC_IDS: "1"
+      REMOQ_ALLOW_RELAY: "1"
+      REMOQ_RESTRICTED_BROWSER: "1"
+      VITE_REMOQ_TEST_PEER: "1"
+      VITE_REMOQ_COMPATIBILITY: ws://127.0.0.1:9080
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb xdotool python3-tk
+      - run: |
+          cargo build --locked -p remoq-cli --features enigo --bin remoq-input
+          npm ci
+          npm run build
+          VITE_REMOQ_SELF_HOST=1 npm run build:desktop
+          VITE_REMOQ_SELF_HOST=1 node panel.mjs
+          cp build/panel.html ../native/panel.html
+          (cd ../native && npm ci && node -e 'require("electron")')
+          REMOQ_TEST=1 node transport/server.js &
+          npm run preview -- --host 127.0.0.1 --port 5178 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+          else
+            node tests/native.cjs
+          fi
