@@ -1,3 +1,4 @@
+import {openTransport,CompatibilityConnection,type Connection} from "./transport";
 // Only encrypted packets travel through the compatibility relay. The room is
 // random per attempt. Each endpoint contributes fresh entropy to the traffic
 // keys and uses a separate key per direction, with ordered records.
@@ -23,7 +24,7 @@ export class Relay {
   onmessage: Link["onmessage"] = null;
   onclose: Link["onclose"] = null;
   onerror: Link["onerror"] = null;
-  private socket?: WebSocket;
+  private socket?: Connection;
   private local = challenge();
   private readKey?: CryptoKey;
   private writeKey?: CryptoKey;
@@ -73,7 +74,7 @@ export class Relay {
   private rtt?: number;
   measurements() {
     const now = performance.now(), seconds = (now-this.sample)/1000;
-    const values = ["Encrypted WebSocket relay",
+    const values = [this.socket instanceof CompatibilityConnection && this.socket.polling?"Encrypted HTTPS relay":"Encrypted WebSocket relay",
       (this.frames/Math.max(seconds,0.001)).toFixed(1) + (this.host ? " fps encoded" : " fps decoded"),
       Math.round(this.traffic * 8/Math.max(seconds,0.001)/1000) + " kbps video",
       this.rtt === undefined ? "RTT unavailable" : this.rtt + " ms round trip"];
@@ -101,7 +102,7 @@ export class Relay {
 
   connect() {
     if (this.readyState === "closed") return;
-    const socket = this.socket = new WebSocket(url);
+    const socket = this.socket = openTransport(url,!!compatibility);
     socket.binaryType = "arraybuffer";
     socket.onopen = () => socket.send((this.host ? "h" : "g") + this.room + this.ticket);
     socket.onclose = e => {

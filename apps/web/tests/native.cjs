@@ -9,6 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const nativeID = process.env.REMOQ_NATIVE_ID === "1";
+const httpOnly = process.env.REMOQ_TEST_HTTP_ONLY === "1";
 const tlsTest = process.env.REMOQ_TLS_TEST === "1";
 const localDns = tlsTest ? ["--host-resolver-rules=MAP remoq.test 127.0.0.1"] : [];
 const restricted = process.env.REMOQ_RESTRICTED_BROWSER === "1";
@@ -52,12 +53,13 @@ let host, guest, editor;
       assert.match(execFileSync("pgrep",["-af","^Xvfb "],{encoding:"utf8"}),new RegExp("Xvfb "+process.env.REMOQ_GUEST_DISPLAY+" "));
       guest=await _electron.launch({
         executablePath: require(path.join(dir,"node_modules/electron")),
-        args:[dir],
+        args:[...localDns,dir],
         env:{...process.env,DISPLAY:process.env.REMOQ_GUEST_DISPLAY,
           XAUTHORITY:process.env.REMOQ_GUEST_AUTH,
           XDG_CONFIG_HOME:fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,"remoq-guest-"))}
       });
       g=await guest.firstWindow();
+      if(httpOnly)await g.evaluate(()=>{window.RTCPeerConnection=undefined});
       console.log("Native guest on second virtual display");
     }else{
       guest = await chromium.launch({ channel: "chrome", args:localDns });
@@ -65,6 +67,9 @@ let host, guest, editor;
       if(restricted)await g.addInitScript(()=>{window.RTCPeerConnection=undefined});
       await g.goto("http://127.0.0.1:5178/#connect");
     }
+    if(httpOnly)await g.getByLabel("Your ID",{exact:true}).waitFor();
+    let polls=0;
+    g.on("request",req=>{if(req.url().startsWith("https://remoq.test:9443/poll/relay/"))polls++});
     await h.getByLabel("Your display name").fill("Studio");
     await g.getByLabel("Your display name").fill("Test guest");
     if(!restricted && !nativeID){
@@ -123,13 +128,14 @@ let host, guest, editor;
     console.log("Real desktop stream and active control, ms from approval", Date.now()-approved);
     if(nativeID || tlsTest){
       assert.ok(!sockets.some(u=>u.hostname.endsWith("vercel.app")));
-      if(tlsTest)assert.ok(sockets.some(u=>u.href==="wss://remoq.test:9443/relay"));
+      if(httpOnly)assert.ok(polls>0);
+      else if(tlsTest)assert.ok(sockets.some(u=>u.href==="wss://remoq.test:9443/relay"));
       if(nativeID)assert.ok(!sockets.some(u=>u.pathname==="/relay"));
       await button(g,"Connection stats");
       await wait(4500);
       const stats=await g.locator(".session-stats").innerText();
       console.log(stats);
-      assert.match(stats,nativeID?/Selected pair/:/Encrypted WebSocket relay/);
+      assert.match(stats,nativeID?/Selected pair/:httpOnly?/Encrypted HTTPS relay/:/Encrypted WebSocket relay/);
       await button(g,"Connection stats");
     }
     await a.evaluate(({ screen }) => {

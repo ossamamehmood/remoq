@@ -1,3 +1,4 @@
+import {openTransport,type Connection} from "./transport";
 import { listen, pairPublic, numberFor } from "./public";
 // The configured directory is trusted for ID assignment. A device key stays
 // local. Each connection uses a new exchange key and a fresh server challenge.
@@ -49,7 +50,7 @@ if (selfHosted) {
   policy.httpEquiv = "Content-Security-Policy";
   policy.content =
     "connect-src " +
-    (configured || "wss://0.peerjs.com https://0.peerjs.com " + compatibility);
+    (configured || "wss://0.peerjs.com https://0.peerjs.com " + compatibility + " " + compatibility.replace(/^ws/,"http"));
   document.head.appendChild(policy);
 }
 const expected = location.origin.replace(/^http/, "ws");
@@ -136,7 +137,7 @@ export type EventData = {
   identity?: string;
 };
 type Receive = (event: EventData) => Promise<void>;
-let handoff: ((receive: Receive, lost: () => void) => WebSocket) | undefined;
+let handoff: ((receive: Receive, lost: () => void) => Connection) | undefined;
 let reachable = false;
 
 // One idle signed socket receives requests even if the browser has no WebRTC.
@@ -152,7 +153,7 @@ function standby(
     primary = "",
     secondary = "",
     error = "Connecting…";
-  let socket: WebSocket | undefined;
+  let socket: Connection | undefined;
   function publish() {
     if (!stopped)
       status(primary || secondary, primary || secondary ? "" : error);
@@ -258,7 +259,7 @@ function directorySocket(
   lost: () => void,
   policy?: { visible: string[]; blocked: string[] },
 ) {
-  const socket = new WebSocket(origin + "/signal");
+  const socket = openTransport(origin + "/signal", !!compatibility && origin===compatibility);
   const local = crypto.subtle.generateKey(agreement, false, ["deriveBits"]);
   let challenge = "";
   let queue = Promise.resolve(),

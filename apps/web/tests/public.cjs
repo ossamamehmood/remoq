@@ -8,6 +8,8 @@ const assert = require("node:assert/strict");
     g = await b.newPage();
   const mode = process.env.ROUTE;
   let relays = 0;
+  const httpOnly=process.env.HTTP_ONLY==="1";
+  const requests=new Set();
   try {
     if (mode === "disabled")
       await g.addInitScript(() => {
@@ -45,6 +47,23 @@ const assert = require("node:assert/strict");
       });
     for (const p of [h, g]) {
       p.setDefaultTimeout(35000);
+      if(httpOnly){
+        await p.addInitScript(()=>{
+          // A proxy accepts normal HTTP requests but never finishes the upgrade.
+          window.WebSocket=class extends EventTarget {
+            static OPEN=1;
+            readyState=0;
+            close(){this.readyState=3}
+          };
+        });
+        p.on("request",req=>{
+          const u=new URL(req.url());
+          if(u.pathname.startsWith("/poll/")){
+            assert.equal(u.origin,"http://127.0.0.1:9080");
+            requests.add(u.pathname);
+          }
+        });
+      }
       p.on("pageerror", (e) => console.error(e.message.slice(0, 125)));
       p.on("websocket", (w) => {
         const u = new URL(w.url());
@@ -172,7 +191,10 @@ const assert = require("node:assert/strict");
         return ctx.getImageData(10, 10, 1, 1).data[1] > 210;
       });
       if (mode === "failed") assert.ok(await g.evaluate(() => window.unpaired));
-      if (mode && mode !== "direct") assert.ok(relays >= 2);
+      if(httpOnly){
+        assert.equal(relays,0);
+        assert.ok(requests.has("/poll/signal/") && requests.has("/poll/relay/"));
+      }else if (mode && mode !== "direct") assert.ok(relays >= 2);
       else assert.equal(relays, 0);
       await g.locator("video").click();
       await g.keyboard.press("a");

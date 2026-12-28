@@ -10,7 +10,7 @@ if(compatibility && process.env.REMOQ_PACKAGE==="1")transportOrigin(compatibilit
 const transport=selfHosted ? "wss:" : transportOrigin(process.env.VITE_REMOQ_ORIGIN || (process.env.VITE_SIGNAL_HOST==="127.0.0.1"?"ws://127.0.0.1:9099":""),process.env.REMOQ_PACKAGE==="1");
 const direct = process.env.VITE_REMOQ_DIRECT_SITE === "1";
 const dir = direct ? "direct-build" : "build";
-const connect = direct ? transport : "https://0.peerjs.com wss://0.peerjs.com " + transport + " " + compatibility;
+const connect = direct ? transport : "https://0.peerjs.com wss://0.peerjs.com " + transport + " " + compatibility + " " + compatibility.replace(/^ws/,"http");
 const js = await readFile(dir + "/session.js", "utf8");
 const css = await readFile(dir + "/session.css", "utf8");
 if (/<\/script/i.test(js) || /<\/style/i.test(css))

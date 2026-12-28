@@ -6,7 +6,7 @@ RUN --mount=type=secret,id=ca if [ -f /run/secrets/ca ]; then export NODE_EXTRA_
 
 FROM node:24-alpine
 WORKDIR /srv
-COPY --from=deps /srv/node_modules/ws ./node_modules/ws
+COPY --from=deps /srv/node_modules ./node_modules
 COPY --chmod=644 package.json ./
 COPY --chmod=644 transport/*.js transport/*.mjs ./
 USER node

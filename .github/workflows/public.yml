@@ -65,6 +65,7 @@ jobs:
           sleep 2
           ROUTE=direct node tests/public.cjs
           ROUTE=none node tests/public.cjs
+          HTTP_ONLY=1 ROUTE=none node tests/public.cjs
           ROUTE=disabled node tests/public.cjs
           BROWSER_HOST=1 ROUTE=none node tests/public.cjs
           ROUTE=failed node tests/public.cjs

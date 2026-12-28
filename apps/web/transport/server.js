@@ -1,5 +1,6 @@
 // Single-process registry and transport. Put a TLS terminator on this host.
 // Never forward this service through the website or a serverless function.
+import {polling} from "./polling.js";
 import http from "node:http";
 import { directSite } from "./site.js";
 import { DatabaseSync } from "node:sqlite";
@@ -60,6 +61,10 @@ setInterval(() => {
   for (const [k, v] of limits) if (v.until <= Date.now()) limits.delete(k);
 }, 60000).unref();
 const server = http.createServer((req, res) => {
+  if(publicIds){
+    const handler=polls.get(req.url.split("?")[0]);
+    if(handler)return handler(req,res,process.env.REMOQ_TRUST_PROXY==="1"?req.headers["x-real-ip"]:req.socket.remoteAddress);
+  }
   if (site && req.url === "/") return site.serve(req, res);
   res.writeHead(req.url === "/health" ? 204 : 404);
   res.end();
@@ -100,7 +105,12 @@ const origins = new Set([
 ]);
 if (local && !site)
   for (const port of [5194, 5178]) origins.add("http://127.0.0.1:" + port);
+const polls=new Map(publicIds?[
+  ["/poll/signal/",polling(control,origins,allow,256,52000)],
+  ...(relayEnabled ? [["/poll/relay/",polling(media,origins,allow,32,192*1024)]] : [])
+]:[]);
 server.on("upgrade", (req, socket, head) => {
+  if(local && process.env.REMOQ_TEST_HTTP_ONLY==="1")return socket.setTimeout(12000,()=>socket.destroy());
   const target =
     req.url === "/signal" ? control : relayEnabled && req.url === "/relay" ? media : null;
   const ip =
