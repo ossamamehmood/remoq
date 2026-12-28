@@ -112,7 +112,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   }, [state?.status]);
   const managed=!launch && !import.meta.env.VITE_SIGNAL_HOST;
   const auto=managed && publicPairing;
-  const incoming=useRef(()=>false);
+  const incoming=useRef<()=>boolean>(()=>false);
   const [offline,setOffline]=useState("Getting your ID…");
   const directOnly = managed && !allowRelay;
   const [mine, rotate] = useState(()=>managed?{id:"",secret:""}:invitation());
