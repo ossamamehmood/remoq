@@ -555,7 +555,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {auto && !mine.id?<p role="status">{offline}</p>:detail("Your ID", mine.id)}
               {!managed && detail("Your invitation password", mine.secret)}
               <p>
-                {auto?"Keep Connect open. Share your ID and accept only requests you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}
+                {auto?"Keep Connect open. Share your ID and accept only requests you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}{" "}
                 Verify the caller separately.
               </p>
               {!auto && location.hostname === "127.0.0.1" &&

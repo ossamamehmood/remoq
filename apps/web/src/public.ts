@@ -45,7 +45,6 @@ export function listen(device:Promise<CryptoKeyPair>, status:(id:string,error:st
     });
     peer.on("call",c=>c.close());
     peer.on("connection",c=>{
-      console.debug("pair: incoming",c.serialization,c.label===prefix);
       c.on("error",()=>c.close());
       if(!/^remoq12-\d{9}$/.test(c.peer)||c.label!==prefix||c.serialization!=="binary"){c.close();return}
       const timeout=setTimeout(()=>c.close(),15000);
@@ -86,7 +85,6 @@ export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:str
   const local=Promise.all([device,crypto.subtle.generateKey(exchange,false,["deriveBits"])]);
   let hello:string[],remote:string[], transcript:Uint8Array<ArrayBuffer>, stage=0;
   async function begin(){
-    console.debug("pair: begin");
     const [pair,key]=await local;
     hello=[await raw(pair.publicKey),await raw(key.publicKey)];
     if(!closed)c.send(hello);
@@ -98,7 +96,6 @@ export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:str
     queue=queue.then(async()=>{
       if(closed)return;
       const [pair,key]=await local;
-      console.debug("pair: step",stage);
       if(stage===0){
         if(!Array.isArray(data)||data.length!==2||data.some(s=>typeof s!=="string"||s.length!==88)||await numberFor(data[0])!==peer)throw Error();
         remote=data;
@@ -107,7 +104,7 @@ export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:str
         c.send(encode(await crypto.subtle.sign(sign,pair.privateKey,transcript)));
       }else if(stage===1){
         if(typeof data!=="string"||data.length!==88)throw Error();
-        const identity=await crypto.subtle.importKey("raw",decode(remote[0]),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+        const identity=await crypto.subtle.importKey("raw",decode(remote[0]),{name:"ECDSA",namedCurve:"P-256"},true,["verify"]);
         if(await raw(identity)!==remote[0]||!await crypto.subtle.verify(sign,identity,decode(data),transcript))throw Error();
         const publicKey=await crypto.subtle.importKey("raw",decode(remote[1]),exchange,false,[]);
         const shared=await crypto.subtle.deriveBits({name:"ECDH",public:publicKey},key.privateKey,256);
@@ -123,7 +120,7 @@ export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:str
         if(typeof description!=="string"||description==="relay")throw Error();
         await onData({description});
       }
-    }).catch(e=>{console.debug("pair: failed",stage,e.name);close()});
+    }).catch(close);
   });
   return {send:(s:string)=>{if(!closed)c.send(s)}, close};
 }

@@ -7,7 +7,6 @@ const assert=require("node:assert/strict");
  for(const p of [h,g]){
    p.setDefaultTimeout(35000);
    p.on("pageerror",e=>console.error(e.message.slice(0,125)));
-   p.on("console",m=>{if(m.text().startsWith("pair:"))console.log(p===h?"host":"guest",m.text())});
    p.on("websocket",w=>console.log(new URL(w.url()).host));
  }
     await h.addInitScript(
