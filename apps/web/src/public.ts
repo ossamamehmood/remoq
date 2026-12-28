@@ -45,8 +45,9 @@ export function listen(device:Promise<CryptoKeyPair>, status:(id:string,error:st
     });
     peer.on("call",c=>c.close());
     peer.on("connection",c=>{
+      console.debug("pair: incoming",c.serialization,c.label===prefix);
       c.on("error",()=>c.close());
-      if(!/^remoq12-\d{9}$/.test(c.peer)||c.label!==prefix||c.serialization!=="json"){c.close();return}
+      if(!/^remoq12-\d{9}$/.test(c.peer)||c.label!==prefix||c.serialization!=="binary"){c.close();return}
       const timeout=setTimeout(()=>c.close(),15000);
       c.on("open",()=>{
         clearTimeout(timeout);
@@ -67,7 +68,7 @@ export function listen(device:Promise<CryptoKeyPair>, status:(id:string,error:st
 export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:string,
   onData:(event:EventData)=>Promise<void>,lost:()=>void){
   const own=router?.id.slice(prefix.length);
-  const channel=host?pending:router?.connect(prefix+target,{label:prefix,reliable:true,serialization:"json"});
+  const channel=host?pending:router?.connect(prefix+target,{label:prefix,reliable:true,serialization:"binary"});
   if(host)pending=undefined;
   if(!channel||!own)throw Error("Discovery unavailable");
   const c=channel, peer=c.peer.slice(prefix.length);
@@ -85,6 +86,7 @@ export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:str
   const local=Promise.all([device,crypto.subtle.generateKey(exchange,false,["deriveBits"])]);
   let hello:string[],remote:string[], transcript:Uint8Array<ArrayBuffer>, stage=0;
   async function begin(){
+    console.debug("pair: begin");
     const [pair,key]=await local;
     hello=[await raw(pair.publicKey),await raw(key.publicKey)];
     if(!closed)c.send(hello);
@@ -96,6 +98,7 @@ export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:str
     queue=queue.then(async()=>{
       if(closed)return;
       const [pair,key]=await local;
+      console.debug("pair: step",stage);
       if(stage===0){
         if(!Array.isArray(data)||data.length!==2||data.some(s=>typeof s!=="string"||s.length!==88)||await numberFor(data[0])!==peer)throw Error();
         remote=data;
@@ -120,7 +123,7 @@ export function pairPublic(device:Promise<CryptoKeyPair>,host:boolean,target:str
         if(typeof description!=="string"||description==="relay")throw Error();
         await onData({description});
       }
-    }).catch(close);
+    }).catch(e=>{console.debug("pair: failed",stage,e.name);close()});
   });
   return {send:(s:string)=>{if(!closed)c.send(s)}, close};
 }

@@ -7,6 +7,7 @@ const assert=require("node:assert/strict");
  for(const p of [h,g]){
    p.setDefaultTimeout(35000);
    p.on("pageerror",e=>console.error(e.message.slice(0,125)));
+   p.on("console",m=>{if(m.text().startsWith("pair:"))console.log(p===h?"host":"guest",m.text())});
    p.on("websocket",w=>console.log(new URL(w.url()).host));
  }
     await h.addInitScript(
@@ -122,6 +123,6 @@ const assert=require("node:assert/strict");
    assert.equal(await h.getByLabel("Your ID",{exact:true}).inputValue(),host);
  }
  console.log("Nine-digit IDs, deny, retry, AI approval, video, permissions and disconnect passed.");
- }catch(e){for(const p of [h,g])console.error((await p.innerText("body")).replace(/\d{9}/g,"ID").slice(-670));throw e}
+ }catch(e){for(const p of [h,g])console.error((await p.innerText("body")).replace(/\d{9}/g,"ID").slice(0,680));throw e}
  finally{await b.close()}
 })();
