@@ -13,6 +13,14 @@ For live control, use the [native desktop host](../../apps/native/README.md) and
 
 A browser guest needs no installation. Google and Cloudflare STUN, the configured directory and the other participant may learn network information. See [the trust boundary](../week2/HOSTING.md). Recents store IDs and public keys locally after approved sessions. Forget removes the saved key. Only show availability to favorites when you want to receive requests from them. This setting does not prevent other people who know the ID from sending requests.
 
+## Browser agents and recent desktops
+
+Use the **desktop app on the controlled computer**. Give the agent the URL of a matching static viewer and the nine-digit ID. Its environment must support WebRTC, site storage, browser interaction and keyboard events on the video. The agent selects AI Agent and supplies a name. Confirm the request separately and grant only the required permissions. This is a browser interface, with no access to the agent’s private account. A browser-only host shares video without operating-system control.
+
+Names are self-reported. Recent desktops remembers successful sessions on this profile, including the public device key, name when supplied, ID, role and time. The browser also remembers your guest display name within the tab. Select **Request** to request fresh approval. **Check availability** queries the directory once, without background polling. Hosts can limit visibility to favorites. No previews or video are stored in Recents. **Forget** removes the saved identity pin, so verify the device independently before trusting a different key.
+
+The ID stays assigned while both the local device key and the directory database survive. Clearing the browser profile, private browsing, another directory or loss of server state can change it. Uninstalling may preserve application data. Use **Reset to random ID** for an explicit change.
+
 ## When the host gets no request
 
 - **Offline ID** — Both guest roles use the same invitation. Check the exact host ID and make sure both clients use the same directory.
@@ -32,11 +40,13 @@ In version 1.7.1 or later, expand **Connection diagnostics** on the invitation, 
 
 ### Compatibility relay
 
-Without guest ICE candidates the client tries the independent encrypted relay. If a valid offer and an approved answer fail to establish a direct connection, the clients can attempt the same authorized connection through the relay. A guest may also select **Use compatibility relay first**.
+Direct-only builds do not use this fallback or TURN. If a restricted browser gathers no candidates, the guest stops before dialing, leaving the invitation available. Try a permitted network or a compatible desktop client.
+
+In explicitly relay-enabled builds without guest ICE candidates the client tries the independent encrypted relay. If a valid offer and an approved answer fail to establish a direct connection, the clients can attempt the same authorized connection through the relay. A guest may also select **Use compatibility relay first**.
 
 The secure WebSocket connection goes to the configured independent host. Network metadata is visible to its operator. There is no public default server on this branch.
 
-Approved relay sessions have no fixed lifetime. During a brief interruption, input pauses and the clients retry for up to 90 seconds. An explicit stop ends authorization. A failed WebRTC session after it was established may still need a new invitation.
+Approved relay sessions have no fixed lifetime. During a brief interruption, input pauses and the clients retry for up to 120 seconds. An explicit stop ends authorization. A failed WebRTC session after it was established may still need a new invitation.
 
 ### Optional relay
 

@@ -1,5 +1,19 @@
 # Week 2 transport verification
 
+## Direct-only development build
+
+[Run 52170349567](https://github.com/ossamamehmood/remoq/actions/runs/52170349567/job/161323791737) exercised revision a2e9189 with two Chromium contexts on one GitHub Linux runner. Both direct tests used moving synthetic 1920 × 1080 content, 100 sequential key acknowledgements encoded into video and no relay. The client measured frame callbacks and decoded RTP frames separately. Neither count measures a physical display.
+
+| Requested capture | Decoded FPS | Video callbacks/s | Median frame age | Key to video p50 / p95 / p99 | Direct video | Relay |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 60 Hz | 59.8 | 45.4 | 45 ms | 57 / 89 / 102 ms | 2.48 Mbps | 0 B |
+| 120 Hz | 90.2 | 46.8 | 36 ms | 56 / 88 / 91 ms | 2.44 Mbps | 0 B |
+
+The higher request increased decoded throughput much more than browser callback rate. Durations were 17.02 and 16.78 seconds. These results do not establish sustained 120 FPS, WAN latency, native hardware capture performance, agent-provider compatibility or a speed advantage over another application.
+
+The separate direct-only pairing suite measured 85,560 combined application bytes on the directory sockets, zero relay bytes and zero unexpected WebSocket bytes. It covered both guest roles, reload, approval, scope, pause and denial from Recents. With no candidates, both retries preserved the host invitation. The directory refused relay upgrades. These counts exclude STUN, static downloads and network overhead. They are not provider billing data.
+
+
 The [initial benchmark revision](https://github.com/ossamamehmood/remoq/commit/061b215b01e332d859fcc3122ad2e12f97100759) is staged. The public site and v1.10.0 installers still use the previous protocol.
 
 ## Latest verification
@@ -63,7 +77,7 @@ A local Chromium run restored the approved relay session after the independent p
 
 ## Release blockers
 
-1. Provision a persistent, authorized independent WSS origin with durable identity storage. The [self-hosting instructions](HOSTING.md) cover the server and proxy. A free software license alone supplies no public bandwidth.
+1. Provision a persistent, authorized independent WSS directory with durable identity storage. An independent media relay is optional for direct-only deployments and necessary for fallback testing on restricted networks. The [self-hosting instructions](HOSTING.md) cover the server and proxy. A free software license alone supplies no public bandwidth.
 2. Verify distinct networks, actual restricted cloud browsers, Windows-to-Mac and reverse sessions, public TLS and separate provider byte counts. Test consent with a real human present. Do not send test credentials in logs.
 3. Complete the remaining reliability and security checks, including longer outages, overnight sessions, privacy review, resource benchmarks across hardware classes, and real transfer accounting before enabling file access. Direct connections that fail after establishment may still require a new invitation.
 4. Complete subsequent roadmap work and installer validation before promotion. No production release or agent-provider compatibility claim follows from these local tests.

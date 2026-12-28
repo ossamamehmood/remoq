@@ -25,8 +25,9 @@ No source imported. GitHub metadata snapshot below gives stars / forks and lates
 
     Local device key → authenticated registration → private host listening
     Guest ID request → bind fresh session to both device keys
-      → WebRTC offer with ICE candidates → host consent → answer → direct or TURN
-      → no usable candidate → independent encrypted relay → host consent
+      → WebRTC offer with ICE candidates → host consent → answer → direct WebRTC
+      → no usable candidate → stop before dialing in direct-only builds
+      → optional deployment only → TURN or independent relay with consent
     Live → pause on loss → same authorized pair plus fresh frame → live
     Deny, stop, permission loss or failed authentication → closed
 

@@ -10,6 +10,12 @@
 
 [Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/latest) · [Security](SECURITY.md)
 
+## Direct connections in the development build
+
+Both desktop and browser guests can request a host by its nine-digit ID. An ID alone never grants access. Start an invitation on the host, verify the named guest and approve the specific session. **Recent desktops** stores names and device keys locally without screen images. Requesting a previous desktop still requires approval.
+
+The default build uses [an independent directory](docs/week2/HOSTING.md) for IDs and signaling. Once connected, video and input travel over WebRTC between the participants. No media relay runs by default. Networks that block direct WebRTC cannot use this mode. See [agent setup and limits](docs/sessions/README.md#browser-agents-and-recent-desktops).
+
 ## Which side needs the app?
 
 | What you want to do | Use | Access |

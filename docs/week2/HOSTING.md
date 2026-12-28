@@ -8,6 +8,12 @@ The software needs no subscription. An already available continuously running ho
 
 A relay consumes approximately 2.25 GB of outgoing traffic per hour at 5 Mbps, plus incoming traffic and overhead. The directory is a single instance. There is no horizontal failover. Scale or limit access before accepting public traffic. The example is for a trusted test group.
 
+## Direct-only deployment (default)
+
+A public ID still requires a reachable directory with persistent storage and a stable HTTPS/WSS origin. One small independent host can handle signaling. No media service, video storage or relay bandwidth is needed for direct sessions. Keep both relay flags unset. The directory rejects WebSocket upgrades to /relay and issues no relay leases. Clients reject remote TURN candidates and do not open compatibility sockets. This does not govern underlying VPN routing. Static website downloads, device registration, STUN and invitation messages still use some network capacity.
+
+For restricted-network testing only, opt into relay traffic with `VITE_REMOQ_ALLOW_RELAY=1` at build time on both clients and `REMOQ_ALLOW_RELAY=1` on the independent server. This can consume significant bandwidth. The production rollout guard still applies. Use separate builds and a private origin for relay tests.
+
 ## Run the isolated tests
 
 Use Node 24 and current Chrome or Chromium. From the repository root, in one terminal run
@@ -16,6 +22,8 @@ Use Node 24 and current Chrome or Chromium. From the repository root, in one ter
 cd apps/web
 npm ci
 export VITE_REMOQ_ORIGIN=ws://127.0.0.1:9080
+# This suite also exercises relay fallback on loopback only.
+export VITE_REMOQ_ALLOW_RELAY=1 REMOQ_ALLOW_RELAY=1
 npm run build
 REMOQ_TEST=1 node transport/server.js
 ```
@@ -40,6 +48,8 @@ NO_PAIR=1 node tests/registered.cjs
 ```
 
 The last two tests require a browser that gathers ICE candidates. A managed browser may only support relay testing. Leave its network policy intact. For a duration run set SOAK_SECONDS=2700 alongside DIRECT=1 or FORCE_RELAY=1. For process restart testing, rebuild the web app with VITE_REMOQ_ORIGIN=ws://127.0.0.1:9085 and run `node tests/restart-service.cjs` against the preview. It starts and stops its own local process. Test mode uses ephemeral keys and storage by default. Never expose it publicly.
+
+For the direct-only suite omit both relay exports, build and start the server, then preview on port 5194. From apps/web run `node tests/direct-only.cjs`, `DIRECT=1 node tests/registered.cjs` and `DIRECT=1 SOURCE_HZ=120 node tests/performance.cjs` without TEST_WEB. The first test works even on networks that cannot establish a direct route.
 
 ## Independent Linux host
 
