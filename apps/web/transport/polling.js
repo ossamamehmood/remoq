@@ -61,8 +61,12 @@ export function polling(target, origins, allow, maxClients, maxRecord) {
   });
   return (req, res, ip) => {
     res.setHeader("Cache-Control", "no-store");
-    const origin = req.headers.origin;
-    if(process.env.REMOQ_TEST_HTTP_ONLY==="1" && process.env.REMOQ_TEST==="1") console.log("Test poll",req.method,origins.has(origin),origin==="null",!!req.headers["x-remoq-session"]);
+    // Electron can omit Origin on file panel GETs. Never grant this header
+    // through CORS or accept a null web origin. Every request still needs its key.
+    const origin =
+      req.headers.origin ??
+      (req.headers["x-remoq-desktop"] === "1" ? "file://" : undefined);
+    req.remoqOrigin = origin;
     const reject = () => {
       res.writeHead(403);
       res.end();
@@ -88,7 +92,7 @@ export function polling(target, origins, allow, maxClients, maxRecord) {
           Object.hasOwn(server.clients, sid) && server.clients[sid].request;
         if (
           !initial ||
-          initial.headers.origin !== origin ||
+          initial.remoqOrigin !== origin ||
           initial.headers["x-remoq-session"] !== key
         )
           return reject();

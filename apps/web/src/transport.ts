@@ -88,7 +88,10 @@ export class CompatibilityConnection {
       upgrade: false,
       withCredentials: false,
       requestTimeout: 35000,
-      extraHeaders: { "X-Remoq-Session": crypto.randomUUID() },
+      extraHeaders: {
+        "X-Remoq-Session": crypto.randomUUID(),
+        ...(location.protocol === "file:" ? { "X-Remoq-Desktop": "1" } : {}),
+      },
     }));
     socket.binaryType = "arraybuffer";
     socket.on("open", () => {
