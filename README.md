@@ -10,7 +10,10 @@
 
 [Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/latest) · [Security](SECURITY.md)
 
-## Direct connections in the development build
+## Remoq Direct · self-hosted edition
+
+[Read the v1.11.0 setup and download guide](docs/RELEASE-1.11.md). Each desktop needs the HTTPS address of a trusted Remoq Direct directory once. Browser guests open that same address. The public v1.10.0 website and desktop release use their own protocol.
+
 
 [Run the standalone Connect page and ID directory](deploy/transport/DIRECT.md) on one independent host. This deployment serves the same viewer for people and browser agents and disables relay traffic.
 

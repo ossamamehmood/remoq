@@ -1,5 +1,6 @@
 import {contacts,save,type Device} from "./devices";
-import {availability,register,service,allowRelay} from "./registry";
+import DirectorySetup from "./DirectorySetup";
+import {availability,register,service,allowRelay,selfHosted} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Monitor,
@@ -59,6 +60,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     session = useRef<Session | null>(null),
     video = useRef<HTMLVideoElement>(null);
   const relay = useRef<HTMLDetailsElement>(null);
+  const [settings, showSettings] = useState(false);
   const [forceRelay, useRelay] = useState(false);
   const [upgrade, showUpgrade] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -363,6 +365,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       </label>
     );
   }
+  if (selfHosted && !active && (!service || settings)) return <DirectorySetup />;
   if (launch && !active)
     return (
       <section className="connect">
@@ -397,6 +400,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               </button>
             </div>
           )}
+          {selfHosted && <button type="button" disabled={updating || renaming} onClick={()=>showSettings(true)}>Change directory · {new URL(service).host}</button>}
           <h2>Connect by ID.</h2>
           {!managed && <p>Legacy pairing · use only with a matching older client.</p>}
           {(notice || state) && <p role="status">{notice || state?.message}</p>}

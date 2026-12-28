@@ -91,3 +91,11 @@ test("Unix swap rejects mismatches, rechecks idle and restores the previous app 
     assert.equal(await fs.readFile(exe, "utf8"), "1.7.0");
     assert.equal(await fs.readFile(path.join(backup,"Remoq"), "utf8"), "1.6.0");
   });
+
+test("Direct releases exclude hosted editions, drafts and prereleases", () => {
+  const { directRelease } = require("./update.cjs");
+  const direct = {...release, name:"Remoq Direct 1.11.0", tag_name:"v1.11.0"};
+  const other = [{...release, name:"Remoq 1.12.0"}, {...direct,draft:true}, {...direct,prerelease:true}];
+  assert.equal(directRelease(other),undefined);
+  assert.equal(directRelease([...other,direct]),direct);
+});

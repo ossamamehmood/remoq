@@ -1,13 +1,13 @@
 Target amd64-unicode
 RequestExecutionLevel user
 ManifestDPIAware true
-Name "Remoq"
+Name "Remoq Direct"
 OutFile "dist/Remoq-Setup-x64.exe"
-InstallDir "$LOCALAPPDATA\Programs\Remoq"
+InstallDir "$LOCALAPPDATA\Programs\Remoq Direct"
 SetCompressor zlib
 !include FileFunc.nsh
-!define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Remoq"
-!define APP "Desktop-1.10.0"
+!define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Remoq Direct"
+!define APP "Desktop-1.11.0"
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
@@ -27,10 +27,10 @@ normal:
   SetOutPath "$INSTDIR"
   File "dist\Remoq-win32-x64\resources\remoq.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Remoq.lnk" "$INSTDIR\${APP}\Remoq.exe"
-  CreateShortcut "$DESKTOP\Remoq.lnk" "$INSTDIR\${APP}\Remoq.exe"
-  WriteRegStr HKCU "${ARP}" "DisplayName" "Remoq"
-  WriteRegStr HKCU "${ARP}" "DisplayVersion" "1.10.0"
+  CreateShortcut "$SMPROGRAMS\Remoq Direct.lnk" "$INSTDIR\${APP}\Remoq.exe"
+  CreateShortcut "$DESKTOP\Remoq Direct.lnk" "$INSTDIR\${APP}\Remoq.exe"
+  WriteRegStr HKCU "${ARP}" "DisplayName" "Remoq Direct"
+  WriteRegStr HKCU "${ARP}" "DisplayVersion" "1.11.0"
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   IfErrors failed
   IfSilent silent launch
@@ -56,8 +56,8 @@ Section "Uninstall"
 closed:
   RMDir /r "$INSTDIR\${APP}"
   Delete "$INSTDIR\remoq.exe"
-  Delete "$SMPROGRAMS\Remoq.lnk"
-  Delete "$DESKTOP\Remoq.lnk"
+  Delete "$SMPROGRAMS\Remoq Direct.lnk"
+  Delete "$DESKTOP\Remoq Direct.lnk"
   Delete "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKCU "${ARP}"
   RMDir "$INSTDIR"

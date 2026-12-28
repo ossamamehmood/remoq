@@ -115,6 +115,11 @@ async function swapUnix(info, archive, executable, idle, restart) {
   }
 }
 
+function directRelease(items) {
+  return items.find(item => item.draft === false && item.prerelease === false &&
+    typeof item.name === "string" && item.name.startsWith("Remoq Direct ") &&
+    /^v\d+\.\d+\.\d+$/.test(item.tag_name));
+}
 function register(trusted, idle) {
   const { app, ipcMain, dialog, BrowserWindow } = require("electron");
   let current, busy = false;
@@ -123,12 +128,13 @@ function register(trusted, idle) {
     busy = true;
     current = null;
     try {
-      const r = await fetch("https://api.github.com/repos/" + repo + "/releases/latest", {
+      const r = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=50", {
         signal: AbortSignal.timeout(15000),
         headers: { "User-Agent": "Remoq-Desktop", "Cache-Control": "no-cache" },
       });
       if (!r.ok) throw Error("Release check failed");
-      const data = await r.json();
+      const data = directRelease(await r.json());
+      if (!data) return "offline";
       current = candidate(data, app.getVersion());
       if (!current && !candidate(data, "0.0.0")) return "offline";
       return current?.tag || "";
@@ -185,4 +191,4 @@ function register(trusted, idle) {
     }
   });
 }
-module.exports = { register, candidate, download, swapUnix };
+module.exports = { directRelease, register, candidate, download, swapUnix };

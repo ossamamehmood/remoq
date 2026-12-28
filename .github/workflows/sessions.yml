@@ -1,7 +1,7 @@
 name: Attended desktop tests
 on:
   push:
-    branches: [main, native-sessions, week2-transport, direct-performance, direct-site]
+    branches: [main, native-sessions, week2-transport, direct-performance, direct-site, direct-release]
     paths-ignore: ["**/*.md"]
     tags: ['v*']
   workflow_dispatch:
@@ -149,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-26, macos-15-intel]
+        os: [ubuntu-latest, windows-latest, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     defaults:
@@ -167,6 +167,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - if: matrix.os == 'macos-15'
+        run: test "$(uname -m)" = arm64
       - uses: dtolnay/rust-toolchain@stable
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb xdotool python3-tk

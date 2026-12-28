@@ -1,10 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import {transportOrigin} from "./transport/origin.mjs";
-const transport=transportOrigin(process.env.VITE_REMOQ_ORIGIN || (process.env.VITE_SIGNAL_HOST==="127.0.0.1"?"ws://127.0.0.1:9099":""),process.env.REMOQ_PACKAGE==="1");
+const selfHosted = process.env.VITE_REMOQ_SELF_HOST === "1";
+if (selfHosted && (process.env.VITE_SIGNAL_HOST || process.env.VITE_REMOQ_ALLOW_RELAY === "1" || process.env.VITE_REMOQ_DIRECT_SITE === "1"))
+  throw Error("Self-hosted desktop requires direct-only settings");
+const transport=selfHosted ? "wss:" : transportOrigin(process.env.VITE_REMOQ_ORIGIN || (process.env.VITE_SIGNAL_HOST==="127.0.0.1"?"ws://127.0.0.1:9099":""),process.env.REMOQ_PACKAGE==="1");
 const direct = process.env.VITE_REMOQ_DIRECT_SITE === "1";
 const dir = direct ? "direct-build" : "build";
-const connect = direct ? transport : "https://0.peerjs.com wss://0.peerjs.com " + transport;
+const connect = direct || selfHosted ? transport : "https://0.peerjs.com wss://0.peerjs.com " + transport;
 const js = await readFile(dir + "/session.js", "utf8");
 const css = await readFile(dir + "/session.css", "utf8");
 if (/<\/script/i.test(js) || /<\/style/i.test(css))

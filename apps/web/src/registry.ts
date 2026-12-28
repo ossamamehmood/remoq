@@ -2,7 +2,28 @@
 // local. Each connection uses a new exchange key and a fresh server challenge.
 import { transportOrigin } from "../transport/origin.mjs";
 export const allowRelay = import.meta.env.VITE_REMOQ_ALLOW_RELAY === "1";
-const configured = transportOrigin(import.meta.env.VITE_REMOQ_ORIGIN);
+export const selfHosted = import.meta.env.VITE_REMOQ_SELF_HOST === "1";
+export const directoryKey = "remoq.direct.directory";
+export function trustedEndpoint(value:string) {
+  const url = new URL(value.trim());
+  if (url.protocol !== "https:" || url.username || url.password || url.href !== url.origin + "/")
+    throw Error("Use an HTTPS origin");
+  return transportOrigin(url.origin.replace(/^https:/, "wss:"), true);
+}
+function savedDirectory() {
+  try {
+    const value = localStorage.getItem(directoryKey);
+    if (value && trustedEndpoint(value.replace(/^wss:/, "https:")) === value) return value;
+  } catch { /* An invalid or absent choice must never start a connection. */ }
+  return "";
+}
+const configured = selfHosted ? savedDirectory() : transportOrigin(import.meta.env.VITE_REMOQ_ORIGIN);
+if (selfHosted) {
+  const policy = document.createElement("meta");
+  policy.httpEquiv = "Content-Security-Policy";
+  policy.content = "connect-src " + (configured || "'none'");
+  document.head.appendChild(policy);
+}
 const standalone = import.meta.env.VITE_REMOQ_DIRECT_SITE === "1";
 const expected = location.origin.replace(/^http/, "ws");
 export const service = standalone
