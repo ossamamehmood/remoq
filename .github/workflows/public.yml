@@ -1,7 +1,7 @@
 name: Public ID
 on:
   push:
-    branches: [main, public-id]
+    branches: [main, public-id, public-fallback]
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,3 +35,79 @@ jobs:
           export CHROME=/usr/bin/google-chrome
           node tests/public.cjs
           BROWSER_HOST=1 node tests/public.cjs
+  fallback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_COMPATIBILITY: ws://127.0.0.1:9080
+      VITE_REMOQ_TEST_PEER: "1"
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx tsc --noEmit --skipLibCheck --jsx react-jsx --esModuleInterop --target es2022 --moduleResolution bundler --module esnext src/main.tsx src/desktop.tsx
+      - run: |
+          docker build -t remoq-compatibility -f transport/Dockerfile .
+          cid=$(docker run --rm --read-only --cap-drop ALL -d -p 127.0.0.1:9080:9080 -e REMOQ_ORIGINS=http://127.0.0.1:5194 remoq-compatibility)
+          trap 'docker stop "$cid" >/dev/null' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:9080/health
+          node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 > /dev/null &
+          npm run build
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
+          sleep 2
+          ROUTE=direct node tests/public.cjs
+          ROUTE=none node tests/public.cjs
+          ROUTE=disabled node tests/public.cjs
+          BROWSER_HOST=1 ROUTE=none node tests/public.cjs
+          ROUTE=failed node tests/public.cjs
+  restricted-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/web
+    env:
+      REMOQ_PUBLIC_IDS: "1"
+      REMOQ_ALLOW_RELAY: "1"
+      REMOQ_RESTRICTED_BROWSER: "1"
+      VITE_REMOQ_TEST_PEER: "1"
+      VITE_REMOQ_COMPATIBILITY: ws://127.0.0.1:9080
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev xvfb xdotool python3-tk
+      - run: |
+          cargo build --locked -p remoq-cli --features enigo --bin remoq-input
+          npm ci
+          npm run build
+          VITE_REMOQ_SELF_HOST=1 npm run build:desktop
+          VITE_REMOQ_SELF_HOST=1 node panel.mjs
+          cp build/panel.html ../native/panel.html
+          (cd ../native && npm ci && node -e 'require("electron")')
+          REMOQ_TEST=1 node transport/server.js &
+          npm run preview -- --host 127.0.0.1 --port 5178 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5178/ >/dev/null
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+          else
+            node tests/native.cjs
+          fi

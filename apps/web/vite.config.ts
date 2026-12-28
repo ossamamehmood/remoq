@@ -1,11 +1,15 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-import {transportOrigin} from "./transport/origin.mjs";
+import {transportOrigin,releaseCompatibility} from "./transport/origin.mjs";
 if (process.env.VERCEL_ENV === "production" &&
   ["VITE_REMOQ_ORIGIN","VITE_REMOQ_TEST_PEER","VITE_SIGNAL_HOST","VITE_REMOQ_ALLOW_RELAY","VITE_REMOQ_SELF_HOST","VITE_REMOQ_DIRECT_SITE"].some(key=>process.env[key]))
-  throw Error("Production uses public ID discovery with direct media only.");
+  throw Error("Production requires the public ID build.");
 transportOrigin(process.env.VITE_REMOQ_ORIGIN);
+if (process.env.VERCEL_ENV === "production" && process.env.VITE_REMOQ_COMPATIBILITY !== undefined && process.env.VITE_REMOQ_COMPATIBILITY !== releaseCompatibility)
+  throw Error("Production must use the same relay origin as the desktop release.");
+if(process.env.VITE_REMOQ_COMPATIBILITY || releaseCompatibility)
+  transportOrigin(process.env.VITE_REMOQ_COMPATIBILITY ?? releaseCompatibility,process.env.VERCEL_ENV==="production");
 
 export default defineConfig({
   plugins: [react()],

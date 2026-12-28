@@ -22,3 +22,7 @@ export function transportOrigin(value, required = false) {
     throw Error(message);
   return url.origin;
 }
+
+// Set only after the operator has verified a zero-spend provider and completed
+// the public TLS smoke test. Never put a secret, URL path or placeholder here.
+export const releaseCompatibility = "";

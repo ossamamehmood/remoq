@@ -12,7 +12,7 @@ const decode = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const raw = async (key: CryptoKey) =>
   encode(await crypto.subtle.exportKey("raw", key));
 const digest = (s: string) => crypto.subtle.digest("SHA-256", bytes(s));
-async function numberFor(key: string) {
+export async function numberFor(key: string) {
   return String(
     100000000 + (new DataView(await digest(key)).getUint32(0) % 900000000),
   );
