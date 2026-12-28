@@ -1,6 +1,6 @@
 # Remoq
 
-> [Remoq Direct 1.13](docs/RELEASE-1.13.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
+> [Remoq Direct 1.14](docs/RELEASE-1.14.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
@@ -16,7 +16,7 @@ Copy **Your ID** and keep Connect open. Paste the nine digits on the other devic
 
 PeerJS Cloud handles discovery. Google and Cloudflare STUN help establish a direct WebRTC path. Video and input never flow through Vercel. Both networks must permit direct WebRTC.
 
-**If Connect stays disabled**, check whether your network permits secure WebSockets to `0.peerjs.com`. Opening the HTTPS page alone does not test discovery. Changing the nine-digit ID or selecting Human instead of AI Agent cannot fix a blocked network route. The [independent HTTPS fallback](deploy/transport/PUBLIC.md) needs an operator deployment and is inactive in the public v1.13.0 downloads.
+**If Connect stays disabled**, check whether your network permits secure WebSockets to `0.peerjs.com`. Opening the HTTPS page alone does not test discovery. Changing the nine-digit ID or selecting Human instead of AI Agent cannot fix a blocked network route. The [independent HTTPS fallback](deploy/transport/PUBLIC.md) needs an operator deployment and is inactive in the public v1.14.0 downloads.
 
 ## Which side needs the app?
 
@@ -35,14 +35,14 @@ Open **Connection stats** during a session to check video resolution, frame rate
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.13.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.14.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
 | Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Setup-x64.exe) · [Portable](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Windows-x64.zip) | Close the old app and run Setup. For the ZIP, extract everything and launch Remoq.exe. |
 | macOS | [Apple silicon](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-arm64.tar.gz) · [Intel](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-x64.tar.gz) | Open Remoq.app and check Screen Recording and Accessibility. |
 | Linux X11 | [x64 archive](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Linux-x64.tar.gz) | Extract and run `./Remoq`. Wayland is unsupported. |
-| Native agent guest | [Desktop packages](docs/RELEASE-1.13.md) | Requires permission to launch and operate the graphical desktop app and a direct WebRTC route. Select AI Agent. |
+| Native agent guest | [Desktop packages](docs/RELEASE-1.14.md) | Requires permission to launch and operate the graphical desktop app and a direct WebRTC route. Select AI Agent. |
 | Browser guest | [Connect](https://remoq.vercel.app/#connect) | Use an interactive Chrome or Edge browser. |
 | Voice | [Chrome and Edge extension](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Voice.zip) | Dictate a draft for the selected chat and confirm before sending. |
 
@@ -73,7 +73,7 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.13.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.14.md) and the [security policy](SECURITY.md).
 
 ### Temporary invitations for browser agents
 
