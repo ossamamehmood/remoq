@@ -532,17 +532,19 @@ export class Session {
       } else this.end(reason);
     };
     const link = new Relay(this.host, room, resume ? this.resumeKey : this.state.secret, announce, () => {
+      link.economical = link.polling && this.state.role === "AI Agent";
       if (resume) {
-        link.send(JSON.stringify({adaptive:true,resume:this.host ? "host" : "guest"}));
+        link.send(JSON.stringify({adaptive:true,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, adaptive:true, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, adaptive:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
       const m = JSON.parse(value);
       if (resume) {
+        if (m.lowData === true) link.economical = true;
         if (m.resume !== (this.host ? "guest" : "host")) throw Error();
         clearTimeout(this.relayTimer);
         link.telemetry = true;
@@ -566,6 +568,7 @@ export class Session {
             typeof m.name !== "string" || m.name.length > 32 || /[\p{Cc}\p{Cf}]/u.test(m.name))
           throw Error("Invalid request");
         clearTimeout(this.relayTimer);
+        link.economical = m.role === "AI Agent" && (link.polling || m.lowData === true);
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
         this.consumed = true;
@@ -577,6 +580,7 @@ export class Session {
         this.timeout(90000, "Approval timed out.");
         this.update({sent:true, relayed:true, message:"Encrypted relay connected. Waiting for host approval…"});
       } else if (m.accepted === true && this.state.sent) {
+        link.economical = m.lowData === true;
         if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
           link.telemetry = true;
           link.adaptive = m.adaptive === true;
@@ -1031,7 +1035,7 @@ export class Session {
         const link = this.relay;
         if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = this.room || random(32);
-        link.send(JSON.stringify({accepted:true,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);

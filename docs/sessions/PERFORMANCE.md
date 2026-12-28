@@ -34,3 +34,11 @@ A local Chromium comparison replayed an 800 × 450 scrolling image of Wikipedia'
 The Vercel function requests a 300-second execution window. Infrastructure can close a socket. Both endpoints need 1.9 for automatic recovery. In-memory rooms require the same function instance. If routing prevents reconnection, move the existing WebSocket handler to a long-lived service with room affinity and update the endpoint and desktop CSP together.
 
 The relay enforces per-second byte and packet limits, a 32-socket instance limit and an 8 MiB/s instance ceiling. These are not a spending cap. Monitor Vercel bandwidth and set an account budget before scaling. Run `node tests/relay-budget.mjs` in apps/web for the cumulative traffic regression.
+
+## HTTPS agent sessions
+
+For an approved AI Agent session where either side needs HTTPS polling, current clients switch to low data mode. This applies only to the optional compatibility service. Public direct-only packages cannot reach it without a configured service. Direct WebRTC retains its own adaptive pacing.
+
+The host checks for changes up to five times per second and compares the complete encoded image with the previous one. It skips identical images, keeps the longest side at or below 1440 pixels and targets 20,000 JPEG bytes per second while content changes. Control messages and heartbeats run separately. A large change can take over two seconds to refresh. This mode prioritizes reading and interacting with relatively static applications over continuous movement.
+
+The byte target excludes HTTP headers, base64 framing, encryption, retransmission, signaling and input. It cannot enforce a provider's monthly allowance. The mixed transport regression in the Public ID workflow measures guest polling responses during three seconds each of changing text and an unchanged desktop, verifies the next change appears and checks input after idle.

@@ -34,6 +34,10 @@ export class Relay {
   private queue = Promise.resolve();
   telemetry = false;
   adaptive = false;
+  economical = false;
+  get polling() {
+    return this.socket instanceof CompatibilityConnection && this.socket.polling;
+  }
   // Track only timestamps. Never queue old images while waiting for a slow viewer.
   private outstanding: number[] = [];
   private baseDelay = Infinity;
@@ -74,10 +78,11 @@ export class Relay {
   private rtt?: number;
   measurements() {
     const now = performance.now(), seconds = (now-this.sample)/1000;
-    const values = [this.socket instanceof CompatibilityConnection && this.socket.polling?"Encrypted HTTPS relay":"Encrypted WebSocket relay",
+    const values = [this.polling?"Encrypted HTTPS relay":"Encrypted WebSocket relay",
       (this.frames/Math.max(seconds,0.001)).toFixed(1) + (this.host ? " fps encoded" : " fps decoded"),
       Math.round(this.traffic * 8/Math.max(seconds,0.001)/1000) + " kbps video",
       this.rtt === undefined ? "RTT unavailable" : this.rtt + " ms round trip"];
+    if (this.economical) values.push("Low data · unchanged images skipped");
     values.push(this.encryptedSent+" B encrypted sent",this.encryptedReceived+" B encrypted received");
     if(this.frames)values.push((this.processingMs/this.frames).toFixed(1)+(this.host?" ms average encode":" ms average decode and submit"));
     this.processingMs=0;
@@ -281,6 +286,10 @@ export class Relay {
     const canvas = new OffscreenCanvas(1,1);
     const context = canvas.getContext("2d")!;
     let fit = 1;
+    let previous: Uint8Array | undefined;
+    // The processor retains only the newest frame. Pace the image path alone,
+    // never input, stop, authentication or feedback records.
+    const light = this.economical;
     while (this.readyState === "open") {
       // Wait before reading. The processor retains the latest frame, even if
       // the display stops changing during the pacing interval.
@@ -299,12 +308,13 @@ export class Relay {
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
-        if (!permitted()) continue;
+        if (!permitted()) { previous = undefined; continue; }
         const now = performance.now();
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
         const encode = (quality: number) => canvas.convertToBlob({type:"image/jpeg",quality});
         let scale = still ? 1 : Math.min(fit, 1 - Math.round(this.pressure*4)*0.1);
+        if (light) scale = Math.min(fit, 1440 / Math.max(frame.displayWidth, frame.displayHeight));
         let blob: Blob;
         for (;;) {
           const width = Math.max(1, Math.round(frame.displayWidth * scale));
@@ -314,19 +324,29 @@ export class Relay {
             canvas.height = height;
           }
           context.drawImage(frame,0,0,width,height);
-          blob = await encode(still ? 0.9 : 0.76 - 0.24*this.pressure);
-          if (blob.size <= 180000) break;
+          blob = await encode(light ? 0.68 : still ? 0.9 : 0.76 - 0.24*this.pressure);
+          if (blob.size <= (light ? 42000 : 180000)) break;
           if (width <= 1 && height <= 1) throw Error("Frame too large");
-          scale *= Math.sqrt(160000/blob.size);
+          scale *= Math.sqrt((light ? 38000 : 160000)/blob.size);
           fit = scale;
         }
-        if (blob.size < 100000) fit = Math.min(1,fit*1.05);
+        if (blob.size < (light ? 30000 : 100000)) fit = Math.min(1,fit*1.05);
         // Pacing follows viewer feedback. Reserve headroom under per-host relay
         // abuse protection. The direct WebRTC route uses browser congestion control.
         this.spacing = Math.max(blob.size/6000, this.pressure * (performance.now()-now+24));
         if (!this.adaptive) this.spacing = Math.max(this.spacing,blob.size/1500);
         const data = new Uint8Array(await blob.arrayBuffer());
+        if (light) {
+          // Check for changes five times a second. A changed frame spends its
+          // byte budget before the next capture. Compare the full encoded image
+          // so single character edits are not missed by pixel sampling.
+          this.spacing = 200;
+          if (previous && previous.length === data.length &&
+              previous.every((byte, index) => byte === data[index])) continue;
+          this.spacing = Math.max(this.spacing, data.length / 20);
+        }
         if (permitted() && this.readyState === "open") {
+          if (light) previous = data;
           if (this.adaptive) this.outstanding.push(performance.now());
           this.processingMs+=performance.now()-now;
           this.frames++;

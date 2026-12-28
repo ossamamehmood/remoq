@@ -118,7 +118,7 @@ const assert = require("node:assert/strict");
                 return;
               }
               window.draws++;
-              ctx.fillStyle = "#bcff55";
+              ctx.fillStyle = window.changed ? "#3055aa" : "#bcff55";
               ctx.fillRect(0, 0, c.width, c.height);
               if (hd) {
                 const x = Math.floor(performance.now() / 3) % c.width;
@@ -129,7 +129,7 @@ const assert = require("node:assert/strict");
                   ctx.fillText("Remoq test motion " + y, (x + y) % 1700, y);
               }
               ctx.fillStyle = "black";
-              ctx.fillText(String(Date.now()), 100, 100);
+              ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
             },
             hd ? 33 : 70,
           );
@@ -199,6 +199,36 @@ const assert = require("node:assert/strict");
         assert.ok(requests.has("/poll/signal/") && requests.has("/poll/relay/"));
       }else if (mode && mode !== "direct") assert.ok(relays >= 2);
       else assert.equal(relays, 0);
+      if (process.env.MEASURE_HTTP) {
+        const cdp = await g.context().newCDPSession(g);
+        await cdp.send("Network.enable");
+        const active = new Set();
+        let bytes=0;
+        cdp.on("Network.responseReceived",e=>{
+          if(new URL(e.response.url).pathname==="/poll/relay/")active.add(e.requestId);
+        });
+        cdp.on("Network.loadingFinished", e=>{
+          if(active.delete(e.requestId))bytes+=e.encodedDataLength;
+        });
+        await g.waitForTimeout(3000);
+        const motion=bytes;
+        await h.evaluate(()=>{window.still=true});
+        await g.waitForTimeout(1000);
+        bytes=0;
+        await g.waitForTimeout(3000);
+        console.log("Poll response bytes over 3s", {motion,idle:bytes});
+        if(process.env.MEASURE_HTTP==="check"){
+          assert.ok(motion>1000 && motion<150000);
+          assert.ok(bytes<motion/4);
+        }
+        await h.evaluate(()=>{window.changed=true});
+        await g.waitForFunction(()=>{
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.drawImage(document.querySelector("video"),0,0);
+          return ctx.getImageData(10,10,1,1).data[1]<130;
+        },null,{timeout:4000});
+        await cdp.detach();
+      }
       await g.locator("video").click();
       await g.keyboard.press("a");
       if (!process.env.BROWSER_HOST)
