@@ -26,7 +26,7 @@ const systems = [
     arch: "x64",
     file: "Remoq-Setup-x64.exe",
     setup:
-      "Run setup as a standard user. Open Remoq from Start, then choose Start invitation or connect with the host’s ID.",
+      "Run setup as a standard user. Open Remoq from Start, then share your ID or connect with the host’s ID.",
     note: "Includes the agent CLI. Windows may warn about an unsigned publisher.",
   },
   {
@@ -209,8 +209,8 @@ function Setup() {
       <p>{systems[platform].setup}</p>
       <h3>02　Invite a person or browser agent</h3>
       <p>
-        Choose Start invitation. Send the ID privately. The guest
-        opens <a href="#connect">Connect</a>, enters a name and chooses Human or
+        Keep Connect open. Copy Your ID and send it privately. The guest
+        opens <a href="#connect">Connect</a>, pastes the ID and chooses Human or
         AI Agent. Verify who is joining before accepting. For live control,
         check Allow mouse and keyboard control and confirm the system prompt.
       </p>
@@ -261,7 +261,7 @@ function Security() {
       {[
         [
           "Who can connect?",
-          "A guest needs a valid invitation and host approval. Names are self-reported. Verify identity separately. Live control lets guests act as you without approval for each action.",
+          "A guest needs the host’s ID and host approval. Names are self-reported. Verify identity separately. Live control lets guests act as you without approval for each action.",
         ],
         [
           "What can an agent see?",
@@ -269,7 +269,7 @@ function Security() {
         ],
         [
           "How do I stop?",
-          "Pause or disconnect on the host toolbar. Brief relay interruptions pause control during recovery. Local MCP sessions expire after ten minutes.",
+          "Pause or disconnect on the host toolbar. A new connection requires fresh approval. Local MCP sessions expire after ten minutes.",
         ],
         [
           "Can I trust a download?",
@@ -364,7 +364,7 @@ function Home() {
         {[
           {
             I: Scan,
-            t: "Share an invitation",
+            t: "Copy your ID",
             d: "Send your nine-digit ID to a trusted guest.",
           },
           {

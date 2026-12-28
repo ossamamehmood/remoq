@@ -231,7 +231,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     return () => { done = true; clearTimeout(timer); };
   }, [statsOpen, linked, paused]);
   incoming.current=()=>{
-    if(activeSession.current||active||!mine.id||updating||settings||busy.current)return false;
+    if(activeSession.current||active||!mine.id||updating||settings)return false;
     start(true);
     return true;
   };

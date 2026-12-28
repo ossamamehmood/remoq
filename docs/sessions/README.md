@@ -5,13 +5,13 @@ For live control, use the [native desktop host](../../apps/native/README.md) and
 ## Host or join
 
 1. Use the same [configured build](../week2/HOSTING.md) for both participants. Current public downloads use [the older protocol](https://github.com/ossamamehmood/remoq/blob/v1.10.0/docs/sessions/README.md). Use desktop Chrome or Edge for a browser host. Mac hosts need screen recording permission.
-2. Select **Start invitation** and wait for **Private invitation**. Share only the host ID. Keep the launcher token private. Your registered ID follows the signing key in this profile. **Change ID** replaces it if the requested number is available. Another device can later claim the old number.
+2. Copy **Your ID**. Keep Connect open. Enter no server address. Previously configured private directories stay private until you select **Change directory → Use public ID**.
 3. The guest opens Connect, enters the host ID and their display name, chooses Human or AI Agent, then clicks Connect. The host verifies the caller separately. Names and roles are self-reported. Both roles have the same permissions.
 4. Sharing defaults to a browser tab. To share a window or desktop, check **Allow a window or an entire screen for this session**, approve, then choose the correct surface in the browser. Turn off notifications and close private applications first. There is no automatic masking. Sharing the display can expose passwords and other windows. A guest can record what they see. The app does not share audio, synchronize clipboards or transfer files.
 5. The guest clicks **Full screen** to expand the viewer and presses Escape to leave full screen. The host can pause, resume or disconnect. Ctrl+Shift+X works while the page has focus. Use the browser's stop-sharing control if the session page is in the background. Closing the Windows launcher does not close a browser session.
-6. The invitation accepts requests for five minutes. When an attempt fails before approval, retry if the host still shows **Private invitation**. Check the new request carefully. After a denial or explicit stop, start a new invitation with the same ID.
+6. Denying or ending a call returns to the same ID. Each request requires fresh approval.
 
-A browser guest needs no installation. Google and Cloudflare STUN, the configured directory and the other participant may learn network information. See [the trust boundary](../week2/HOSTING.md). Recents store IDs and public keys locally after approved sessions. Forget removes the saved key. Only show availability to favorites when you want to receive requests from them. This setting does not prevent other people who know the ID from sending requests.
+PeerJS Cloud introduces public devices. Discovery, STUN and peers can learn network addresses. Video and input travel directly. An optional private deployment has separate IDs and requires Start invitation.
 
 ## Browser agents and recent desktops
 
@@ -19,14 +19,14 @@ Use the **desktop app on the controlled computer**. Give the agent the URL of a 
 
 Names are self-reported. Recent desktops remembers successful sessions on this profile, including the public device key, name when supplied, ID, role and time. The browser also remembers your guest display name within the tab. Select **Request** to request fresh approval. **Check availability** queries the directory once, without background polling. Hosts can limit visibility to favorites. No previews or video are stored in Recents. **Forget** removes the saved identity pin, so verify the device independently before trusting a different key.
 
-The ID stays assigned while both the local device key and the directory database survive. Clearing the browser profile, private browsing, another directory or loss of server state can change it. Uninstalling may preserve application data. Use **Reset to random ID** for an explicit change.
+Public IDs follow the signing key stored in this profile. Clearing storage or using Advanced → Reset my ID replaces it. Keep only one Connect tab open per profile.
 
 ## When the host gets no request
 
-- **Offline ID** — Both guest roles use the same invitation. Check the exact host ID and make sure both clients use the same directory.
-- **Connecting to host** — Check secure WebSocket access to the configured directory and allow site storage. Registration needs a non-exportable signing key. Never share a private key.
+- **Offline ID** — Ensure both sides have the new Connect panel open and use the same discovery service.
+- **Connecting to host** — Check secure WebSocket access to 0.peerjs.com and allow local site storage.
 - **Waiting for approval** — The guest sent a request. Check the host window for the prompt. Verify the caller before granting access.
-- **No WebRTC route** — Try a network that permits WebRTC, or use an authorized relay. A working website alone does not guarantee a route for video.
+- **No WebRTC route** — Try a network that permits WebRTC. Public mode has no relay fallback.
 - **Approved but no video** — Check the host's screen recording permission and surface selection. Browser hosts default to tab sharing.
 
 ### Connection diagnostics

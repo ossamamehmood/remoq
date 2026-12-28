@@ -558,7 +558,7 @@ export class Session {
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
         this.consumed = true;
-        this.timeout(90000, "Approval timed out. Create a fresh invitation.");
+        this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
         this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
           message:"Secure request. Confirm the caller separately before sharing."});
         link.send('{"pending":true}');
@@ -666,7 +666,7 @@ export class Session {
         if (this.host) this.sync();
         else this.send({kind:"resync"});
       } else if (["failed","closed"].includes(pc.connectionState) && !this.fallback())
-        this.end("WebRTC transport failed. Reconnect with a new invitation.");
+        this.end("WebRTC transport failed. Reconnect when the network is available.");
     };
     return pc;
   }
@@ -690,6 +690,7 @@ export class Session {
     if (!this.offer) await this.prepareOffer();
     if (this.expired()) return;
     await this.sendSignal(this.offer);
+    if(publicPairing && !this.expired() && this.state.status==="waiting") this.timeout(95000,"No reply. Check that the host is available and try again.");
     if (!this.expired() && this.state.status === "waiting")
       this.update({ sent: true, message: "Request sent. Waiting for host approval…" });
   }
@@ -763,7 +764,7 @@ export class Session {
     this.update({ peerName: name });
     if (this.host) {
       this.trace.note("credentials verified, awaiting approval");
-      this.timeout(90000, "Approval timed out. Create a fresh invitation.");
+      this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
       this.offer = sdp;
       this.update({
         role,

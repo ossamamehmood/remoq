@@ -8,9 +8,9 @@ for (const stage of ["production", "preview"]) {
   for (const origin of ["", "wss://transport.invalid"]) {
     for (const ready of ["", "0", "1"]) {
       const result = spawnSync("sh", ["-c", ignoreCommand], {
-        env: {VERCEL_ENV: stage, VITE_REMOQ_ORIGIN: origin, REMOQ_PUBLIC_READY: ready}
+        env: {VERCEL_ENV: stage, VITE_REMOQ_ORIGIN: origin, VITE_REMOQ_TEST_PEER: ready}
       });
-      const skip = stage === "production" && (!origin || ready !== "1");
+      const skip = stage === "production" && (origin || ready);
       assert.equal(result.status, skip ? 0 : 1, JSON.stringify({stage, origin, ready}));
     }
   }

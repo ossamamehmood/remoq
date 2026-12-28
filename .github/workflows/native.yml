@@ -139,7 +139,7 @@ jobs:
           $installer = Resolve-Path apps/native/dist/Remoq-Setup-x64.exe
           $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Install failed" }
-          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.11.0\Remoq.exe" -PassThru
+          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.12.0\Remoq.exe" -PassThru
           try {
             Start-Sleep -Seconds 8
             $p.Refresh()
@@ -152,13 +152,13 @@ jobs:
           if ($update.ExitCode -ne 0) { throw "Silent update failed" }
           Start-Sleep -Seconds 8
           $restarted = Get-Process -Name Remoq -ErrorAction SilentlyContinue | Where-Object {
-            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.11.0\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
+            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.12.0\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
           }
           if (-not $restarted) { throw "Update did not restart Remoq" }
           $restarted | ForEach-Object { $null = $_.CloseMainWindow() }
 
   draft:
-    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[stage-direct-1.11]')
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[stage-direct-1.12]')
     needs: install-check
     permissions:
       contents: write
@@ -176,16 +176,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(node -p "require('./apps/native/package.json').version")" = 1.11.0
-          zip -q artifacts/Remoq-Direct-Source.zip LICENSE deploy/transport/{Caddyfile,remoq-transport.service,DIRECT.md} apps/web/{package.json,package-lock.json,desktop.config.ts,panel.mjs,build-direct.mjs,src/{Connect.tsx,DirectorySetup.tsx,desktop.tsx,connect.css,index.css,devices.ts,live.ts,registry.ts,relay.ts,routes.ts,session.ts},transport/{origin.mjs,server.js,relay.js,site.js},tests/{site.cjs,direct-only.cjs,registered.cjs,performance.cjs}}
+          test "$(node -p "require('./apps/native/package.json').version")" = 1.12.0
+          zip -q artifacts/Remoq-Direct-Source.zip LICENSE deploy/transport/{Caddyfile,remoq-transport.service,DIRECT.md} apps/web/{package.json,package-lock.json,desktop.config.ts,panel.mjs,build-direct.mjs,src/{Connect.tsx,DirectorySetup.tsx,desktop.tsx,connect.css,index.css,devices.ts,live.ts,public.ts,registry.ts,relay.ts,routes.ts,session.ts},transport/{origin.mjs,server.js,relay.js,site.js},tests/{site.cjs,direct-only.cjs,registered.cjs,performance.cjs}}
           cp deploy/transport/DIRECT.md "$RUNNER_TEMP/README.md"
           zip -qj artifacts/Remoq-Direct-Source.zip "$RUNNER_TEMP/README.md"
           unzip -tq artifacts/Remoq-Direct-Source.zip
           # The CLI helper is bundled with the app, not a standalone desktop.
           test -s artifacts/remoq.exe
+          zip -qj artifacts/Remoq-Voice.zip apps/voice/{manifest.json,voice.js,activate.js,README.md}
           cd artifacts
           for f in remoq.exe Remoq-Setup-x64.exe Remoq-Windows-x64.zip Remoq-macOS-{x64,arm64}.tar.gz Remoq-Linux-x64.tar.gz; do test -s "$f"; done
           unzip -tq Remoq-Windows-x64.zip
           for f in *.tar.gz; do gzip -t "$f"; done
-          sha256sum Remoq-*.exe *.zip *.tar.gz > SHA256SUMS.txt
-          gh release create v1.11.0 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.11.0 — Self-hosted edition" --notes-file ../docs/RELEASE-1.11.md Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt
+          sha256sum remoq.exe Remoq-*.exe *.zip *.tar.gz > SHA256SUMS.txt
+          gh release create v1.12.0 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.12.0 — Connect by ID" --notes-file ../docs/RELEASE-1.12.md remoq.exe Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt

@@ -1,14 +1,17 @@
-const { chromium }=require("playwright");
-const assert=require("node:assert/strict");
-(async()=>{
- const b=await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/chromium"});
- const h=await b.newPage(),g=await b.newPage();
- try{
- for(const p of [h,g]){
-   p.setDefaultTimeout(35000);
-   p.on("pageerror",e=>console.error(e.message.slice(0,125)));
-   p.on("websocket",w=>console.log(new URL(w.url()).host));
- }
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const b = await chromium.launch({
+    executablePath: process.env.CHROME || "/usr/bin/chromium",
+  });
+  const h = await b.newPage(),
+    g = await b.newPage();
+  try {
+    for (const p of [h, g]) {
+      p.setDefaultTimeout(35000);
+      p.on("pageerror", (e) => console.error(e.message.slice(0, 125)));
+      p.on("websocket", (w) => console.log(new URL(w.url()).host));
+    }
     await h.addInitScript(
       ({ hd, browserOnly, variant }) => {
         window.actions = [];
@@ -86,42 +89,65 @@ const assert=require("node:assert/strict");
         browserOnly: !!process.env.BROWSER_HOST,
       },
     );
- const url="http://127.0.0.1:5194/#connect";
- async function load(p){
-   await p.goto(url);
-   assert.equal(await p.locator('input[type=password]').count(),0);
-   const id=await p.getByLabel("Your ID",{exact:true}).inputValue();
-   assert.match(id,/^\d{9}$/);
-   return id;
- }
- const [host,guest]=await Promise.all([load(h),load(g)]);
- assert.notEqual(host,guest);
- const click=(p,name)=>p.getByRole("button",{name,exact:true}).click();
- for(const role of ["Human","AI Agent"]){
-   await click(g,role);
-   await g.getByLabel("Connection ID",{exact:true}).fill(host.match(/.../g).join(" "));
-   await click(g,"Connect");
-   await h.getByText(role+" requests access").waitFor();
-   await h.getByText("Device "+guest,{exact:false}).waitFor();
-   assert.equal(await h.evaluate(()=>window.captures),0);
-   if(role==="Human"){
-     await click(h,"Deny");
-     await g.getByLabel("Connection ID",{exact:true}).waitFor();
-     await g.waitForTimeout(1700);
-     continue;
-   }
-   if(!process.env.BROWSER_HOST)await h.getByLabel("Allow mouse and keyboard control").check();
-   await click(h,"Accept");
-   await g.waitForFunction(()=>document.querySelector("video")?.videoWidth>0);
-   await g.locator("video").click();
-   await g.keyboard.press("a");
-   if(!process.env.BROWSER_HOST)await h.waitForFunction(()=>window.actions.some(e=>e.op==="button")&&window.actions.some(e=>e.op==="key"));
-   else assert.equal(await h.evaluate(()=>window.actions.length),0);
-   await g.keyboard.press("Control+Shift+x");
-   await h.getByLabel("Connection ID",{exact:true}).waitFor();
-   assert.equal(await h.getByLabel("Your ID",{exact:true}).inputValue(),host);
- }
- console.log("Nine-digit IDs, deny, retry, AI approval, video, permissions and disconnect passed.");
- }catch(e){for(const p of [h,g])console.error((await p.innerText("body")).replace(/\d{9}/g,"ID").slice(0,680));throw e}
- finally{await b.close()}
+    const url = "http://127.0.0.1:5194/#connect";
+    async function load(p) {
+      await p.goto(url);
+      assert.equal(await p.locator("input[type=password]").count(), 0);
+      const id = await p.getByLabel("Your ID", { exact: true }).inputValue();
+      assert.match(id, /^\d{9}$/);
+      return id;
+    }
+    const [host, guest] = await Promise.all([load(h), load(g)]);
+    assert.notEqual(host, guest);
+    const click = (p, name) =>
+      p.getByRole("button", { name, exact: true }).click();
+    for (const role of ["Human", "AI Agent"]) {
+      await click(g, role);
+      await g
+        .getByLabel("Connection ID", { exact: true })
+        .fill(host.match(/.../g).join(" "));
+      await click(g, "Connect");
+      await h.getByText(role + " requests access").waitFor();
+      await h.getByText("Device " + guest, { exact: false }).waitFor();
+      assert.equal(await h.evaluate(() => window.captures), 0);
+      if (role === "Human") {
+        await click(h, "Deny");
+        await g.getByLabel("Connection ID", { exact: true }).waitFor();
+        await g.waitForTimeout(1700);
+        continue;
+      }
+      if (!process.env.BROWSER_HOST)
+        await h.getByLabel("Allow mouse and keyboard control").check();
+      await click(h, "Accept");
+      await g.waitForFunction(
+        () => document.querySelector("video")?.videoWidth > 0,
+      );
+      await g.locator("video").click();
+      await g.keyboard.press("a");
+      if (!process.env.BROWSER_HOST)
+        await h.waitForFunction(
+          () =>
+            window.actions.some((e) => e.op === "button") &&
+            window.actions.some((e) => e.op === "key"),
+        );
+      else assert.equal(await h.evaluate(() => window.actions.length), 0);
+      await g.keyboard.press("Control+Shift+x");
+      await h.getByLabel("Connection ID", { exact: true }).waitFor();
+      assert.equal(
+        await h.getByLabel("Your ID", { exact: true }).inputValue(),
+        host,
+      );
+    }
+    console.log(
+      "Nine-digit IDs, deny, retry, AI approval, video, permissions and disconnect passed.",
+    );
+  } catch (e) {
+    for (const p of [h, g])
+      console.error(
+        (await p.innerText("body")).replace(/\d{9}/g, "ID").slice(0, 680),
+      );
+    throw e;
+  } finally {
+    await b.close();
+  }
 })();

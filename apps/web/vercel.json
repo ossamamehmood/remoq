@@ -1,5 +1,5 @@
 {
-  "ignoreCommand": "test \"$VERCEL_ENV\" = production && { test -z \"$VITE_REMOQ_ORIGIN\" || test \"$REMOQ_PUBLIC_READY\" != 1; }",
+  "ignoreCommand": "test \"$VERCEL_ENV\" = production && test -n \"$VITE_REMOQ_ORIGIN$VITE_REMOQ_TEST_PEER$VITE_SIGNAL_HOST$VITE_REMOQ_ALLOW_RELAY$VITE_REMOQ_SELF_HOST$VITE_REMOQ_DIRECT_SITE\"",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",

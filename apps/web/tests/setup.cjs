@@ -29,7 +29,12 @@ const {setTimeout: delay} = require("node:timers/promises");
     });
     const panel=process.env.CI ? pathToFileURL(path.resolve("build/panel.html")).href : "http://127.0.0.1/panel.html";
     if (!process.env.CI) await p.route(panel,r=>r.fulfill({path:path.resolve("build/panel.html")}));
+    await p.routeWebSocket("wss://0.peerjs.com/**",ws=>ws.send(JSON.stringify({type:"OPEN"})));
     await p.goto(panel);
+    await p.getByLabel("Your ID",{exact:true}).waitFor();
+    assert.equal(await p.getByLabel("Directory address").count(),0);
+    await p.getByText("Advanced",{exact:true}).click();
+    await p.getByText("Use private directory").click();
     const address=p.getByLabel("Directory address");
     await p.getByRole("checkbox").check();
     for (const invalid of ["https://remoq.vercel.app","http://example.org","https://example.org/path","https://a:b@example.org"]) {

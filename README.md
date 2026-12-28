@@ -1,6 +1,6 @@
 # Remoq
 
-> **Development on main · Week 2** · [Transport design](docs/week2/ARCHITECTURE.md) · [Verification results](docs/week2/VERIFICATION.md) · [Independent hosting and tests](docs/week2/HOSTING.md). The new protocol requires a configured directory and matching clients. Public links below still serve v1.10.0. For that release use its [original setup instructions](https://github.com/ossamamehmood/remoq/blob/v1.10.0/README.md).
+> [Remoq Direct 1.12](docs/RELEASE-1.12.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
@@ -10,16 +10,11 @@
 
 [Play the film](https://remoq.vercel.app/#film) · [Try the interface](https://remoq.vercel.app/#interface) · [Downloads](https://github.com/ossamamehmood/remoq/releases/latest) · [Security](SECURITY.md)
 
-## Remoq Direct · self-hosted edition
+## Connect by ID
 
-[Read the v1.11.0 setup and download guide](docs/RELEASE-1.11.md). Each desktop needs the HTTPS address of a trusted Remoq Direct directory once. Browser guests open that same address. The public v1.10.0 website and desktop release use their own protocol.
+Copy **Your ID** and keep Connect open. Paste the nine digits on the other device and click **Connect**. The host verifies and approves each request. Names and roles are self-reported. Recent desktops saves keys locally and never stores screen previews.
 
-
-[Run the standalone Connect page and ID directory](deploy/transport/DIRECT.md) on one independent host. This deployment serves the same viewer for people and browser agents and disables relay traffic.
-
-Both desktop and browser guests can request a host by its nine-digit ID. An ID alone never grants access. Start an invitation on the host, verify the named guest and approve the specific session. **Recent desktops** stores names and device keys locally without screen images. Requesting a previous desktop still requires approval.
-
-The default build uses [an independent directory](docs/week2/HOSTING.md) for IDs and signaling. Once connected, video and input travel over WebRTC between the participants. No media relay runs by default. Networks that block direct WebRTC cannot use this mode. See [agent setup and limits](docs/sessions/README.md#browser-agents-and-recent-desktops).
+PeerJS Cloud handles discovery. Google and Cloudflare STUN help establish a direct WebRTC path. Video and input never flow through Vercel. Both networks must permit direct WebRTC.
 
 ## Which side needs the app?
 
@@ -30,15 +25,15 @@ The default build uses [an independent directory](docs/week2/HOSTING.md) for IDs
 | Show a tab or window | Browser host | Video only. The guest cannot control the operating system. |
 | Ask a local agent to act | [Local MCP](#local-mcp-setup) | Separate approval for each screenshot, click or text request. |
 
-**New in 1.10.0** · [Adaptive streaming](docs/sessions/PERFORMANCE.md) uses feedback from the receiving browser to adjust video quality and pacing. Update both sides to enable it.
+[Adaptive streaming](docs/sessions/PERFORMANCE.md) uses feedback from the receiving browser to adjust video quality and pacing. Update both sides to enable it.
 
 **Desktop updates** · Remoq checks for updates at startup. Choose **Update and restart** or use **Check for updates** on the idle desktop panel. [Upgrade instructions](docs/RELEASE-1.7.md#getting-170)
 
-Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings. Restricted networks can use an [optional private TURN relay](docs/sessions/README.md#optional-relay).
+Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings.
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.10.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.12.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
@@ -50,7 +45,7 @@ Open **Connection stats** during a session to check video resolution, frame rate
 
 Compare SHA-256 checksums before installing. Windows packages are unsigned. Mac apps are ad hoc signed without notarization. Keep OS protections enabled. Install 1.7 manually once on older Mac and Linux builds or on Windows 1.4 and earlier.
 
-1. On the host desktop, select **Start invitation**. Wait for **Private invitation**, then share only the nine-digit ID. Invitations expire after five minutes.
+1. Open Connect on the desktop host and share **Your ID** privately.
 2. The guest enters their display name and the host ID, chooses **Human** or **AI Agent**, then selects **Connect**. Verify their identity independently.
 3. For control, select **Allow mouse and keyboard control**, then **Accept** and **Allow live control**. A guest can see private content and perform destructive actions. Only grant control to a trusted guest.
 4. Click the video to focus keyboard input. Choose **Full screen** to expand. Use the host toolbar to pause or disconnect. Ctrl+Shift+X ends sharing on Windows and Linux. Mac uses Command+Shift+X.
@@ -73,4 +68,4 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.10.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.12.md) and the [security policy](SECURITY.md).
