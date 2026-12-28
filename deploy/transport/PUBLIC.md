@@ -22,3 +22,17 @@ A successful HTTPS GET to PeerJS does not demonstrate working WebSocket discover
 2. Deploy behind independent TLS. Use isolated profiles with synthetic capture for a cross-network test on the actual endpoint. Check no relay media on the healthy route, approval before capture, denial, same-ID retry, control, pause and stop. Check provider usage. Do not use third-party IDs.
 3. Pin the tested WSS origin in apps/web/transport/origin.mjs as releaseCompatibility. Use the same commit for the website and installed clients. VITE_REMOQ_COMPATIBILITY is a build-time test override only. Do not use it for releases. The v1.14.0 draft workflow enforces a blank origin for its direct-only packages. For a compatibility release replace that check with a required validated independent origin and verify it in every packaged panel.
 4. Validate the deployed browser and packaged desktop on the same origin before publishing. To roll back, restore the prior deployment and client release. Do not route sessions through the website.
+
+## Temporary invitation verification
+
+Use separate guest and host profiles. With the local test service and preview running as in the Public ID workflow, run these checks from `apps/web`.
+
+```sh
+INVITE=1 ROUTE=direct node tests/public.cjs
+INVITE=1 HTTP_ONLY=guest ROUTE=none node tests/public.cjs
+INVITE=1 HTTP_ONLY=1 ROUTE=none node tests/public.cjs
+```
+
+Check that revoked, altered and previously denied links never start capture. A valid link must show the verification notice before approval. The isolated agent comparison workflow adds a native Linux host and a browser guest using HTTPS polling. These fixtures cannot establish Muse or Dots compatibility.
+
+Before release, use the packaged host and deployed viewer in an actual provider session. Record the selected transport, approval, first visible frame, scratch-editor input, pause and disconnect. Check the independent endpoint's transfer counters and confirm that no session requests go through Vercel. Keep links, device IDs, screen contents and credentials out of the report.

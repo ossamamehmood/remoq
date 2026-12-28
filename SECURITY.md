@@ -32,8 +32,10 @@ Report vulnerabilities privately through [GitHub Security Advisories](https://gi
 
 ### Temporary AI invitations
 
-A host can issue one link while its direct Connect panel is open. Send it privately. The URL fragment contains the public routing number, expiration and a random 256-bit invitation key. Remoq removes the fragment before rendering and keeps the key in memory. The original link can still appear in clipboard history, chat, extensions or screenshots. Anyone with a copy can attempt to redeem it. Names and roles are self-reported.
+A host can issue one link while its public-ID Connect panel is open. Send it privately. The URL fragment contains the public routing number, expiration and a random 256-bit invitation key. Remoq removes the fragment before rendering and keeps the key in memory. The original link can still appear in clipboard history, chat, extensions or screenshots. Anyone with a copy can attempt to redeem it. Names and roles are self-reported.
 
 The host checks its own expiration and binds the invitation to the existing authenticated pairing exchange. The first verified AI request consumes the invitation before approval, including on denial. Revoking, closing the panel or creating a new invitation invalidates an unused key. Expiry limits joining, not the duration of an approved session. Use Disconnect to end access. The link does not disable ordinary ID requests. They require their own approval and do not display the invitation verification notice.
 
 The direct build needs WebRTC at both ends. A link cannot change the guest network's connectivity or provide TURN or an HTTPS relay. Session media and input travel between the approved peers. No tunnel opens on the host.
+
+In builds configured with an independent relay, the invitation authenticates the initial request on either route. The relay address comes from the build. The link cannot select a server. Both routes require local approval before capture, and control requires a separate permission. Relay operators can observe network addresses, timing and traffic volume. Send the private link only to the intended recipient.

@@ -79,4 +79,4 @@ See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs
 
 On builds with **Create five-minute invitation**, open Connect, create the link and copy it privately. Open it in a WebRTC-capable browser. Enter a display name and select **Connect**. Verify the caller separately, check for **One-time invitation verified**, then choose whether to approve viewing and control. The link is spent even on denial. Regular nine-digit ID requests are separate.
 
-This is a direct invitation. It cannot make a restricted cloud browser gather network candidates. No account, external tunnel or server-side session storage is added. See [invitation security](SECURITY.md#temporary-ai-invitations).
+Check the route label on Connect. **Direct only** requires working WebRTC on both devices, including in v1.14.0. Creating another link cannot fix a browser that gathers no ICE candidates. **Direct first** builds can fall back to an independent encrypted relay when both clients have the same [verified service](deploy/transport/PUBLIC.md). An invitation alone does not enable that service. See [invitation security](SECURITY.md#temporary-ai-invitations).
