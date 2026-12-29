@@ -140,7 +140,7 @@ let host, guest, editor;
       const stats=await g.locator(".session-stats").innerText();
       console.log(stats);
       assert.match(stats,nativeID?/Selected pair/:httpOnly?/Encrypted HTTPS relay/:/Encrypted WebSocket relay/);
-      assert.equal(stats.includes("Low data"),httpOnly);
+      assert.equal(stats.includes("Low data"),!nativeID);
       await button(g,"Connection stats");
     }
     await a.evaluate(({ screen }) => {
