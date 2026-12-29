@@ -168,7 +168,7 @@ const assert = require("node:assert/strict");
         await pair(role);
         await h.getByText(role + " requests access").waitFor();
         await h.locator(".bar bdi").filter({ hasText: "Test guest" }).waitFor();
-        if (input) await h.getByRole("checkbox").check();
+        if (input) await h.getByLabel("Allow a window or an entire screen for this session").check();
         await click(h, "Accept");
         await g.waitForFunction(
           () => document.querySelector("video")?.videoWidth === 800,
@@ -257,7 +257,7 @@ const assert = require("node:assert/strict");
         "ended",
       );
       await pair("Human");
-      await h.getByRole("checkbox").check();
+      await h.getByLabel("Allow a window or an entire screen for this session").check();
       await click(h, "Accept");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth === 800,
