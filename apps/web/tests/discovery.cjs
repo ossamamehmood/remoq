@@ -64,7 +64,10 @@ const assert = require("node:assert/strict");
     await other.getByRole("button",{name:"Connect",exact:true}).click();
     await other.getByRole("status").filter({hasText:/no local ICE candidates.*host was not contacted/i}).waitFor({timeout:12000});
     await other.getByText("Connection diagnostics",{exact:true}).click();
-    const trace = await other.locator("details pre").first().innerText();
+    // The details toggle event runs asynchronously after the click.
+    const panel = other.locator("details[open] pre").filter({hasText:/No local ICE candidates/});
+    await panel.waitFor({timeout:5000});
+    const trace = await panel.innerText();
     assert.match(trace,/Remoq v[0-9]+\.[0-9]+\.[0-9]+/);
     assert.match(trace,/No local ICE candidates/);
     assert.ok(!trace.includes(target) && !trace.includes(first));
