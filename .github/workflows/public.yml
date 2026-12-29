@@ -73,6 +73,8 @@ jobs:
           TOUCH=1 HTTP_ONLY=guest ROUTE=none node tests/public.cjs
           ROUTE=disabled node tests/public.cjs
           BROWSER_HOST=1 ROUTE=none node tests/public.cjs
+          BROWSER_HOST=1 MIRROR=monitor HTTP_ONLY=guest ROUTE=none node tests/public.cjs
+          BROWSER_HOST=1 MIRROR=window HTTP_ONLY=guest ROUTE=none node tests/public.cjs
           ROUTE=failed node tests/public.cjs
   restricted-desktop:
     strategy:

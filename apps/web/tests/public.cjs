@@ -82,7 +82,7 @@ const assert = require("node:assert/strict");
       });
     }
     await h.addInitScript(
-      ({ hd, browserOnly, variant }) => {
+      ({ hd, browserOnly, variant, mirror }) => {
         window.actions = [];
         window.captures = 0;
         if (!browserOnly)
@@ -104,6 +104,7 @@ const assert = require("node:assert/strict");
           };
         navigator.mediaDevices.getDisplayMedia = async (options) => {
           window.requestRate = options.video.frameRate;
+          window.requestSurface = options.video.displaySurface;
           window.captures++;
           const c = document.createElement("canvas");
           c.width = hd ? 1920 : 800;
@@ -147,7 +148,7 @@ const assert = require("node:assert/strict");
           track.getSettings = () => (
             window.processed++,
             {
-              displaySurface: browserOnly ? "browser" : "monitor",
+              displaySurface: mirror || (browserOnly ? "browser" : "monitor"),
               width: c.width,
               height: c.height,
             }
@@ -159,6 +160,7 @@ const assert = require("node:assert/strict");
         variant: process.env.STARTUP,
         hd: !!process.env.SOAK_SECONDS,
         browserOnly: !!process.env.BROWSER_HOST,
+        mirror: process.env.MIRROR,
       },
     );
     const url = "http://127.0.0.1:5194/#connect";
@@ -198,7 +200,17 @@ const assert = require("node:assert/strict");
       }
       if (!process.env.BROWSER_HOST)
         await h.getByLabel("Allow mouse and keyboard control").check();
+      if (process.env.MIRROR) await h.getByLabel(/Mirrored phone/).check();
       await click(h, "Accept");
+      if (process.env.MIRROR) {
+        await h.waitForFunction(() => window.requestSurface === "window");
+        if (process.env.MIRROR !== "window") {
+          await h.waitForFunction(() => window.synthetic?.getTracks()[0].readyState === "ended");
+          assert.equal(await g.locator("video").count(), 0);
+          console.log("Rejected incorrect mirror source and stopped capture");
+          return;
+        }
+      }
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth > 0,
       );

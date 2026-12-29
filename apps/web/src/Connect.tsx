@@ -198,6 +198,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const canShare = native || typeof navigator.mediaDevices?.getDisplayMedia === "function";
   const touch = navigator.maxTouchPoints > 0;
   const [expanded, expand] = useState(false);
+  const [mirror, selectMirror] = useState(false);
   const [desktop, allowDesktop] = useState(false);
   const [full, setFull] = useState(false);
   const [notice, setNotice] = useState("");
@@ -295,6 +296,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     activeSession.current = true;
     const identity = initial ?? (host ? mine : undefined);
     allowDesktop(false);
+    selectMirror(false);
     permission(false);
     showStats(false);
     display([]);
@@ -759,9 +761,16 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   <input
                     type="checkbox"
                     checked={desktop}
-                    onChange={(e) => allowDesktop(e.target.checked)}
+                    onChange={(e) => { allowDesktop(e.target.checked); selectMirror(false); }}
                   />
                   Allow a window or an entire screen for this session
+                </label>
+              )}
+              {canShare && !native && (
+                <label className="permission">
+                  <input type="checkbox" checked={mirror}
+                    onChange={e => { selectMirror(e.target.checked); allowDesktop(false); }} />
+                  Mirrored phone · one window only
                 </label>
               )}
               <p>
@@ -769,6 +778,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   ? grant
                     ? "The guest can act as you. Only grant this to someone you trust."
                     : "View only · primary display"
+                  : mirror
+                    ? "Mirror your phone to this computer first. Select its window in the picker. The guest can see everything in that window. No remote control."
                   : desktop
                     ? "Close private windows and hide notifications."
                     : "Tab only. Choose what to share next."}
@@ -784,7 +795,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 <button
                   className="cta"
                   disabled={!canShare}
-                  onClick={() => session.current?.accept(desktop, grant)}
+                  onClick={() => session.current?.accept(desktop, grant, mirror)}
                 >
                   Accept
                 </button>

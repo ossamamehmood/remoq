@@ -964,7 +964,7 @@ export class Session {
       );
     return output;
   }
-  async accept(allowDesktop = false, control = false) {
+  async accept(allowDesktop = false, control = false, windowOnly = false) {
     if (this.expired() || !this.host || this.state.status !== "request") return;
     this.update({
       status: "connecting",
@@ -972,6 +972,8 @@ export class Session {
       message:
         "Choose the surface you approved. Keep private content out of view.",
     });
+    if (windowOnly && (allowDesktop || control || window.remoq))
+      return this.end("Window-only sharing requires a view-only browser host.");
     let stage="display capture";
     let refresh = 0;
     try {
@@ -991,7 +993,7 @@ export class Session {
         video: {
           // A preference, never a fixed minimum or maximum.
           ...(refresh ? {frameRate: {ideal: refresh}} : {}),
-          displaySurface: allowDesktop ? "monitor" : "browser",
+          displaySurface: windowOnly ? "window" : allowDesktop ? "monitor" : "browser",
           ...(this.credential ? {width:{ideal:screen.width}} : {}),
         },
         audio: false,
@@ -1000,14 +1002,19 @@ export class Session {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
-      this.update({ stream });
       const [track] = stream.getVideoTracks();
+      // Browser surface preferences are hints. Validate before exposing the stream.
+      if (windowOnly && (stream.getTracks().length !== 1 || track?.getSettings().displaySurface !== "window")) {
+        stream.getTracks().forEach(t => t.stop());
+        return this.end("Window only. Reconnect and choose the phone mirror window.");
+      }
+      this.update({ stream });
       track.onended = () => this.end("Screen sharing stopped.");
       const surface = track.getSettings().displaySurface;
       if (
         !surface ||
         !(
-          allowDesktop ? ["browser", "window", "monitor"] : ["browser"]
+          windowOnly ? ["window"] : allowDesktop ? ["browser", "window", "monitor"] : ["browser"]
         ).includes(surface)
       ) {
         this.end(
