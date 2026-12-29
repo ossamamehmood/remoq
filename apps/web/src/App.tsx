@@ -1,4 +1,3 @@
-import {parse} from "./invite";
 import React, { useState, useEffect, useRef } from "react";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -396,12 +395,13 @@ function route() {
   const hash = location.hash;
   if (!hash.startsWith("#invite/")) return {page:hash.slice(1)};
   history.replaceState(null, "", "#connect");
-  return {page:"connect", invitation:parse(hash) ?? null};
+  // Discard legacy private fragments without using their key or ID.
+  return {page:"connect"};
 }
 const firstRoute = route();
 
 export default function App() {
-  const [{page, invitation}, set] = useState(firstRoute),
+  const [{page}, set] = useState(firstRoute),
     [menu, open] = useState(false);
   useEffect(() => {
     const fn = () => {
@@ -467,7 +467,7 @@ export default function App() {
             <Setup />,
             <Security />,
             <Downloads />,
-            <React.Suspense fallback={<p role="status">Opening connection panel…</p>}><Connect invitation={invitation} /></React.Suspense>,
+            <React.Suspense fallback={<p role="status">Opening connection panel…</p>}><Connect /></React.Suspense>,
           ][idx]
         }
       </main>

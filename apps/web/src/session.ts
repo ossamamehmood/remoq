@@ -1,5 +1,4 @@
 /// <reference types="vite/client" />
-import type { AgentInvite } from "./invite";
 import {contacts,remember} from "./devices";
 import {coordinate,compatibility,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
@@ -39,7 +38,6 @@ export type Snapshot = {
   id: string;
   peerId?: string;
   secret: string;
-  invited?: boolean;
   role: Role;
   peerName?: string;
   sent?: boolean;
@@ -166,8 +164,6 @@ export class Session {
     relay?: RTCIceServer,
     private forceRelay = false,
     private visible=false,
-    private invite?: AgentInvite,
-    private consumeInvite?: () => boolean,
   ) {
     this.directOnly = !secret && !allowRelay;
     this.config = network(this.directOnly ? undefined : relay);
@@ -268,18 +264,7 @@ export class Session {
         this.identity=m.identity;
         this.room=m.room;
         this.ticket=m.ticket;
-        // Bind possession to this signed pairing, so neither an old proof nor
-        // the public routing number can redeem the invitation.
-        let secret = m.secret;
-        if (this.invite) {
-          const v = this.invite;
-          if (!publicPairing || v.id!==this.state.id || Date.now()>=v.until)
-            return this.end("Invalid or expired invitation.");
-          const bound = await proof(v.key, JSON.stringify(["remoq-invite-v1",v.id,v.until,m.room,m.secret]));
-          if (typeof bound !== "string" || this.expired()) return this.fail();
-          secret = bound;
-        }
-        this.update({peerId:m.peer,secret});
+        this.update({peerId:m.peer,secret:m.secret});
         if(!this.host){
           if(this.offer)return this.offerGuest();
           socket.send(JSON.stringify({description:"relay"}));
@@ -587,8 +572,8 @@ export class Session {
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
         this.consumed = true;
-        if (!this.verifyRequest(m.role, m.name)) return this.end("Invalid, expired or revoked invitation.");
-        this.update({role:m.role, relayed:true, status:"request",
+        this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
+        this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
           message:"Secure request. Confirm the caller separately before sharing."});
         link.send('{"pending":true}');
       } else if (m.pending === true && !this.state.sent) {
@@ -751,23 +736,6 @@ export class Session {
       else this.signal!.send(description);
     }
   }
-  // Run only after authenticating the initial request, never on transport resume.
-  private verifyRequest(role: string, name: string) {
-    if (this.invite) {
-      if (role !== "AI Agent" || Date.now() >= this.invite.until ||
-          (this.host && !this.consumeInvite?.()))
-        return false;
-      this.consumeInvite = undefined;
-    }
-    this.update({ peerName: name, invited: !!this.invite });
-    if (this.host) {
-      this.trace.note("credentials verified, awaiting approval");
-      const remaining = this.invite ? this.invite.until - Date.now() : Infinity;
-      this.timeout(Math.min(90000, remaining), remaining < 90000 ?
-        "Invitation expired. Create a new one." : "Approval timed out. Ask the guest to reconnect.");
-    }
-    return true;
-  }
   private async receiveSignal(data: unknown) {
     if (typeof data !== "string" || data.length > 48000) return this.fail();
     const { role, sdp, tag, name = "", nameTag } = JSON.parse(data);
@@ -808,8 +776,10 @@ export class Session {
     // A remote TURN allocation would still forward our media through a third party.
     if ((this.directOnly || publicPairing) && /^a=candidate:.*\styp\s+relay\b/im.test(sdp))
       return this.end(this.routeError);
-    if (!this.verifyRequest(role, name)) return this.end("Invalid, expired or revoked invitation.");
+    this.update({ peerName: name });
     if (this.host) {
+      this.trace.note("credentials verified, awaiting approval");
+      this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
       this.offer = sdp;
       this.update({
         role,
@@ -993,8 +963,6 @@ export class Session {
   }
   async accept(allowDesktop = false, control = false) {
     if (this.expired() || !this.host || this.state.status !== "request") return;
-    if (this.invite && Date.now()>=this.invite.until)
-      return this.end("Invitation expired. Create a new one.");
     this.update({
       status: "connecting",
       secret: this.state.secret,
@@ -1452,8 +1420,6 @@ export class Session {
         keepalive: true,
       }).catch(() => {});
     this.token = "";
-    this.invite=undefined;
-    this.consumeInvite=undefined;
     this.ticket=this.room=this.identity=this.state.secret="";
     this.credential = "";
     this.offer = "";

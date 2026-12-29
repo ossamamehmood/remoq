@@ -35,8 +35,6 @@ jobs:
           export CHROME=/usr/bin/google-chrome
           if [ "${{ matrix.discovery }}" = local ]; then node tests/discovery.cjs; fi
           node tests/public.cjs
-          node tests/invitation.mjs
-          if [ "${{ matrix.discovery }}" = local ]; then INVITE=1 node tests/public.cjs; fi
           BROWSER_HOST=1 node tests/public.cjs
   fallback:
     runs-on: ubuntu-latest
@@ -72,7 +70,6 @@ jobs:
           HTTP_ONLY=1 ROUTE=none node tests/public.cjs
           node tests/image-pacing.mjs
           MEASURE_HTTP=check HTTP_ONLY=guest ROUTE=none node tests/public.cjs
-          INVITE=1 HTTP_ONLY=guest ROUTE=none node tests/public.cjs
           ROUTE=disabled node tests/public.cjs
           BROWSER_HOST=1 ROUTE=none node tests/public.cjs
           ROUTE=failed node tests/public.cjs

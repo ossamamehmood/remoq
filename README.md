@@ -75,8 +75,8 @@ The film uses Remotion, Geist, synthesized English narration and an original sco
 
 See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.14.md) and the [security policy](SECURITY.md).
 
-### Temporary invitations for browser agents
+## Connect with a nine-digit ID
 
-On builds with **Create five-minute invitation**, open Connect, create the link and copy it privately. Open it in a WebRTC-capable browser. Enter a display name and select **Connect**. Verify the caller separately, check for **One-time invitation verified**, then choose whether to approve viewing and control. The link is spent even on denial. Regular nine-digit ID requests are separate.
+Open **Connect** on the desktop and copy **Your ID**. Leave the panel open. In the browser viewer or desktop client, select **AI Agent** or **Human**, enter the nine digits under **Connection ID**, then select **Connect**. No invitation link or password is needed. Check the caller before accepting. Enable mouse and keyboard control only if needed.
 
-Check the route label on Connect. **Direct only** requires working WebRTC on both devices, including in v1.14.0. Creating another link cannot fix a browser that gathers no ICE candidates. **Direct first** builds can fall back to an independent encrypted relay when both clients have the same [verified service](deploy/transport/PUBLIC.md). An invitation alone does not enable that service. See [invitation security](SECURITY.md#temporary-ai-invitations).
+The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** builds can use the encrypted fallback when configured with the same independent relay. See the [deployment guide](deploy/transport/PUBLIC.md).
