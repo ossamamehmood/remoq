@@ -2,7 +2,7 @@ import {openTransport,type Connection} from "./transport";
 import { listen, pairPublic, numberFor } from "./public";
 // The configured directory is trusted for ID assignment. A device key stays
 // local. Each connection uses a new exchange key and a fresh server challenge.
-import { transportOrigin, releaseCompatibility } from "../transport/origin.mjs";
+import { transportOrigin, releaseCompatibility, publishedRelay } from "../transport/origin.mjs";
 const privateRelay = import.meta.env.VITE_REMOQ_ALLOW_RELAY === "1";
 export const selfHosted = import.meta.env.VITE_REMOQ_SELF_HOST === "1";
 export const directoryKey = "remoq.direct.directory";
@@ -37,21 +37,31 @@ export const publicPairing =
   !privateRelay &&
   !import.meta.env.VITE_SIGNAL_HOST;
 // Both clients ship with the same origin. Never infer it from the site serving the viewer.
-export const compatibility = publicPairing
+export let compatibility = publicPairing
   ? transportOrigin(
       import.meta.env.VITE_REMOQ_COMPATIBILITY ?? releaseCompatibility,
     )
   : "";
 if (compatibility && new URL(compatibility).host === location.host)
   throw Error("Independent relay required");
-export const allowRelay = privateRelay || !!compatibility;
-if (selfHosted) {
-  const policy = document.createElement("meta");
-  policy.httpEquiv = "Content-Security-Policy";
-  policy.content =
-    "connect-src " +
-    (configured || "wss://0.peerjs.com https://0.peerjs.com " + compatibility + " " + compatibility.replace(/^ws/,"http"));
-  document.head.appendChild(policy);
+export let allowRelay = privateRelay || !!compatibility;
+// Resolve once, before Connect mounts. A session cannot switch operators.
+let startup: Promise<void> | undefined;
+export function prepareRoutes() {
+  return startup ??= (async () => {
+    if (publicPairing && !compatibility && !import.meta.env.VITE_REMOQ_TEST_PEER &&
+        ((selfHosted && location.protocol === "file:") || location.origin === "https://remoq.vercel.app")) {
+      compatibility = await publishedRelay();
+      allowRelay = !!compatibility;
+    }
+    if (selfHosted) {
+      const policy = document.createElement("meta");
+      policy.httpEquiv = "Content-Security-Policy";
+      policy.content = "connect-src " + (configured ||
+        "wss://0.peerjs.com https://0.peerjs.com " + compatibility + " " + compatibility.replace(/^ws/,"http"));
+      document.head.appendChild(policy);
+    }
+  })();
 }
 const expected = location.origin.replace(/^http/, "ws");
 export const service = standalone

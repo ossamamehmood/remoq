@@ -26,3 +26,24 @@ export function transportOrigin(value, required = false) {
 // Set only after the operator has verified a zero-spend provider and completed
 // the public TLS smoke test. Never put a secret, URL path or placeholder here.
 export const releaseCompatibility = "";
+
+// Public discovery only. This file is controlled by the repository owner.
+// No query parameters, installation IDs, cookies or invitation data.
+export async function publishedRelay(request = fetch) {
+  try {
+    const response = await request(
+      "https://raw.githubusercontent.com/ossamamehmood/remoq/main/deploy/transport/public-v1.json",
+      { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+        cache: "no-store", signal: AbortSignal.timeout(2500) },
+    );
+    if (!response.ok) return "";
+    const body = await response.text();
+    if (body.length > 256) return "";
+    const origin = JSON.parse(body)?.origin;
+    if (typeof origin !== "string" ||
+        !/^wss:\/\/remoq-transport(?:-[a-z0-9]{1,32})?\.onrender\.com$/.test(origin)) return "";
+    return transportOrigin(origin, true);
+  } catch {
+    return "";
+  }
+}

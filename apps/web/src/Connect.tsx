@@ -480,7 +480,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · An encrypted relay takes over if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Your ID lets others request access. Video and input travel between devices. Both networks must allow WebRTC.</p> : <details ref={relay} className="relay">
+          {auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · Encrypted fallback configured. Remoq tries the relay if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Both sides need WebRTC. The HTTPS relay is unavailable. A browser with no ICE candidates cannot connect on this route.</p> : <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {

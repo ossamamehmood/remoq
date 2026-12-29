@@ -7,7 +7,7 @@ const bytes = new TextEncoder();
 const text = new TextDecoder("utf-8", { fatal: true });
 import {service,compatibility} from "./registry";
 const fixture=import.meta.env.VITE_RELAY_URL || "";
-const url = compatibility ? compatibility+"/relay" : service ? service+"/relay" :
+const relayUrl = () => compatibility ? compatibility+"/relay" : service ? service+"/relay" :
   /^ws:\/\/127\.0\.0\.1:\d+\/api\/relay$/.test(fixture) ? fixture : "";
 const challenge = () => crypto.getRandomValues(new Uint8Array(32));
 function iv(counter: number) {
@@ -132,7 +132,7 @@ export class Relay {
 
   connect() {
     if (this.readyState === "closed") return;
-    const socket = this.socket = openTransport(url,!!compatibility);
+    const socket = this.socket = openTransport(relayUrl(),!!compatibility);
     socket.binaryType = "arraybuffer";
     socket.onopen = () => socket.send((this.host ? "h" : "g") + this.room + this.ticket);
     socket.onclose = e => {

@@ -56,6 +56,7 @@ jobs:
           npm run build:desktop
           node panel.mjs
           if [ "$RUNNER_OS" = Linux ]; then
+            node tests/published-relay.mjs
             node tests/movement.mjs
             CHROME=/usr/bin/google-chrome node tests/setup.cjs
           fi
@@ -143,7 +144,7 @@ jobs:
           $installer = Resolve-Path apps/native/dist/Remoq-Setup-x64.exe
           $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Install failed" }
-          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.14.0\Remoq.exe" -PassThru
+          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.15.0\Remoq.exe" -PassThru
           try {
             Start-Sleep -Seconds 8
             $p.Refresh()
@@ -156,14 +157,14 @@ jobs:
           if ($update.ExitCode -ne 0) { throw "Silent update failed" }
           Start-Sleep -Seconds 8
           $restarted = Get-Process -Name Remoq -ErrorAction SilentlyContinue | Where-Object {
-            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.14.0\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
+            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.15.0\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
           }
           if (-not $restarted) { throw "Update did not restart Remoq" }
           $restarted | ForEach-Object { $null = $_.CloseMainWindow() }
 
   draft:
     needs: install-check
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[draft-direct-1.14]')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[draft-direct-1.15]')
     permissions:
       contents: write
       actions: read
@@ -182,7 +183,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module -e 'import {releaseCompatibility} from "./apps/web/transport/origin.mjs"; if(releaseCompatibility !== "") throw Error("Direct-only release requires an empty relay origin")'
-          test "$(node -p "require('./apps/native/package.json').version")" = 1.14.0
+          test "$(node -p "require('./apps/native/package.json').version")" = 1.15.0
           git archive --format=zip -o artifacts/Remoq-Direct-Source.zip HEAD
           unzip -tq artifacts/Remoq-Direct-Source.zip
           # The CLI helper is bundled with the app, not a standalone desktop.
@@ -197,9 +198,10 @@ jobs:
           def check(paths,read):
               names=[n for n in paths if n.endswith('/app/package.json')]
               assert len(names)==1, names
-              assert json.loads(read(names[0]))['version']=='1.14.0'
+              assert json.loads(read(names[0]))['version']=='1.15.0'
               panel=read(names[0].replace('package.json','panel.html'))
-              assert b'Create five-minute invitation' in panel
+              assert b'Create five-minute invitation' not in panel
+              assert b'public-v1.json' in panel and b'Remote keyboard' in panel
               assert b'0.peerjs.com' in panel and b'127.0.0.1:9012' not in panel
           with zipfile.ZipFile('Remoq-Windows-x64.zip') as z:
               check(z.namelist(),z.read)
@@ -208,4 +210,4 @@ jobs:
                   check(t.getnames(),lambda n:t.extractfile(n).read())
           PYTHON
           sha256sum remoq.exe Remoq-*.exe *.zip *.tar.gz > SHA256SUMS.txt
-          gh release create v1.14.0 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.14.0 — Single-use invitations" --notes-file ../docs/RELEASE-1.14.md remoq.exe Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt
+          gh release create v1.15.0 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.15.0 — ID-only connections and mobile controls" --notes-file ../docs/RELEASE-1.15.md remoq.exe Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt

@@ -16,7 +16,11 @@ import {
   Keyboard,
   Scan,
 } from "lucide-react";
-const Connect = React.lazy(() => import("./Connect"));
+const Connect = React.lazy(async () => {
+  const [panel, registry] = await Promise.all([import("./Connect"), import("./registry")]);
+  await registry.prepareRoutes();
+  return panel;
+});
 const repo = "https://github.com/ossamamehmood/remoq",
   release = repo + "/releases/latest/download/";
 const systems = [

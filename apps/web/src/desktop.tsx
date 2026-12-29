@@ -1,9 +1,11 @@
+import {prepareRoutes} from "./registry";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Connect from "./Connect";
 import "./index.css";
 
 async function launch() {
+  await prepareRoutes();
   if (
     ["local", "reviewed"].includes(document.documentElement.dataset.panel ?? "")
   ) {
