@@ -14,6 +14,12 @@ Expose `/poll/signal/` and `/poll/relay/` on the same independent TLS origin as 
 
 When an independent WebSocket fails to open within five seconds, the client tries Engine.IO long polling. Each transport has a separate random session header. The desktop panel can omit Origin on local file requests and uses a desktop marker that web CORS does not permit. These headers do not authenticate a person. The signed device exchange, relay tickets, host approval, control grant and encrypted records still apply. Media stays direct when WebRTC succeeds. Polling uses more requests and bandwidth than WebSockets and cannot promise equivalent latency.
 
+## Agent transfer budget
+
+Both WebSocket and HTTPS polling use image pacing for AI Agent sessions, including reconnects. The host requests WebP when supported, reduces oversized frames, and skips identical images. The target for sustained image payload is 20,000 bytes per second (72 MB/hour per stream) with a short burst allowance. Authentication, control records, transport overhead, and delivery in both directions add traffic. This is neither a billing estimate nor an account-wide quota. Human sessions and direct WebRTC use separate adaptation.
+
+For an isolated benchmark use the Public ID workflow's fallback job. It forces a guest offer with no candidates, checks that host approval and authorized input work, samples motion and idle payload separately, and measures the visible effect of a click. WebSocket measurements are received application payload. HTTPS measurements count encoded polling responses. Neither is a provider transfer meter.
+
 A successful HTTPS GET to PeerJS does not demonstrate working WebSocket discovery or a usable ICE path. Verify that the operator and guest network permit the service and trust its certificate chain. Never disable TLS checks. If the guest cannot reach that origin or the service runs out of quota, the relay is unavailable.
 
 ## Verification before release

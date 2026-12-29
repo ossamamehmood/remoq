@@ -546,7 +546,8 @@ export class Session {
       } else this.end(reason);
     };
     const link = new Relay(this.host, room, resume ? this.resumeKey : this.state.secret, announce, () => {
-      link.economical = link.polling && this.state.role === "AI Agent";
+      // All agent fallback transports share the same image budget, including reconnects.
+      link.economical = this.state.role === "AI Agent";
       if (resume) {
         link.send(JSON.stringify({adaptive:true,webp:true,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
@@ -583,7 +584,7 @@ export class Session {
             typeof m.name !== "string" || m.name.length > 32 || /[\p{Cc}\p{Cf}]/u.test(m.name))
           throw Error("Invalid request");
         clearTimeout(this.relayTimer);
-        link.economical = m.role === "AI Agent" && (link.polling || m.lowData === true);
+        link.economical = m.role === "AI Agent";
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
         link.webp = m.webp === true;

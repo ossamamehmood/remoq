@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
     Element.prototype.requestFullscreen = undefined;
   });
   const mode = process.env.ROUTE;
-  let relays = 0;
+  let relays = 0, wsBytes = 0;
   const mixed=process.env.HTTP_ONLY==="guest";
   const httpOnly=mixed || process.env.HTTP_ONLY==="1";
   const requests=new Set();
@@ -78,6 +78,8 @@ const assert = require("node:assert/strict");
           assert.equal(u.origin, "ws://127.0.0.1:9080");
           if(mixed)assert.ok(p===h,"Only the host can open a WebSocket relay");
           relays++;
+          if (p === g && process.env.MEASURE_WS)
+            w.on("framereceived", ({payload})=>{wsBytes+=Buffer.byteLength(payload)});
         }
       });
     }
@@ -239,7 +241,12 @@ const assert = require("node:assert/strict");
         assert.ok(requests.has("/poll/signal/") && requests.has("/poll/relay/"));
       }else if (mode && mode !== "direct") assert.ok(relays >= 2);
       else assert.equal(relays, 0);
-      if (process.env.MEASURE_HTTP) {
+      if (process.env.MEASURE_WS==="check") {
+        await click(g,"Connection stats");
+        await g.getByText(/Low data · unchanged images skipped/).waitFor();
+        await click(g,"Connection stats");
+      }
+      if (process.env.MEASURE_HTTP || process.env.MEASURE_WS) {
         const cdp = await g.context().newCDPSession(g);
         await cdp.send("Network.enable");
         const active = new Set();
@@ -250,14 +257,16 @@ const assert = require("node:assert/strict");
         cdp.on("Network.loadingFinished", e=>{
           if(active.delete(e.requestId))bytes+=e.encodedDataLength;
         });
+        wsBytes=0;
         await g.waitForTimeout(3000);
-        const motion=bytes;
+        const motion=process.env.MEASURE_WS?wsBytes:bytes;
         await h.evaluate(()=>{window.still=true});
         await g.waitForTimeout(1000);
-        bytes=0;
+        bytes=wsBytes=0;
         await g.waitForTimeout(3000);
-        console.log("Poll response bytes over 3s", {motion,idle:bytes});
-        if(process.env.MEASURE_HTTP==="check"){
+        if (process.env.MEASURE_WS) bytes=wsBytes;
+        console.log(process.env.MEASURE_WS?"WS guest payload bytes over 3s":"Poll response bytes over 3s", {motion,idle:bytes});
+        if(process.env.MEASURE_HTTP==="check" || process.env.MEASURE_WS==="check"){
           assert.ok(motion>1000 && motion<150000);
           assert.ok(bytes<motion/4);
         }
