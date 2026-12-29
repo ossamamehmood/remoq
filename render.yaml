@@ -1,0 +1,14 @@
+# Operator-only deployment. Use a Hobby workspace with no payment method.
+# One in-memory process owns pairing, session tickets and encrypted packet forwarding.
+services:
+  - type: web
+    name: remoq-transport
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
+    dockerContext: ./apps/web
+    dockerfilePath: ./apps/web/transport/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: REMOQ_ORIGINS
+        value: https://remoq.vercel.app

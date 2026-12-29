@@ -534,11 +534,11 @@ export class Session {
     const link = new Relay(this.host, room, resume ? this.resumeKey : this.state.secret, announce, () => {
       link.economical = link.polling && this.state.role === "AI Agent";
       if (resume) {
-        link.send(JSON.stringify({adaptive:true,lowData:link.economical,resume:this.host ? "host" : "guest"}));
+        link.send(JSON.stringify({adaptive:true,webp:true,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, adaptive:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, adaptive:true, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -549,6 +549,7 @@ export class Session {
         clearTimeout(this.relayTimer);
         link.telemetry = true;
         link.adaptive = m.adaptive === true;
+        link.webp = m.webp === true;
         const stream = link.open();
         if (stream) {
           this.update({stream});
@@ -571,6 +572,7 @@ export class Session {
         link.economical = m.role === "AI Agent" && (link.polling || m.lowData === true);
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
+        link.webp = m.webp === true;
         this.consumed = true;
         this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
         this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
@@ -584,6 +586,7 @@ export class Session {
         if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
           link.telemetry = true;
           link.adaptive = m.adaptive === true;
+          link.webp = m.webp === true;
           this.resumeKey = m.resumeKey;
           this.resumeRoom = m.room;
         }
@@ -1045,7 +1048,7 @@ export class Session {
         const link = this.relay;
         if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = this.room || random(32);
-        link.send(JSON.stringify({accepted:true,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);

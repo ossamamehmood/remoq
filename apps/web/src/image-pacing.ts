@@ -1,4 +1,4 @@
-// Allow brief bursts after idle time, without increasing sustained JPEG traffic.
+// Allow brief bursts after idle time, without increasing sustained image traffic.
 // A negative balance delays the next capture, never input or session messages.
 export class ImagePacing {
   private credit = 0;
@@ -24,7 +24,8 @@ export class ImagePacing {
 
   delay(now: number) {
     this.refill(now);
-    const interval = now < this.activeUntil ? 40 : 200;
+    // During input, let the source and available byte credit set the cadence.
+    const interval = now < this.activeUntil ? 0 : 200;
     return Math.max(
       0,
       this.checked + interval - now,

@@ -36,6 +36,7 @@ export class Relay {
   telemetry = false;
   adaptive = false;
   economical = false;
+  webp = false;
   private pacing = new ImagePacing();
   private wake?: () => void;
   inputActivity() {
@@ -208,16 +209,17 @@ export class Relay {
   }
   private nativeDecode=typeof ImageDecoder!=="undefined";
   private async decode(data:Uint8Array<ArrayBuffer>):Promise<VideoFrame|ImageBitmap>{
+    const type = this.webp && data[0] === 0x52 && data[1] === 0x49 ? "image/webp" : "image/jpeg";
     if(this.writer && this.nativeDecode){
       let decoder:ImageDecoder|undefined;
       try{
-        decoder=new ImageDecoder({type:"image/jpeg",data,preferAnimation:false});
+        decoder=new ImageDecoder({type,data,preferAnimation:false});
         return (await decoder.decode({frameIndex:0})).image;
       }catch{
         this.nativeDecode=false;
       }finally{decoder?.close()}
     }
-    return createImageBitmap(new Blob([data],{type:"image/jpeg"}));
+    return createImageBitmap(new Blob([data],{type}));
   }
   private async drawLatest() {
     this.decoding = true;
@@ -314,6 +316,9 @@ export class Relay {
     // The processor retains only the newest frame. Pace the image path alone,
     // never input, stop, authentication or feedback records.
     const light = this.economical;
+    // Use WebP for the bandwidth-constrained route when the guest supports it.
+    // Keep JPEG for fast paths and encoders without native WebP support.
+    let compact = light && this.webp;
     while (this.readyState === "open") {
       // Wait before reading. The processor retains the latest frame, even if
       // the display stops changing during the pacing interval.
@@ -338,7 +343,14 @@ export class Relay {
         const now = performance.now();
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
-        const encode = (quality: number) => canvas.convertToBlob({type:"image/jpeg",quality});
+        const encode = async (quality: number) => {
+          if (compact) {
+            const result = await canvas.convertToBlob({type:"image/webp",quality}).catch(() => null);
+            if (result?.type === "image/webp") return result;
+            compact = false;
+          }
+          return canvas.convertToBlob({type:"image/jpeg",quality});
+        };
         let scale = still ? 1 : Math.min(fit, 1 - Math.round(this.pressure*4)*0.1);
         if (light) scale = Math.min(fit, 1440 / Math.max(frame.displayWidth, frame.displayHeight));
         let blob: Blob;
@@ -362,14 +374,12 @@ export class Relay {
         this.spacing = Math.max(blob.size/6000, this.pressure * (performance.now()-now+24));
         if (!this.adaptive) this.spacing = Math.max(this.spacing,blob.size/1500);
         const data = new Uint8Array(await blob.arrayBuffer());
-        if (light) {
-          const same = previous && previous.length === data.length &&
-            previous.every((byte, index) => byte === data[index]);
-          this.pacing.record(now, same ? 0 : data.length);
-          if (same) continue;
-        }
+        const same = previous && previous.length === data.length &&
+          previous.every((byte, index) => byte === data[index]);
+        if (light) this.pacing.record(now, same ? 0 : data.length);
+        if (same) continue;
         if (permitted() && this.readyState === "open") {
-          if (light) previous = data;
+          previous = data;
           if (this.adaptive) this.outstanding.push(performance.now());
           this.processingMs+=performance.now()-now;
           this.frames++;

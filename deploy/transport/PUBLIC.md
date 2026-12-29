@@ -36,3 +36,9 @@ HTTP_ONLY=1 ROUTE=none node tests/public.cjs
 Check that a denied request never starts capture. Then use the same nine digits for a new AI Agent request and verify that the host is prompted again. The isolated agent comparison workflow adds a native Linux host and a browser guest using HTTPS polling. These fixtures cannot establish Muse or Dots compatibility.
 
 Before release, use the packaged host and deployed viewer in an actual provider session. Record the selected transport, approval, first visible frame, scratch-editor input, pause and disconnect. Check the independent endpoint's transfer counters and confirm that no session requests go through Vercel. Keep links, device IDs, screen contents and credentials out of the report.
+
+## Render operator deployment
+
+Use the repository's `render.yaml` in a dedicated free Hobby workspace **without a payment method**. Verify this in Billing before deploying. Render [suspends free services after the included allowance is exhausted](https://render.com/docs/free) when no payment method is attached. With a payment method, outbound overages can be billable. The [included bandwidth](https://render.com/docs/outbound-bandwidth) is shared across the workspace. Site visitors need no Render account.
+
+Deploy one instance from the tested commit. Auto-deploy is off because restarts invalidate in-memory sessions. Verify the assigned HTTPS hostname, including a cold start, before pinning the matching WSS origin. Serve only the static viewer from Vercel. Do not use a rewrite to reach the transport. Compare service egress with session diagnostics, which exclude HTTP headers and polling overhead. Free hosting can sleep and has no guaranteed availability or frame rate.
