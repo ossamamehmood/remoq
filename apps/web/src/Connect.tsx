@@ -200,9 +200,23 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const canShare = native || typeof navigator.mediaDevices?.getDisplayMedia === "function";
   const touch = navigator.maxTouchPoints > 0;
   const [expanded, expand] = useState(false);
+  const [full, setFull] = useState(false);
+  const [portrait, setPortrait] = useState(false);
+  const [offset, movePanel] = useState(0);
+  const dragOrigin = useRef(0);
+  const positionPanel = (x: number) => {
+    const width = video.current?.parentElement?.clientWidth ?? 0;
+    const limit = Math.max(0, (width - (video.current?.clientWidth ?? width)) / 2 - 8);
+    movePanel(Math.max(-limit, Math.min(limit, x)));
+  };
+  useEffect(() => {
+    const reset = () => movePanel(0);
+    reset();
+    window.addEventListener("resize", reset);
+    return () => window.removeEventListener("resize", reset);
+  }, [portrait, expanded, full, state?.stream]);
   const [mirror, selectMirror] = useState(false);
   const [desktop, allowDesktop] = useState(false);
-  const [full, setFull] = useState(false);
   const [notice, setNotice] = useState("");
   const viewer = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -345,7 +359,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     };
   }, []);
   useEffect(() => {
-    if (!state?.stream) expand(false);
+    if (!state?.stream) { expand(false); setPortrait(false); }
     if (video.current) video.current.srcObject = state?.stream ?? null;
     if (
       !state?.stream &&
@@ -366,7 +380,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       video.current &&
       session.current
     )
-      return attachViewer(video.current, session.current);
+      return attachViewer(video.current, session.current, state.role === "AI Agent");
   }, [host, paused, state?.stream, state?.liveInput]);
   useEffect(
     () =>
@@ -926,7 +940,26 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           )}
           {state.stream && (
+            <div className={portrait ? "phone-view" : "video-view"}>
+            {portrait && <button className="phone-grip" aria-label="Move portrait screen"
+              style={{transform: `translateX(${offset}px)`}}
+              onPointerDown={e => {
+                dragOrigin.current = e.clientX - offset;
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={e => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  positionPanel(e.clientX - dragOrigin.current);
+              }}
+              onKeyDown={e => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  positionPanel(offset + (e.key === "ArrowLeft" ? -32 : 32));
+                }
+              }}
+              onDoubleClick={() => movePanel(0)}>↔</button>}
             <video
+              onResize={e => setPortrait(!host && e.currentTarget.videoHeight > e.currentTarget.videoWidth)}
               aria-label="Shared desktop"
               className={state.liveInput && !host ? "interactive" : undefined}
               tabIndex={state.liveInput && !host ? 0 : undefined}
@@ -934,7 +967,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               muted
               playsInline
               autoPlay
-              style={{ visibility: paused ? "hidden" : "visible" }}
+              style={{ visibility: paused ? "hidden" : "visible", transform: portrait ? `translateX(${offset}px)` : undefined }}
               onClick={(e) => {
                 if (!state.control || host || paused) return;
                 const v = e.currentTarget,
@@ -946,9 +979,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   session.current?.ask({ kind: "point", u, v: vRatio });
               }}
             />
+            </div>
           )}
 
-          {touch && !host && state.stream && state.liveInput && !paused && !state.recovering && session.current &&
+          {(touch || state.role === "AI Agent") && !host && state.stream && state.liveInput && !paused && !state.recovering && session.current &&
             <TouchControls session={session.current} />}
           {!host && state.control && !paused && (
             <form

@@ -36,6 +36,11 @@ jobs:
           if [ "${{ matrix.discovery }}" = local ]; then node tests/discovery.cjs; fi
           node tests/public.cjs
           BROWSER_HOST=1 node tests/public.cjs
+          if [ "${{ matrix.discovery }}" = local ]; then
+            BROWSER_HOST=1 NO_CAPTURE=1 node tests/public.cjs
+            BROWSER_HOST=1 PORTRAIT=1 node tests/public.cjs
+            TOUCH=1 node tests/public.cjs
+          fi
   fallback:
     runs-on: ubuntu-latest
     timeout-minutes: 8

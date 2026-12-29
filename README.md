@@ -1,6 +1,6 @@
 # Remoq
 
-> [Remoq Direct 1.15](docs/RELEASE-1.15.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
+> [Remoq Direct 1.16](docs/RELEASE-1.16.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
@@ -35,14 +35,14 @@ Open **Connection stats** during a session to check video resolution, frame rate
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.15.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.16.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
 | Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Setup-x64.exe) · [Portable](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Windows-x64.zip) | Close the old app and run Setup. For the ZIP, extract everything and launch Remoq.exe. |
 | macOS | [Apple silicon](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-arm64.tar.gz) · [Intel](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-x64.tar.gz) | Open Remoq.app and check Screen Recording and Accessibility. |
 | Linux X11 | [x64 archive](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Linux-x64.tar.gz) | Extract and run `./Remoq`. Wayland is unsupported. |
-| Native agent guest | [Desktop packages](docs/RELEASE-1.15.md) | Requires permission to launch and operate the graphical desktop app and a direct WebRTC route. Select AI Agent. |
+| Native agent guest | [Desktop packages](docs/RELEASE-1.16.md) | Requires permission to launch and operate the graphical desktop app and a direct WebRTC route. Select AI Agent. |
 | Browser guest | [Connect](https://remoq.vercel.app/#connect) | Use an interactive Chrome or Edge browser. |
 | Voice | [Chrome and Edge extension](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Voice.zip) | Dictate a draft for the selected chat and confirm before sending. |
 
@@ -73,7 +73,7 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.15.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.16.md) and the [security policy](SECURITY.md).
 
 ## Connect with a nine-digit ID
 
@@ -85,6 +85,8 @@ The ID locates the device. Both peers must still have a working network route. *
 
 Open Connect on your phone and enter the desktop ID. After the desktop owner grants live control, tap the shared image to click, drag to move and use **Remote keyboard** to send short text. The touch keyboard supports printable ASCII and separate Enter, Tab, Backspace and arrow buttons. **Full screen** expands the viewer within the page when the browser has no fullscreen API.
 
-Hosting requires a system screen picker exposed by the browser. Mobile browsers without that capability can join as viewers. This build has no native Android MediaProjection service or iOS ReplayKit extension and cannot control the phone operating system. Mobile checks use Chromium touch emulation.
+Portrait video automatically fits a narrow viewer on desktop. Drag the handle sideways or focus it and use the arrow keys. Double-click to center.
+
+When a browser lacks screen capture, both clients now receive a refusal before approval. Hosting requires a system screen picker exposed by the browser. Mobile browsers without that capability can join as viewers. This build has no native Android MediaProjection service or iOS ReplayKit extension and cannot control the phone operating system. Mobile checks use Chromium touch emulation.
 
 **Share a mirrored phone window** from a desktop browser with screen capture support. First mirror Android or iPhone into a separate window on the computer. Keep Connect open and give the guest the computer’s nine-digit ID. Check the guest, choose **Mirrored phone · one window only**, accept and select the correct window. Remoq rejects full displays and tabs in this mode. It cannot distinguish a phone mirror from another window, so check the picker preview carefully. Sharing is view-only. Stop sharing before closing the mirror.

@@ -1,7 +1,7 @@
 import type { Session } from "./session";
 
 // A viewer sends only events targeted at its focused video, never page-wide keystrokes.
-export function attachViewer(video: HTMLVideoElement, session: Session) {
+export function attachViewer(video: HTMLVideoElement, session: Session, agent = false) {
   const guard = new AbortController(),
     options = { signal: guard.signal };
   const held = new Map<string, string>();
@@ -74,9 +74,13 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
     if (e.isPrimary === false) return;
     latest = e;
     receivedAt = performance.now();
+    // Keep the first hover immediate. Batch synthetic bursts until the next
+    // paint without delaying drag, click, wheel or keyboard events.
+    if (agent && !e.buttons && frame) return;
     if (!session.movePending()) {
       if (frame) cancelAnimationFrame(frame);
       flush();
+      if (agent && !e.buttons && !frame) frame = requestAnimationFrame(flush);
     } else if (!frame) {
       // Do not let stale movement queue ahead of keys and clicks.
       frame = requestAnimationFrame(flush);

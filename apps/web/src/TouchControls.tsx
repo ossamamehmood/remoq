@@ -29,7 +29,7 @@ export default function TouchControls({session}:{session:Session}) {
     }
     next();
   }
-  return <div className="touch-controls" role="group" aria-label="Touch controls">
+  return <div className="touch-controls" role="group" aria-label="Remote input controls">
     <input aria-label="Remote keyboard" placeholder="Type on desktop" autoCorrect="off"
       autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={80}
       value={value} disabled={busy} onChange={e=>setValue(e.target.value)} />

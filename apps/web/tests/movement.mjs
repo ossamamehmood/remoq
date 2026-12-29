@@ -51,3 +51,15 @@ stop();
 console.log(
   "Congested movement coalesced, stale movement dropped, blur cancels pending input",
 );
+events.length = 0;
+pending = false;
+const stopAgent = attachViewer(video, {
+  movePending: () => pending,
+  transmit: e => events.push(e),
+}, true);
+for (let i = 0; i < 100; i++) move(i);
+assert.deepEqual(events.map(e => e.u), [0]);
+next();
+assert.deepEqual(events.map(e => e.u), [0, 0.99]);
+stopAgent();
+console.log("Agent hover burst preserves first and last positions");

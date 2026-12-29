@@ -82,7 +82,7 @@ const assert = require("node:assert/strict");
       });
     }
     await h.addInitScript(
-      ({ hd, browserOnly, variant, mirror }) => {
+      ({ hd, browserOnly, variant, mirror, portrait, unavailable }) => {
         window.actions = [];
         window.captures = 0;
         if (!browserOnly)
@@ -102,13 +102,13 @@ const assert = require("node:assert/strict");
             pause() {},
             end() {},
           };
-        navigator.mediaDevices.getDisplayMedia = async (options) => {
+        navigator.mediaDevices.getDisplayMedia = unavailable ? undefined : async (options) => {
           window.requestRate = options.video.frameRate;
           window.requestSurface = options.video.displaySurface;
           window.captures++;
           const c = document.createElement("canvas");
           c.width = hd ? 1920 : 800;
-          c.height = hd ? 1080 : 450;
+          c.height = portrait ? 1280 : hd ? 1080 : 450;
           const ctx = c.getContext("2d", {
             willReadFrequently: variant === "cpu",
           });
@@ -158,6 +158,8 @@ const assert = require("node:assert/strict");
       },
       {
         variant: process.env.STARTUP,
+        portrait: !!process.env.PORTRAIT,
+        unavailable: !!process.env.NO_CAPTURE,
         hd: !!process.env.SOAK_SECONDS,
         browserOnly: !!process.env.BROWSER_HOST,
         mirror: process.env.MIRROR,
@@ -189,6 +191,15 @@ const assert = require("node:assert/strict");
         .getByLabel("Connection ID", { exact: true })
         .fill(host.match(/.../g).join(" "));
       await click(g, "Connect");
+      if (process.env.NO_CAPTURE) {
+        await g.getByText(/host browser cannot share/).waitFor();
+        await h.getByText(/This device cannot share/).waitFor();
+        assert.equal(await h.locator("dialog[open]").count(), 0);
+        assert.equal(await h.evaluate(() => window.captures), 0);
+        assert.equal(await h.getByLabel("Your ID", {exact:true}).inputValue(), host);
+        console.log("Unsupported host declined without capture or dialog");
+        return;
+      }
       await h.getByText(role + " requests access").waitFor();
       await h.getByText("Device " + guest, { exact: false }).waitFor();
       assert.equal(await h.evaluate(() => window.captures), 0);
@@ -260,6 +271,16 @@ const assert = require("node:assert/strict");
         console.log("Synthetic click to visible change including automation (ms)", Math.round(performance.now()-start));
         await cdp.detach();
       }
+      if (process.env.PORTRAIT) {
+        const grip = g.getByLabel("Move portrait screen");
+        await grip.waitFor();
+        const video = g.locator("video");
+        const before = await video.boundingBox();
+        assert.ok(before.height > before.width);
+        await grip.press("ArrowRight");
+        await g.waitForFunction(x => document.querySelector("video").getBoundingClientRect().x > x, before.x);
+        console.log("Portrait display moved without interrupting video");
+      }
       await g.locator("video").click();
       await g.keyboard.press("a");
       if (!process.env.BROWSER_HOST)
@@ -269,6 +290,13 @@ const assert = require("node:assert/strict");
             window.actions.some((e) => e.op === "key"),
         );
       else assert.equal(await h.evaluate(() => window.actions.length), 0);
+      if (!process.env.BROWSER_HOST && !process.env.TOUCH) {
+        await g.getByLabel("Remote keyboard").fill("Qa7!");
+        await click(g,"Send");
+        await h.waitForFunction(()=>window.actions.filter(e=>e.op==="key" && e.down && e.glyph)
+          .map(e=>e.glyph).join("").endsWith("Qa7!"));
+        console.log("Approved agent text delivered");
+      }
       if (process.env.TOUCH) {
         await click(g,"Full screen");
         await g.locator(".connect.expanded").waitFor();

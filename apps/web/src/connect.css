@@ -364,3 +364,28 @@ html[data-panel] .connect form {
   .connect video.interactive { -webkit-touch-callout:none; user-select:none; margin:6px auto; }
   .connect:is(:fullscreen,.expanded) video.interactive { max-height:calc(100dvh - 220px); }
 }
+
+.connect .video-view { display: contents; }
+.connect .phone-view { width: 100%; display: grid; justify-items: center; }
+.connect .phone-view video {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(76dvh, calc(100dvh - 160px));
+  margin: 0 auto;
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px #303638;
+}
+.connect .phone-grip {
+  cursor: grab;
+  touch-action: none;
+  padding: 4px 30px;
+  margin: 8px auto;
+  color: #bdff60;
+  background: #1a211c;
+  border-radius: 20px;
+}
+.connect .phone-grip:active { cursor: grabbing; }
+@media (max-width: 650px) {
+  .connect .phone-grip { display: none; }
+}

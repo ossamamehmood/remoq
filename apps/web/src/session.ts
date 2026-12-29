@@ -121,7 +121,19 @@ async function gather(pc: RTCPeerConnection) {
     pc.addEventListener("icegatheringstatechange", listen);
   });
 }
+const unavailable = "This device cannot share its screen from this browser. You can still join a computer.";
+const unsupportedHost = "The host browser cannot share its screen. Use a supported computer as the host.";
+const noCapture = () => !window.remoq && typeof navigator.mediaDevices?.getDisplayMedia !== "function";
+
 export class Session {
+  private refusingCapture = false;
+
+  private refuseCapture() {
+    // Give the authenticated reply time to drain before closing the transport.
+    this.refusingCapture = true;
+    this.update({message: unavailable});
+    this.timeout(3000, unavailable);
+  }
   readonly trace = new RouteTrace();
   private attemptTimer?: number;
   private peer?: Peer;
@@ -576,10 +588,17 @@ export class Session {
         link.adaptive = m.adaptive === true;
         link.webp = m.webp === true;
         this.consumed = true;
+        if (noCapture()) {
+          this.refuseCapture();
+          link.send('{"noCapture":true}');
+          return;
+        }
         this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
         this.update({role:m.role, peerName:m.name, relayed:true, status:"request",
           message:"Secure request. Confirm the caller separately before sharing."});
         link.send('{"pending":true}');
+      } else if (m.noCapture === true && !this.state.sent) {
+        this.end(unsupportedHost);
       } else if (m.pending === true && !this.state.sent) {
         this.timeout(90000, "Approval timed out.");
         this.update({sent:true, relayed:true, message:"Encrypted relay connected. Waiting for host approval…"});
@@ -786,6 +805,13 @@ export class Session {
       return this.end(this.routeError);
     this.update({ peerName: name });
     if (this.host) {
+      if (noCapture()) {
+        this.offer = sdp;
+        this.update({role});
+        this.refuseCapture();
+        await this.sendSignal("remoq-no-capture-v1");
+        return;
+      }
       this.trace.note("credentials verified, awaiting approval");
       this.timeout(90000, "Approval timed out. Ask the guest to reconnect.");
       this.offer = sdp;
@@ -797,6 +823,7 @@ export class Session {
       });
     } else {
       if (role !== this.state.role || !this.pc) return this.fail();
+      if (sdp === "remoq-no-capture-v1") return this.end(unsupportedHost);
       this.update({ status: "connecting", message: "Approved. Connecting the video stream…" });
       this.timeout(30000, this.routeError);
       await this.armFallback(sdp);
@@ -1057,7 +1084,11 @@ export class Session {
         return;
       }
       stage="WebRTC negotiation";
+      const agent = this.state.role === "AI Agent";
       outbound.contentHint = "detail";
+      if (agent) {
+        try { outbound.contentHint = "text"; } catch { /* Keep detail on older engines. */ }
+      }
       const pc = this.transport();
       pc.ondatachannel = (e) => this.bindChannel(e.channel);
       await pc.setRemoteDescription({ type: "offer", sdp: this.offer });
@@ -1068,7 +1099,7 @@ export class Session {
       const tune = async () => {
         try {
           const params = sender.getParameters();
-          params.degradationPreference = "balanced";
+          params.degradationPreference = agent ? "maintain-resolution" : "balanced";
           await sender.setParameters(params);
         } catch { this.trace.note("Using default encoder adaptation"); }
       };
@@ -1395,6 +1426,7 @@ export class Session {
     this.sync();
   }
   end(message = "Disconnected.") {
+    if (this.refusingCapture) message = unavailable;
     if (this.closed) return;
     this.trace.note("ended: " + (message === "Disconnected." ?
       this.host ? this.state.status === "request" ? "authorization_denied" : "host_ended" : "guest_ended"
