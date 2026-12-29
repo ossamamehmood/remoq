@@ -58,11 +58,13 @@ type Launch = {
   id: string;
   secret: string;
 };
+const buildLabel = "Remoq v" + import.meta.env.REMOQ_VERSION +
+  (import.meta.env.REMOQ_REVISION ? " · " + import.meta.env.REMOQ_REVISION : "");
 function Diagnostics({session}: {session: Session}) {
   const [report, show] = useState("");
   const [label, setLabel] = useState("Copy diagnostics");
   const refresh = () => {
-    const value = session.trace.report();
+    const value = buildLabel + "\n" + session.trace.report();
     show(value);
     setLabel("Copy diagnostics");
     return value;
@@ -453,7 +455,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       {!active ? (
         <>
           <small>
-            {native ? "Remoq / Desktop" : "Attended sessions · WebRTC"}
+            {buildLabel} · {native ? "Desktop" : "Browser"}
           </small>
           {updateControls}
           {selfHosted && service && <button type="button" disabled={updating || renaming} onClick={()=>showSettings(true)}>Change directory · {new URL(service).host}</button>}

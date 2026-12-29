@@ -1,3 +1,4 @@
+import pkg from "./package.json";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -13,6 +14,10 @@ if(process.env.VITE_REMOQ_COMPATIBILITY || releaseCompatibility)
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    "import.meta.env.REMOQ_VERSION": JSON.stringify(pkg.version),
+    "import.meta.env.REMOQ_REVISION": JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "").slice(0,7)),
+  },
   build: {
     outDir: "dist",
     sourcemap: false

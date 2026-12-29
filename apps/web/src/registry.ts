@@ -92,9 +92,35 @@ export function listenPublic(
   status: (id: string, error: string) => void,
   incoming: () => boolean,
 ) {
-  const pair = (cached ??= device());
-  if (!compatibility) return listen(pair, status, incoming);
-  return standby(pair, status, incoming);
+  const start = () => {
+    const pair = (cached ??= device());
+    return compatibility ? standby(pair, status, incoming) : listen(pair, status, incoming);
+  };
+  // Only one tab should register this browser profile's persistent identity.
+  // Queue the next tab locally, without resetting keys or contacting discovery.
+  if (!navigator.locks || window.remoq) return start();
+  const controller = new AbortController();
+  let stop: (() => void) | undefined;
+  let release: (() => void) | undefined;
+  const waiting = window.setTimeout(() => {
+    status("", "Another tab is using this ID. Close its Connect page and this tab will take over automatically.");
+  }, 400);
+  void navigator.locks.request("remoq-public-id", {signal:controller.signal}, async () => {
+    clearTimeout(waiting);
+    if (controller.signal.aborted) return;
+    status("", "Getting your ID…");
+    stop = start();
+    await new Promise<void>(resolve => { release = resolve; });
+  }).catch(() => {
+    clearTimeout(waiting);
+    if (!controller.signal.aborted && !stop) stop = start();
+  });
+  return () => {
+    clearTimeout(waiting);
+    controller.abort();
+    stop?.();
+    release?.();
+  };
 }
 const encode = (data: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(data)));

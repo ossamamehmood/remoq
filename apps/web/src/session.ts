@@ -221,7 +221,9 @@ export class Session {
       if(!this.forceRelay) {
         try { await this.prepareOffer(); }
         catch(error){
-          if(!compatibility || this.expired())throw error;
+          if (this.expired()) return;
+          if (this.directOnly) return this.end("Direct connection unavailable. WebRTC could not start on this device. The host was not contacted. No relay is configured.");
+          if (!compatibility) throw error;
           this.trace.note("WebRTC offer unavailable. Checking encrypted fallback.");
           this.discardOffer();
         }
@@ -229,7 +231,7 @@ export class Session {
         if(!this.offer.includes("a=candidate:")){
           if (this.directOnly) {
             this.trace.note("No local ICE candidates. Stopped before contacting the host.");
-            return this.end(this.routeError);
+            return this.end("Direct connection unavailable. This browser found no local ICE candidates. The host was not contacted. No relay is configured.");
           }
           this.trace.note("No guest candidates. Using independent relay.");
           this.discardOffer();

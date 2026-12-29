@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
     executablePath: process.env.CHROME || "/usr/bin/chromium",
   });
   try {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await page.addInitScript(() => {
       const Real = window.WebSocket;
       window.WebSocket = class extends Real {
@@ -38,6 +39,36 @@ const assert = require("node:assert/strict");
     });
     assert.equal(await id.inputValue({ timeout: 13000 }), first);
     console.log("Stalled discovery reported, original ID recovered");
+    const other = await page.context().newPage();
+    const sockets = [];
+    other.on("websocket", socket => sockets.push(socket.url()));
+    await other.addInitScript(() => {
+      const desc = Object.getOwnPropertyDescriptor(RTCPeerConnection.prototype,"localDescription");
+      Object.defineProperty(RTCPeerConnection.prototype,"localDescription", {
+        get() {
+          const offer = desc.get.call(this);
+          return offer && {type: offer.type, sdp: offer.sdp.replace(/^a=candidate:.*$/gm, "")};
+        }
+      });
+    });
+    await other.goto(page.url());
+    await other.getByText(/Another tab is using this ID/).waitFor({timeout:5000});
+    assert.equal(sockets.length,0);
+    assert.equal(await id.inputValue(),first);
+    await page.close();
+    assert.equal(await other.getByLabel("Your ID",{exact:true}).inputValue({timeout:12000}),first);
+    console.log("Second tab recovered the same ID without reset or reload");
+    await other.getByRole("button",{name:"AI Agent",exact:true}).click();
+    const target = first === "123456789" ? "987654321" : "123456789";
+    await other.getByLabel("Connection ID",{exact:true}).fill(target);
+    await other.getByRole("button",{name:"Connect",exact:true}).click();
+    await other.getByRole("status").filter({hasText:/no local ICE candidates.*host was not contacted/i}).waitFor({timeout:12000});
+    await other.getByText("Connection diagnostics",{exact:true}).click();
+    const trace = await other.locator("details pre").first().innerText();
+    assert.match(trace,/Remoq v[0-9]+\.[0-9]+\.[0-9]+/);
+    assert.match(trace,/No local ICE candidates/);
+    assert.ok(!trace.includes(target) && !trace.includes(first));
+    console.log("Zero-candidate failure identified before host contact, build shown and IDs redacted");
   } finally {
     await browser.close();
   }

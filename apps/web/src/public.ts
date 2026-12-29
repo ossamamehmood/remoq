@@ -76,7 +76,7 @@ export function listen(
       if (peer.destroyed || peer.disconnected || !peer.open)
         offline(
           e.type === "unavailable-id"
-            ? "ID in use. Close other Remoq tabs or reset your ID."
+            ? "Discovery is still holding this ID. Retrying automatically with the same ID…"
             : unavailable,
         );
     });
