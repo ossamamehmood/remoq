@@ -32,6 +32,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
   video.addEventListener(
     "pointerdown",
     (e) => {
+      if (e.isPrimary === false) return;
       const pos = point(e);
       if (!pos) return;
       cancelMove();
@@ -44,6 +45,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
   video.addEventListener(
     "pointerup",
     (e) => {
+      if (e.isPrimary === false) return;
       const pos = point(e);
       cancelMove();
       if (!pos) return reset();
@@ -69,6 +71,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session) {
     send({ op: "move", ...pos });
   }
   video.addEventListener("pointermove", (e) => {
+    if (e.isPrimary === false) return;
     latest = e;
     receivedAt = performance.now();
     if (!session.movePending()) {

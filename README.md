@@ -80,3 +80,9 @@ See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs
 Open **Connect** on the desktop and copy **Your ID**. Leave the panel open. In the browser viewer or desktop client, select **AI Agent** or **Human**, enter the nine digits under **Connection ID**, then select **Connect**. No invitation link or password is needed. Check the caller before accepting. Enable mouse and keyboard control only if needed.
 
 The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** builds can use the encrypted fallback when configured with the same independent relay. See the [deployment guide](deploy/transport/PUBLIC.md).
+
+### Phones and tablets
+
+Open Connect on your phone and enter the desktop ID. After the desktop owner grants live control, tap the shared image to click, drag to move and use **Remote keyboard** to send short text. The touch keyboard supports printable ASCII and separate Enter, Tab, Backspace and arrow buttons. **Full screen** expands the viewer within the page when the browser has no fullscreen API.
+
+Hosting requires a system screen picker exposed by the browser. Mobile browsers without that capability can join as viewers. This build has no native Android MediaProjection service or iOS ReplayKit extension and cannot control the phone operating system. Mobile checks use Chromium touch emulation.

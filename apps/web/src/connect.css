@@ -130,7 +130,7 @@
 .connect .bar button {
   padding: 10px;
 }
-.connect:fullscreen {
+.connect:is(:fullscreen,.expanded) {
   background: #080a0b;
   display: flex;
   flex-direction: column;
@@ -140,13 +140,13 @@
   padding: 0;
   overflow: auto;
 }
-.connect:fullscreen .bar {
+.connect:is(:fullscreen,.expanded) .bar {
   width: 100%;
   top: 0;
   border-radius: 0;
   padding: 6px 16px;
 }
-.connect:fullscreen video {
+.connect:is(:fullscreen,.expanded) video {
   margin: auto;
   width: auto;
   height: auto;
@@ -154,11 +154,11 @@
   max-height: calc(100dvh - 76px);
   flex: none;
 }
-.connect:fullscreen form {
+.connect:is(:fullscreen,.expanded) form {
   width: min(100%, 650px);
   padding: 10px;
 }
-.connect:fullscreen form label {
+.connect:is(:fullscreen,.expanded) form label {
   margin: 0;
 }
 .connect .pair button {
@@ -354,3 +354,13 @@ html[data-panel] .connect form {
 }
 .connect .local-agent textarea { font: 13px/1.5 monospace; resize: vertical; }
 .connect .local-agent [role=status] { margin-left: 8px; }
+
+.connect.expanded { position:fixed; inset:0; z-index:10000; height:100dvh; max-width:none; margin:0; }
+.connect .touch-controls { display:flex; flex-wrap:wrap; gap:6px; padding:8px 10px max(10px,env(safe-area-inset-bottom)); width:min(100%,600px); box-sizing:border-box; }
+.connect .touch-controls input { flex:1 1 70%; min-width:0; width:auto; font-size:16px; margin:0; }
+.connect .touch-controls button { flex:1 0 44px; min-height:44px; width:auto; padding:6px; }
+.connect .touch-controls span { width:100%; }
+@media (pointer:coarse) {
+  .connect video.interactive { -webkit-touch-callout:none; user-select:none; margin:6px auto; }
+  .connect:is(:fullscreen,.expanded) video.interactive { max-height:calc(100dvh - 220px); }
+}

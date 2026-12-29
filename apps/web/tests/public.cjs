@@ -5,7 +5,13 @@ const assert = require("node:assert/strict");
     executablePath: process.env.CHROME || "/usr/bin/chromium",
   });
   const h = await b.newPage(),
-    g = await b.newPage();
+    g = await b.newPage(process.env.TOUCH ? {
+      hasTouch:true, isMobile:true, viewport:{width:390,height:844}
+    } : {});
+  if (process.env.TOUCH) await g.addInitScript(() => {
+    navigator.mediaDevices.getDisplayMedia = undefined;
+    Element.prototype.requestFullscreen = undefined;
+  });
   const mode = process.env.ROUTE;
   let relays = 0;
   const mixed=process.env.HTTP_ONLY==="guest";
@@ -165,6 +171,7 @@ const assert = require("node:assert/strict");
     }
     const [host, guest] = await Promise.all([load(h), load(g)]);
     assert.notEqual(host, guest);
+    if (process.env.TOUCH) await g.getByText(/cannot broadcast/).waitFor();
     for (const p of [h, g]) {
       assert.equal(await p.getByRole("button", {name: /invitation/i}).count(), 0);
     }
@@ -250,6 +257,21 @@ const assert = require("node:assert/strict");
             window.actions.some((e) => e.op === "key"),
         );
       else assert.equal(await h.evaluate(() => window.actions.length), 0);
+      if (process.env.TOUCH) {
+        await click(g,"Full screen");
+        await g.locator(".connect.expanded").waitFor();
+        const buttons = await h.evaluate(()=>window.actions.filter(e=>e.op==="button").length);
+        await g.locator("video").tap();
+        await h.waitForFunction(n=>window.actions.filter(e=>e.op==="button").length===n+2,buttons);
+        await g.getByLabel("Remote keyboard").fill("Hi2!");
+        await click(g,"Send");
+        await h.waitForFunction(()=>window.actions.filter(e=>e.op==="key" && e.down && e.glyph)
+          .map(e=>e.glyph).join("").endsWith("Hi2!"));
+        await click(g,"Remote Enter");
+        await h.waitForFunction(()=>window.actions.some(e=>e.key==="Enter" && !e.down));
+        await click(g,"Exit full screen");
+        console.log("Touch click, remote text, Enter and expanded viewer passed");
+      }
       await g.keyboard.press("Control+Shift+x");
       await h.getByLabel("Connection ID", { exact: true }).waitFor();
       assert.equal(

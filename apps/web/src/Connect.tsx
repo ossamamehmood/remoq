@@ -1,3 +1,4 @@
+import TouchControls from "./TouchControls";
 import {contacts,save,type Device} from "./devices";
 import DirectorySetup from "./DirectorySetup";
 import {publicPairing,listenPublic,resetPublicId,availability,register,service,allowRelay,selfHosted} from "./registry";
@@ -194,6 +195,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const [listening, listen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const native = !!window.remoq;
+  const canShare = native || typeof navigator.mediaDevices?.getDisplayMedia === "function";
+  const touch = navigator.maxTouchPoints > 0;
+  const [expanded, expand] = useState(false);
   const [desktop, allowDesktop] = useState(false);
   const [full, setFull] = useState(false);
   const [notice, setNotice] = useState("");
@@ -337,6 +341,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     };
   }, []);
   useEffect(() => {
+    if (!state?.stream) expand(false);
     if (video.current) video.current.srcObject = state?.stream ?? null;
     if (
       !state?.stream &&
@@ -442,7 +447,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       </section>
     );
   return (
-    <section ref={viewer} className="connect">
+    <section ref={viewer} className={expanded ? "connect expanded" : "connect"}>
       {!active ? (
         <>
           <small>
@@ -594,8 +599,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {auto && !mine.id?<p role="status">{offline}</p>:detail("Your ID", mine.id)}
               {!managed && detail("Your invitation password", mine.secret)}
               <p>
-                {auto?"Share only your nine-digit ID. Keep Connect open and approve the person or agent you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}{" "}
-                Verify the caller separately.
+                {!canShare ? "This browser can join a computer but cannot broadcast this device’s screen. Enter the computer’s ID to connect." : auto?"Share only your nine-digit ID. Keep Connect open and approve the person or agent you expect.":"This ID is offline until you click Start invitation. Wait for Private invitation before sharing."}{" "}
+                {canShare && "Verify the caller separately."}
               </p>
               <LocalAgent />
               {!auto && location.hostname === "127.0.0.1" &&
@@ -663,16 +668,15 @@ export default function Connect({ launch }: { launch?: Launch }) {
               <button
                 onClick={async () => {
                   try {
-                    if (full) await document.exitFullscreen();
+                    if (expanded) expand(false);
+                    else if (full) await document.exitFullscreen();
                     else await viewer.current!.requestFullscreen();
                   } catch {
-                    setNotice(
-                      "Full screen is unavailable here. Use your browser’s full-screen command.",
-                    );
+                    expand(true);
                   }
                 }}
               >
-                {full ? "Exit full screen" : "Full screen"}
+                {full || expanded ? "Exit full screen" : "Full screen"}
               </button>
             )}
             {host && linked && state.recovering && (
@@ -741,7 +745,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 Verify this person separately. Names and roles are
                 self-reported. Anything shared may be recorded.
               </p>
-              {native ? (
+              {!canShare ? <p role="alert">Screen capture is unavailable in this browser. Deny this request and use a supported host.</p> : native ? (
                 <label className="permission">
                   <input
                     type="checkbox"
@@ -761,7 +765,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 </label>
               )}
               <p>
-                {native
+                {!canShare ? null : native
                   ? grant
                     ? "The guest can act as you. Only grant this to someone you trust."
                     : "View only · primary display"
@@ -779,6 +783,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 </button>
                 <button
                   className="cta"
+                  disabled={!canShare}
                   onClick={() => session.current?.accept(desktop, grant)}
                 >
                   Accept
@@ -874,8 +879,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           )}
           {!host && state.liveInput && !paused && !full && (
             <p>
-              Mouse and keyboard enabled. Click the video to focus. Escape
-              releases the keyboard.
+              {touch ? "Tap to click or drag to move. Use the keyboard below to send text." : "Mouse and keyboard enabled. Click the video to focus. Escape releases the keyboard."}
             </p>
           )}
           {host &&
@@ -931,6 +935,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
             />
           )}
 
+          {touch && !host && state.stream && state.liveInput && !paused && !state.recovering && session.current &&
+            <TouchControls session={session.current} />}
           {!host && state.control && !paused && (
             <form
               onSubmit={(e) => {

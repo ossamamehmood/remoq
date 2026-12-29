@@ -195,7 +195,7 @@ export class Session {
   private checkTime = () => {
     this.expired();
   };
-  private freeze = () => this.end("Suspended. Create a new invitation.");
+  private freeze = () => this.end("Suspended. Reconnect when ready.");
   private timeout(ms: number, message: string) {
     this.reason = message;
     this.deadline = Date.now() + ms;
@@ -204,7 +204,7 @@ export class Session {
   }
   private fail = () =>
     this.end(
-      "Connection failed. Check the connection details, then create a new invitation.",
+      "Connection failed. Check the connection details, then reconnect.",
     );
   private directory?:{send:(message:string)=>void;close:()=>void};
   private ticket="";
@@ -257,7 +257,7 @@ export class Session {
           this.update({peerId:undefined,secret:"",message:"Guest left. The invitation is still active."});
         }else if(!this.relay && this.state.status!=="connecting")this.end("The other participant left or declined.");
       }else if(m.room && m.secret && m.ticket !== undefined){
-        if(!m.peer || !m.identity || this.room || this.consumed || this.state.status!=="waiting")return this.end("Request changed. Start a new invitation.");
+        if(!m.peer || !m.identity || this.room || this.consumed || this.state.status!=="waiting")return this.end("Request changed. Please reconnect.");
         const devices=contacts();
         if(devices.some(d=>d.key===m.identity && d.blocked))return this.end("Blocked device.");
         if(devices.some(d=>d.id===m.peer && d.key!==m.identity))return this.end("Device key changed. Verify separately before removing the previous device from Recents.");
@@ -333,7 +333,7 @@ export class Session {
         if (error.type === "peer-unavailable")
           return this.end("This ID is offline. Ask the host to click Start invitation and keep Private invitation open. Copy the current ID and password.");
         if (error.type === "unavailable-id")
-          return this.end("This ID is already in use. Start a new invitation.");
+          return this.end("This ID is already in use. Please reconnect.");
         if (["network", "server-error", "socket-error", "socket-closed"].includes(error.type))
           return this.end("Cannot reach the pairing service. Check network access to 0.peerjs.com and try again.");
         if (error.type === "webrtc") return this.end(routeFailure);
@@ -341,7 +341,7 @@ export class Session {
       });
       peer.on("disconnected", () => {
         if (!this.closed && !this.state.started && !this.state.relayed && this.channel?.readyState !== "open")
-          this.end("Pairing service disconnected. Please reconnect and start a new invitation.");
+          this.end("Pairing service disconnected. Please reconnect.");
       });
       peer.on("call", (c) => c.close());
       peer.on("connection", (c) => {
@@ -500,7 +500,7 @@ export class Session {
     this.channel = undefined;
     this.suspend(reason);
     if (!this.recoveryTimer) this.recoveryTimer = window.setTimeout(() =>
-      this.end("Recovery timed out. Start a new invitation."), 120000);
+      this.end("Recovery timed out. Please reconnect."), 120000);
     clearTimeout(this.relayTimer);
     const delay = Math.min(5000, 350 * 2 ** this.retries++) + Math.random()*250;
     this.retryTimer = window.setTimeout(() => this.retry(),delay);
@@ -689,8 +689,11 @@ export class Session {
     const pc = this.transport();
     pc.addTransceiver("video", { direction: "recvonly" });
     pc.ontrack = (event) => {
-      if ("jitterBufferTarget" in event.receiver) {
+      if (Reflect.has(event.receiver, "jitterBufferTarget")) {
         try { event.receiver.jitterBufferTarget = 0; } catch { /* Browser managed */ }
+      } else if ("playoutDelayHint" in event.receiver) {
+        // Older engines expose the low-latency preference in seconds.
+        try { event.receiver.playoutDelayHint = 0; } catch { /* Browser managed */ }
       }
       this.update({ stream: new MediaStream([event.track]) });
     };
@@ -941,7 +944,7 @@ export class Session {
           track.getSettings().displaySurface !== surface
         ) {
           frame.close();
-          this.end("Sharing ended. Create a new invitation.");
+          this.end("Sharing ended. Reconnect when ready.");
           return;
         }
         if (this.paused) {
@@ -1010,7 +1013,7 @@ export class Session {
         this.end(
           allowDesktop
             ? "Could not verify the shared surface. Try Chrome or Edge."
-            : "Only browser tabs can be shared without extra approval. Create a new invitation.",
+            : "Only browser tabs can be shared without extra approval. Reconnect when ready.",
         );
         return;
       }
