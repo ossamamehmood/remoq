@@ -1,5 +1,5 @@
 // Only in memory, owned by the approved session (not the keyboard widget).
-type Entry = { seq:number; event:any; count:number };
+type Entry = { seq:number; event:object; count:number };
 export class Delivery {
   private entries:Entry[]=[];
   private last=0;
@@ -11,9 +11,14 @@ export class Delivery {
   private deadline?:ReturnType<typeof setTimeout>;
   private online=false;
   private next=0;
-  constructor(private write:(seq:number,event:object)=>void,
-              private notify:(message:string,busy:boolean)=>void,
-              private fail:(message:string)=>void){}
+  private readonly write:(seq:number,event:object)=>void;
+  private readonly notify:(message:string,busy:boolean)=>void;
+  private readonly fail:(message:string)=>void;
+  constructor(write:Delivery["write"],notify:Delivery["notify"],fail:Delivery["fail"]){
+    this.write=write;
+    this.notify=notify;
+    this.fail=fail;
+  }
   get busy(){return this.total>this.accepted}
   private progress() {
     this.notify(this.total ? 'Host accepted '+this.accepted+' / '+this.total+' characters.' : '',this.busy);

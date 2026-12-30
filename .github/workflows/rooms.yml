@@ -42,6 +42,7 @@ jobs:
           sleep 2
           node tests/room-security.mjs
           node tests/image-pacing.mjs
+          node tests/delivery.mjs
           xvfb-run -a python3 tests/input-readback.py ../../target/debug/remoq-input
           ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
           STARTUP=editor ROUTE=none MEASURE_WS=check node tests/public.cjs

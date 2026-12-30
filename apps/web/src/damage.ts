@@ -24,7 +24,8 @@ export function damage(a: Uint32Array, b: Uint32Array, width: number) {
 // exact RGB rectangles than an image codec. Fall back for complex content.
 type Rect = {x:number; y:number; w:number; h:number};
 export function fills(before:Uint32Array, pixels:Uint32Array, width:number, box:Rect) {
-  if (box.w*box.h > 131072) return;
+  // A focus change may repaint only window borders, with a large
+  // bounding box. Limit each wire rectangle, not its enclosing box.
   const runs:(Rect & {color:number})[]=[];
   for (let y=box.y; y<box.y+box.h; y++) {
     const row=y*width;
@@ -36,7 +37,7 @@ export function fills(before:Uint32Array, pixels:Uint32Array, width:number, box:
       let merged=false;
       for (let i=runs.length-1;i>=0;i--) {
         const r=runs[i];
-        if (r.x===start && r.w===x-start && r.color===color && r.y+r.h===y) {
+        if (r.x===start && r.w===x-start && r.color===color && r.y+r.h===y && r.w*(r.h+1)<=131072) {
           r.h++;
           merged=true;
           break;

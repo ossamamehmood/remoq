@@ -396,3 +396,16 @@ html[data-panel] .connect form {
   width:100%; height:100%; min-height:0; max-height:100%; object-fit:contain;
 }
 .connect:is(:fullscreen,.expanded) .touch-controls {flex-shrink:0}
+
+.connect .requested-click {
+  position:fixed; pointer-events:none; z-index:10002; transform:translate(-50%,-50%);
+  width:20px; height:20px; border-radius:50%; border:2px solid #bcff55;
+  box-shadow:0 0 0 1px #10160a, inset 0 0 0 1px #10160a;
+}
+.connect .zoom-view {
+  width:100%; max-height:72dvh; overflow:auto; scrollbar-color:#bcff55 #16191b;
+}
+.connect .zoom-view video.interactive {
+  display:block; width:200%; max-width:none; height:auto; max-height:none; margin:0;
+}
+.connect:is(:fullscreen,.expanded) .zoom-view {flex:1 1 auto; min-height:0; max-height:none}

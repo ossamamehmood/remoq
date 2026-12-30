@@ -201,6 +201,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const touch = navigator.maxTouchPoints > 0;
   const [expanded, expand] = useState(false);
   const [full, setFull] = useState(false);
+  const [zoom, setZoom]=useState(false);
   const [portrait, setPortrait] = useState(false);
   const [offset, movePanel] = useState(0);
   const dragOrigin = useRef(0);
@@ -389,7 +390,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     };
   }, []);
   useEffect(() => {
-    if (!state?.stream) { expand(false); setPortrait(false); }
+    if (!state?.stream) { expand(false); setZoom(false); setPortrait(false); }
     if (video.current) video.current.srcObject = state?.stream ?? null;
     if (
       !state?.stream &&
@@ -712,6 +713,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 showStats(!statsOpen);
               }}>Connection stats</button>
             )}
+            {!host && linked && !portrait && state.liveInput && (
+              <button aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?"Fit display":"Zoom 2×"}</button>
+            )}
             {!host && linked && (
               <button
                 onClick={async () => {
@@ -973,7 +977,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           )}
           {state.stream && (
-            <div className={portrait ? "phone-view" : "video-view"}>
+            <div className={portrait ? "phone-view" : zoom ? "zoom-view" : "video-view"}>
             {portrait && <button className="phone-grip" aria-label="Move portrait screen"
               style={{transform: `translateX(${offset}px)`}}
               onPointerDown={e => {

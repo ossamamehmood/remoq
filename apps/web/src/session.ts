@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import {canViewMotion} from "./motion";
+import {canViewMotion,supportsVP9} from "./motion";
 import {Delivery} from "./delivery";
 import {typeGlyph} from "./remote-key";
 import {contacts,remember} from "./devices";
-import {reopenRoom,coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
+import {roomAge,reopenRoom,coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 import type { DataConnection, Peer } from "peerjs";
@@ -239,7 +239,9 @@ export class Session {
     finally{this.end("Request denied.")}
   }
   private motion=false;
+  private vp9=false;
   private async requestDevice(){
+    if(attended)void supportsVP9(this.host).then(ok=>{this.vp9=ok});
     if(!this.host){
       this.update({status:"waiting",message:"Checking the network…"});
       if (attended) void canViewMotion().then(supported=>{this.motion=supported});
@@ -610,7 +612,7 @@ export class Session {
     if(!this.host || !this.attendedSocket || !this.relay || !this.resumeKey || !this.resumeRoom)return;
     // A shortened interval is only compiled for the disposable local fixture.
     const delay=import.meta.env.VITE_REMOQ_ROOM_TEST==="1" && location.hostname==="127.0.0.1"
-      && import.meta.env.VITE_TEST_RENEW==="1" ? 18000 : 240000;
+      && import.meta.env.VITE_TEST_RENEW==="1" ? 18000 : Math.max(1500,240000-roomAge(this.attendedSocket));
     this.refreshRoom=window.setTimeout(()=>this.prepareRoom(random(32)),delay);
   }
   private prepareRoom(slot:string){
@@ -628,6 +630,11 @@ export class Session {
       clearTimeout(timeout);
       replacement?.close();
       socket.close();
+      if(this.host && !this.closed && this.relay===prior){
+        this.trace.note("Standby room unavailable · retaining current room");
+        clearTimeout(this.refreshRoom);
+        this.refreshRoom=window.setTimeout(()=>this.prepareRoom(random(32)),12000);
+      }
     };
     this.cancelStandby=cancel;
     const timeout=window.setTimeout(cancel,15000);
@@ -654,15 +661,16 @@ export class Session {
 
       };
       const next=replacement=this.standby=new Relay(this.host,m.room,this.resumeKey,()=>{},()=>{
-        if(!this.host)next.send(JSON.stringify({renew:"guest",motion:prior.motion}));
+        if(!this.host)next.send(JSON.stringify({renew:"guest",vp9:prior.vp9,motion:prior.motion}));
       },value=>{
         const request=JSON.parse(value);
         if(!valid() || request.renew!==(this.host?"guest":"host"))return cancel();
         next.telemetry=next.adaptive=next.patches=next.compactUpdates=next.roomRecovery=next.economical=true;
         next.webp=prior.webp;
         next.motion=prior.motion && request.motion===true;
+        next.vp9=next.motion && prior.vp9 && request.vp9===true;
         if(this.host){
-          next.send(JSON.stringify({renew:"host",motion:next.motion}));
+          next.send(JSON.stringify({renew:"host",vp9:next.vp9,motion:next.motion}));
           next.confirmRecovery();
           next.open();
           next.onmessage=e=>{
@@ -720,11 +728,11 @@ export class Session {
       link.economical = !!this.attendedSocket || this.state.role === "AI Agent";
       if (resume) {
         if(this.attendedSocket && this.host) return; // Authenticate the returning guest first.
-        link.send(JSON.stringify({adaptive:true,webp:true,motion:this.motion,lowData:link.economical,resume:this.host ? "host" : "guest"}));
+        link.send(JSON.stringify({adaptive:true,webp:true,vp9:this.vp9,motion:this.motion,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, motion:this.motion, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, vp9:this.vp9,motion:this.motion, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -735,9 +743,10 @@ export class Session {
         if (this.attendedSocket) {
           link.roomRecovery = true;
           link.motion = m.motion===true && (this.host ? typeof VideoEncoder!=="undefined" : this.motion);
+          link.vp9 = link.motion && this.vp9 && m.vp9===true;
           link.patches = link.compactUpdates = true;
           if (this.host) {
-            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,motion:link.motion,resume:"host"}));
+            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,vp9:link.vp9,motion:link.motion,resume:"host"}));
             link.confirmRecovery();
           }
         }
@@ -771,6 +780,7 @@ export class Session {
         link.patches = !!this.attendedSocket && link.adaptive && m.patches === true;
         link.compactUpdates = link.patches && m.compactUpdates === true;
         link.motion = link.compactUpdates && m.motion===true && typeof VideoEncoder!=="undefined";
+        link.vp9 = link.motion && this.vp9 && m.vp9===true;
         link.roomRecovery = link.compactUpdates && m.roomRecovery === true;
         this.consumed = true;
         if (noCapture()) {
@@ -795,6 +805,7 @@ export class Session {
           link.patches = m.patches === true && m.adaptive === true;
           link.compactUpdates = link.patches && m.compactUpdates === true;
           link.motion = link.compactUpdates && this.motion && m.motion===true;
+          link.vp9 = link.motion && this.vp9 && m.vp9===true;
           if (link.compactUpdates && /^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
             this.resumeKey=m.resumeKey;
             this.resumeRoom=m.room;
@@ -1031,7 +1042,10 @@ export class Session {
   private output?: MediaStreamTrack;
   // Expose only aggregate measurements. Never forward addresses or candidate IDs.
   async measurements() {
-    if (this.relay) return this.relay.measurements();
+    const extra:string[]=[];
+    if(this.lastInputMs!==undefined)extra.push(this.lastInputMs+" ms last keyboard receipt RTT");
+    if(this.lastInjectionMs!==undefined)extra.push(this.lastInjectionMs+" ms last host input call");
+    if (this.relay) return [...this.relay.measurements(),...extra];
     if (!this.pc || this.state.status !== "live") return [];
     const report = await this.pc.getStats();
     const values: string[] = [];
@@ -1063,16 +1077,22 @@ export class Session {
           values.push(Math.round(item.framesPerSecond) + " fps");
       }
     });
-    return [...new Set(values)];
+    return [...new Set(values),...extra];
   }
 
   movePending() {
     return (this.channel?.bufferedAmount ?? 0) > 0;
   }
   private applied=0;
+  private lastInputMs?:number;
+  private lastInjectionMs?:number;
+  private receipts=new Map<number,number>();
   private injecting=Promise.resolve();
   private delivery=new Delivery(
-    (seq,event)=>this.send({kind:"input",epoch:this.epoch,event,seq}),
+    (seq,event)=>{
+      this.receipts.set(seq,performance.now());
+      this.send({kind:"input",epoch:this.epoch,event,seq});
+    },
     (receipt,sending)=>this.update({receipt,sending}),
     reason=>this.end(reason));
   sendText(value:string){return this.state.confirmed && this.state.status==="live" &&
@@ -1084,13 +1104,14 @@ export class Session {
          this.state.status!=="live" || this.channel!==channel || !this.direct)return;
       if(!Number.isSafeInteger(seq)||seq<1||seq>this.applied+1||
          !["key","text","reset"].includes(event.op))return this.end("Invalid keyboard sequence.");
+      const begin=performance.now();
       if(seq>this.applied){
         if(!await window.remoq?.inject?.(event))return this.end("Host rejected keyboard input.");
         this.applied=seq;
         this.relay?.inputActivity();
       }
       if(this.channel===channel && !this.closed && !this.state.recovering)
-        this.send({kind:"ack",seq:this.applied});
+        this.send({kind:"ack",seq:this.applied,injectMs:Math.round(performance.now()-begin)});
     }).catch(()=>this.end("Host keyboard unavailable."));
   }
   get hasReceipts(){return this.state.confirmed===true}
@@ -1315,7 +1336,7 @@ export class Session {
         }
         else if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = link.roomRecovery ? random(32) : this.room || random(32);
-        link.send(JSON.stringify({accepted:true,motion:link.motion,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,vp9:link.vp9,motion:link.motion,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);
@@ -1409,6 +1430,12 @@ export class Session {
           return;
         }
         if(!this.host && m.kind==="ack" && this.state.confirmed){
+          const sent=this.receipts.get(m.seq);
+          if(sent!==undefined){
+            this.lastInputMs=Math.round(performance.now()-sent);
+            if(Number.isFinite(m.injectMs) && m.injectMs>=0)this.lastInjectionMs=m.injectMs;
+            this.receipts.delete(m.seq);
+          }
           this.delivery.ack(m.seq);
           return;
         }
@@ -1476,7 +1503,10 @@ export class Session {
             this.epoch = m.epoch;
             const confirmed=m.direct===true && Number.isSafeInteger(m.applied);
             if(this.state.confirmed && !confirmed)return this.end("Keyboard confirmation unavailable.");
-            if(confirmed && (resuming || m.paused))this.delivery.resume(m.applied,m.paused);
+            if(confirmed && (resuming || m.paused)){
+              this.receipts.clear();
+              this.delivery.resume(m.applied,m.paused);
+            }
             this.update({
               confirmed,liveInput: m.direct === true,
               control: m.control,
@@ -1687,6 +1717,7 @@ export class Session {
     }
     this.cancelStandby?.();
     this.paused = !this.paused;
+    if(!this.paused)this.scheduleRoom();
     this.epoch++;
     window.remoq?.pause(this.paused);
     if (this.paused) {
@@ -1716,8 +1747,8 @@ export class Session {
   }
   end(message = "Disconnected.") {
     const failure=this.delivery.failure();
-    clearTimeout(this.refreshRoom);
     this.cancelStandby?.();
+    clearTimeout(this.refreshRoom);
     this.retiring?.close();
     this.delivery.close();
     if(failure)message+=" "+failure;

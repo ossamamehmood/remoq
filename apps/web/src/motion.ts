@@ -7,6 +7,15 @@ export async function canViewMotion() {
   } catch { return false; }
 }
 
+const vp9Codec="vp09.00.41.08";
+export async function supportsVP9(host:boolean){
+  try{
+    return !!(host
+      ? await VideoEncoder.isConfigSupported({codec:vp9Codec,width:1440,height:810,latencyMode:"realtime",bitrate:160000,bitrateMode:"variable"})
+      : await VideoDecoder.isConfigSupported({codec:vp9Codec,optimizeForLatency:true})).supported;
+  }catch{return false}
+}
+
 export class MotionEncoder {
   private encoder?: VideoEncoder;
   private complete?: (data?: Uint8Array<ArrayBuffer>) => void;
@@ -15,6 +24,8 @@ export class MotionEncoder {
   private bitrate = 0;
   private key = true;
   private disabled = false;
+  private retryAt=0;
+  private misses=0;
 
   reset() { this.key = true; }
   close() {
@@ -22,8 +33,8 @@ export class MotionEncoder {
     if (this.encoder && this.encoder.state !== "closed") this.encoder.close();
     this.complete?.();
   }
-  async encode(canvas:OffscreenCanvas, bitrate=160000) {
-    if (this.disabled) return;
+  async encode(canvas:OffscreenCanvas, bitrate=160000, vp9=false) {
+    if (this.disabled || performance.now()<this.retryAt) return;
     const {width,height}=canvas;
     try {
       if (!this.encoder || this.width!==width || this.height!==height || this.bitrate!==bitrate) {
@@ -32,9 +43,10 @@ export class MotionEncoder {
         this.width=width;
         this.height=height;
         this.key=true;
-        this.encoder=new VideoEncoder({
-          error:()=>this.close(),
+        const encoder=this.encoder=new VideoEncoder({
+          error:()=>{if(this.encoder===encoder)this.close()},
           output:chunk=>{
+            if(this.encoder!==encoder)return;
             if (chunk.byteLength>41999) return this.complete?.();
             const data=new Uint8Array(chunk.byteLength+1);
             data[0]=chunk.type==="key"?2:3;
@@ -42,7 +54,7 @@ export class MotionEncoder {
             this.complete?.(data);
           },
         });
-        this.encoder.configure({codec:"vp8",width,height,latencyMode:"realtime",
+        this.encoder.configure({codec:vp9?vp9Codec:"vp8",width,height,latencyMode:"realtime",
           bitrateMode:"variable",bitrate});
       }
       const frame=new VideoFrame(canvas,{timestamp:Math.round(performance.now()*1000)});
@@ -50,15 +62,33 @@ export class MotionEncoder {
         const result=await new Promise<Uint8Array<ArrayBuffer>|undefined>((resolve,reject)=>{
           // An encoder may drop a frame without firing an output callback.
           // Retire that encoder rather than applying delayed output to a later frame.
-          const timer=setTimeout(()=>this.close(),350);
+          const timer=setTimeout(()=>{
+            const old=this.encoder;
+            this.encoder=undefined;
+            this.retryAt=performance.now()+Math.min(12000,500*2**this.misses++);
+            this.complete?.();
+            if(old && old.state!=="closed")old.close();
+          },this.key ? 1800 : 450);
           this.complete=data=>{
             clearTimeout(timer);
             this.complete=undefined;
             resolve(data);
           };
-          try { this.encoder!.encode(frame,{keyFrame:this.key}); }
+          try {
+            const encoder=this.encoder!;
+            const pending=this.complete;
+            encoder.encode(frame,{keyFrame:this.key});
+            // A realtime encoder can drop its only queued frame. Flush settles
+            // even then. An older flush must never complete a later request.
+            void encoder.flush().then(()=>{
+              if(this.complete===pending)pending();
+            },()=>{
+              if(this.complete===pending)this.close();
+            });
+          }
           catch(e) {clearTimeout(timer); reject(e);}
         });
+        if(result)this.misses=0;
         this.key=!result;
         return result;
       } finally { frame.close(); }
@@ -74,10 +104,22 @@ export class MotionDecoder {
     if(this.decoder && this.decoder.state!=="closed") this.decoder.close();
     this.reject?.(new Error("Motion decoder stopped"));
   }
-  async decode(packet:Uint8Array<ArrayBuffer>) {
+  async decode(packet:Uint8Array<ArrayBuffer>,vp9=false) {
     const key=packet[0]===2, data=packet.subarray(1);
-    if (data.length<3 || key!==((data[0]&1)===0)) throw Error("Invalid VP8 frame");
-    if(key) {
+    if(vp9){
+      // Only visible profile-0 frames. Reject show-existing and hidden
+      // frames: each packet must result in exactly one displayable image.
+      if(data.length<3 || (data[0]&0xfe)!==(key?0x82:0x86)) throw Error("Invalid VP9 frame");
+      if(key){
+        if(data.length<10 || data[1]!==0x49 || data[2]!==0x83 || data[3]!==0x42)
+          throw Error("Invalid VP9 key frame");
+        const size=new DataView(data.buffer,data.byteOffset+4,5);
+        const width=(size.getUint32(0)>>>12)&65535;
+        const height=(size.getUint32(1)>>>4)&65535;
+        if(width>=1440 || height>=1440)throw Error("Invalid VP9 dimensions");
+      }
+    }else if (data.length<3 || key!==((data[0]&1)===0)) throw Error("Invalid VP8 frame");
+    if(key && !vp9) {
       const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
       if(data.length<10 || data[3]!==157 || data[4]!==1 || data[5]!==42 ||
          view.getUint16(6,true)>1440 || view.getUint16(8,true)>1440)
@@ -89,7 +131,7 @@ export class MotionDecoder {
         output:frame=>{if(this.resolve)this.resolve(frame);else frame.close();},
         error:e=>this.reject?.(e),
       });
-      this.decoder.configure({codec:"vp8",optimizeForLatency:true});
+      this.decoder.configure({codec:vp9?vp9Codec:"vp8",optimizeForLatency:true});
     }
     const timer=setTimeout(()=>this.close(),1500);
     try {

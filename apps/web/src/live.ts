@@ -39,6 +39,14 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
       cancelMove();
       video.focus({ preventScroll: true });
       video.setPointerCapture(e.pointerId);
+      // A local marker shows the requested location, never a remote success.
+      const dot=document.createElement("span");
+      dot.className="requested-click";
+      dot.setAttribute("aria-hidden","true");
+      dot.style.left=e.clientX+"px";
+      dot.style.top=e.clientY+"px";
+      video.closest(".connect")?.appendChild(dot);
+      setTimeout(()=>dot.remove(),220);
       send({ op: "button", down: true, button: e.button, ...pos });
     },
     options,
@@ -123,7 +131,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
       let glyph = printable ? e.key : undefined;
       // Some automation drivers supply the unmodified US key plus a Shift
       // modifier. Preserve an already shifted glyph and Caps Lock inversion.
-      if (glyph && (e.shiftKey || heldShift)) {
+      if (glyph && (e.shiftKey || (!session.hasReceipts && heldShift))) {
         if (/^[a-z]$/.test(glyph) && !e.getModifierState("CapsLock"))
           glyph = glyph.toUpperCase();
         else if (base.includes(glyph)) glyph = shifted[base.indexOf(glyph)];

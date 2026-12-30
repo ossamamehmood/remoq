@@ -311,6 +311,12 @@ export function reopenRoom(host:boolean, peer:string, slot:string, receive:Recei
   return directorySocket(attended, host?"listen":"join",host?"":peer,receive,lost,
     {visible:[],blocked:[]},slot);
 }
+// Provider lifetime includes time spent listening and waiting for approval.
+const opened = new WeakMap<Connection,number>();
+export function roomAge(socket:Connection) {
+  const start=opened.get(socket);
+  return start===undefined?0:performance.now()-start;
+}
 function directorySocket(
   origin: string,
   op: Operation,
@@ -321,6 +327,7 @@ function directorySocket(
   rejoin?: string,
 ) {
   const socket = openTransport(origin===attended ? origin : origin + "/signal", !!compatibility && origin===compatibility);
+  opened.set(socket,performance.now());
   const local = crypto.subtle.generateKey(agreement, false, ["deriveBits"]);
   let challenge = "";
   let queue = Promise.resolve(),

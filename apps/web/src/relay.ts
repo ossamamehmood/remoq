@@ -43,6 +43,7 @@ export class Relay {
   compactUpdates = false;
   roomRecovery = false;
   motion = false;
+  vp9 = false;
   private motionEncoder = new MotionEncoder();
   private motionDecoder = new MotionDecoder();
   private motionFrames=0;
@@ -138,7 +139,7 @@ export class Relay {
     if (this.economical) values.push("Low data · unchanged images skipped");
     values.push(this.encryptedSent+" B encrypted sent",this.encryptedReceived+" B encrypted received");
     if(this.frames)values.push((this.processingMs/this.frames).toFixed(1)+(this.host?" ms average encode":" ms average decode and submit"));
-    if(this.motionFrames) values.push(this.motionFrames+" VP8 motion frames");
+    if(this.motionFrames) values.push(this.motionFrames+(this.vp9?" VP9":" VP8")+" motion frames");
     this.motionFrames=0;
     this.processingMs=0;
     if(this.host){
@@ -257,7 +258,13 @@ export class Relay {
     // Decrypt in order, but never hold up heartbeats and state behind JPEG decode.
     // Incremental updates depend on every prior region. Keep these ordered
     // and bounded separately from the latest-only full-screen decoder.
-    if (this.patches && this.pendingImage) {
+    if (this.patches && this.pendingImage && this.motion && plain[1]===2) {
+      // A motion keyframe replaces both the display and the codec reference.
+      // A full still only replaces the display, so never skip deltas for it.
+      this.skipped+=this.changes.length;
+      this.ackCount+=this.changes.length;
+      this.changes.length=0;
+    } else if (this.patches && this.pendingImage) {
       if (this.changes.length >= (this.compactUpdates ? 96 : 12)) throw Error("Too many updates");
       this.changes.push(plain);
       return;
@@ -294,7 +301,7 @@ export class Relay {
       const paint = this.compactUpdates && plain[1] === 1;
       if (paint && !this.hasBase) throw Error("Missing reference");
       const video=this.motion && (plain[1]===2 || plain[1]===3);
-      const bitmap=paint ? undefined : video ? await this.motionDecoder.decode(plain.subarray(1))
+      const bitmap=paint ? undefined : video ? await this.motionDecoder.decode(plain.subarray(1),this.vp9)
         : await this.decode(plain.subarray(region ? 6 : 1));
       if(video) this.motionFrames++;
       try {
@@ -528,7 +535,7 @@ export class Relay {
               // Large moving areas benefit from inter-frame prediction. Tiny
               // edits still use exact fills or sharp cropped images.
               if (this.motion && w*h > width*height*0.25) {
-                paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined);
+                paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
                 if (paint) { this.motionFrames++; break; }
               }
               if (w*h < width*height*0.75) {
@@ -540,6 +547,17 @@ export class Relay {
             }
           }
           blob = await encode(region ? 0.82 : light ? 0.68 : still ? 0.9 : 0.76 - 0.24*this.pressure);
+          if(light && this.vp9 && this.patches && blob.size+(region?5:0)>42000){
+            // Keep the source grid stable when a dense image narrowly
+            // exceeds the wire limit. Try inter-frame coding before reducing
+            // the size of all future updates.
+            if(!base && this.motion){
+              this.motionEncoder.reset();
+              paint=await this.motionEncoder.encode(canvas,this.pacing.motionBitrate,this.vp9);
+              if(paint){this.motionFrames++;break}
+            }
+            blob=await encode(0.38);
+          }
           if (blob.size + (region ? 5 : 0) <= (light ? 42000 : 180000)) break;
           if (width <= 1 && height <= 1) throw Error("Frame too large");
           scale *= Math.sqrt((light ? 38000 : 160000)/blob.size);

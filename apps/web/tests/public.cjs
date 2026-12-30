@@ -52,6 +52,7 @@ const assert = require("node:assert/strict");
           return original.call(this, desc);
         };
       });
+    if(process.env.PROFILE)await g.addInitScript(()=>{window.profile=true});
     for (const p of [h, g]) {
       p.setDefaultTimeout(35000);
       if (process.env.ROOM_RECOVERY) await p.addInitScript(()=>{
@@ -102,7 +103,7 @@ const assert = require("node:assert/strict");
       });
     }
     await h.addInitScript(
-      ({ hd, browserOnly, variant, mirror, portrait, unavailable }) => {
+      ({ hd, browserOnly, variant, mirror, portrait, unavailable, bench, watermark }) => {
         window.actions = [];
         window.captures = 0;
         if (!browserOnly)
@@ -124,7 +125,7 @@ const assert = require("node:assert/strict");
             },
             input: (e) => {
               window.actions.push(e);
-              if(window.still && e.op==="button" && e.down)window.changed=true;
+              if(window.still && e.op==="button" && e.down)window.changed=bench?!window.changed:true;
             },
             pause() {},
             end() {},
@@ -134,8 +135,8 @@ const assert = require("node:assert/strict");
           window.requestSurface = options.video.displaySurface;
           window.captures++;
           const c = document.createElement("canvas");
-          c.width = hd ? 1920 : 800;
-          c.height = portrait ? 1280 : hd ? 1080 : 450;
+          c.width = bench ? 1440 : hd ? 1920 : 800;
+          c.height = bench ? 810 : portrait ? 1280 : hd ? 1080 : 450;
           const ctx = c.getContext("2d", {
             willReadFrequently: variant === "cpu",
           });
@@ -155,8 +156,18 @@ const assert = require("node:assert/strict");
                 return;
               }
               window.draws++;
+              if(bench)ctx.setTransform(1.8,0,0,1.8,0,0);
               ctx.fillStyle = window.changed && variant !== "editor" ? "#3055aa" : "#bcff55";
               ctx.fillRect(0, 0, c.width, c.height);
+              // Optional loopback-only marker. Both Chromium pages use the
+              // same system clock. Duplicate the timestamp to reject corruption.
+              if (watermark && !window.still) {
+                const ms=Date.now() & 65535;
+                for(let bit=0;bit<32;bit++){
+                  ctx.fillStyle=(ms>>(bit%16))&1?"white":"black";
+                  ctx.fillRect(10+bit*20,4,20,18);
+                }
+              }
               if (hd) {
                 const x = Math.floor(performance.now() / 3) % c.width;
                 ctx.fillStyle = "#3a52ff";
@@ -206,7 +217,7 @@ const assert = require("node:assert/strict");
         };
       },
       {
-        variant: process.env.STARTUP,
+        variant: process.env.STARTUP, bench:!!process.env.PROFILE, watermark:!!process.env.FRAME_AGE,
         portrait: !!process.env.PORTRAIT,
         unavailable: !!process.env.NO_CAPTURE,
         hd: !!process.env.SOAK_SECONDS,
@@ -276,7 +287,7 @@ const assert = require("node:assert/strict");
       );
       await g.waitForFunction(() => {
         const v = document.querySelector("video");
-        if (!v || v.videoWidth !== 800) return false;
+        if (!v || (window.profile?v.videoWidth < 1:v.videoWidth!==800)) return false;
         const ctx = document.createElement("canvas").getContext("2d");
         ctx.drawImage(v, 0, 0);
         return ctx.getImageData(10, 10, 1, 1).data[1] > 210;
@@ -296,7 +307,72 @@ const assert = require("node:assert/strict");
         await g.getByText(/Low data · unchanged images skipped/).waitFor();
         await click(g,"Connection stats");
       }
-      if (process.env.MEASURE_HTTP || process.env.MEASURE_WS) {
+      if(process.env.PROFILE){
+        const stats=async()=>g.evaluate(()=>{
+          const v=document.querySelector("video"),q=v.getVideoPlaybackQuality();
+          return {ms:performance.now(),width:v.videoWidth,height:v.videoHeight,shown:q.totalVideoFrames-q.droppedVideoFrames,drops:q.droppedVideoFrames};
+        });
+        await click(g,"Connection stats");
+        if(process.env.FRAME_AGE)await g.evaluate(()=>{
+          const v=document.querySelector("video");
+          const c=document.createElement("canvas");
+          c.width=32;c.height=1;
+          const ctx=c.getContext("2d",{willReadFrequently:true});
+          window.ages=[];window.invalid=0;
+          function read(){
+            if(!window.ages)return;
+            ctx.drawImage(v,v.videoWidth/80,v.videoHeight*13/450,v.videoWidth*.8,1,0,0,32,1);
+            const bytes=ctx.getImageData(0,0,32,1).data;
+            const stamp=i=>Array.from({length:16},(_,k)=>(bytes[(i+k)*4]>127?1:0)<<k).reduce((x,y)=>x|y);
+            const ms=stamp(0);
+            if(ms===stamp(16))window.ages.push((Date.now()-ms)&65535);
+            else window.invalid++;
+            v.requestVideoFrameCallback(read);
+          }
+          v.requestVideoFrameCallback(read);
+        });
+        let previous=await stats(),lastBytes=wsBytes;
+        for(let sec=0;sec<20;sec+=2){
+          await g.waitForTimeout(2000);
+          const now=await stats(),ms=now.ms-previous.ms;
+          const raw=await g.locator(".session-stats").innerText();
+          console.log(JSON.stringify({active:true,fps:(now.shown-previous.shown)*1000/ms,
+            kbps:8*(wsBytes-lastBytes)/ms,drops:now.drops-previous.drops,
+            rtt:raw.match(/(\d+) ms round trip/)?.[1],width:now.width,height:now.height}));
+          lastBytes=wsBytes;previous=now;
+        }
+        if(process.env.FRAME_AGE)console.log(JSON.stringify(await g.evaluate(()=>{
+          const ages=window.ages;
+          window.ages=null;
+          return {ages,invalid:window.invalid};
+        })));
+        await h.evaluate(()=>window.still=true);
+        const samples=[];
+        await g.evaluate(()=>{
+          const v=document.querySelector("video");
+          v.scrollIntoView({block:"center"});
+          v.addEventListener("pointerdown",()=>window.pointerTime=performance.now(),true);
+        });
+        for(let i=0;i<20;i++){
+          await g.locator("video").click();
+          samples.push(await g.evaluate(async (index)=>{
+            const v=document.querySelector("video"),ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+            do {
+              await new Promise(requestAnimationFrame);
+              ctx.drawImage(v,0,0);
+              if(performance.now()-window.pointerTime>8000)throw Error("Click not rendered");
+            }while((ctx.getImageData(10,10,1,1).data[1]<130)!==(index%2===0));
+            return performance.now()-window.pointerTime;
+          },i));
+        }
+        console.log(JSON.stringify({clicks:samples}));
+        await g.waitForTimeout(1000);
+        const still=await stats(),bytes=wsBytes;
+        await g.waitForTimeout(5000);
+        const end=await stats(),ms=end.ms-still.ms;
+        console.log(JSON.stringify({idle:true,fps:(end.shown-still.shown)*1000/ms,kbps:8*(wsBytes-bytes)/ms}));
+        await click(g,"Connection stats");
+      }else if (process.env.MEASURE_HTTP || process.env.MEASURE_WS) {
         const cdp = await g.context().newCDPSession(g);
         await cdp.send("Network.enable");
         const active = new Set();
@@ -318,7 +394,7 @@ const assert = require("node:assert/strict");
         console.log("Video frames in 3s", frames);
         if(process.env.STARTUP==="scroll" && process.env.CHECK_MOTION){
           await click(g,"Connection stats");
-          await g.getByText(/VP8 motion frames/).waitFor({timeout:8000});
+          await g.getByText(/VP[89] motion frames/).waitFor({timeout:8000});
           await click(g,"Connection stats");
           assert.ok(frames>=6,"Scrolling stalled");
         }

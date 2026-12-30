@@ -152,3 +152,27 @@ for (const rate of [1,5,20,40]) {
   assert.ok(sent>=rate*59000);
 }
 console.log("Continuous priority input stays inside the original burst and sustained allowance");
+
+{
+const width=1440, height=810;
+const original=new Uint32Array(width*height).fill(0xffffffff);
+const edited=original.slice();
+for(let y=0;y<height;y++){
+  const row=y*width;
+  if(y<55||y>=755)edited.fill(0xff000000,row,row+width);
+  else {
+    edited.fill(0xff000000,row,row+54);
+    edited.fill(0xff000000,row+1386,row+width);
+  }
+}
+const patch=fills(original,edited,width,damage(original,edited,width));
+assert.equal(patch.byteLength,45);
+const copy=original.slice();
+drawFills({width,height,getContext(){return {fillRect(x,y,w,h){
+  assert.equal(this.fillStyle,"rgb(0,0,0)");
+  for(let i=y;i<y+h;i++)copy.fill(0xff000000,i*width+x,i*width+x+w);
+}}}},patch.subarray(1));
+assert.deepEqual(copy,edited);
+assert.equal(fills(original,new Uint32Array(width*height).fill(0xff000000),width,{x:0,y:0,w:width,h:height}),undefined);
+console.log("Large border update exactly reconstructed in 45 bytes. Oversized fill falls back.");
+}

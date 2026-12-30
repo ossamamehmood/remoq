@@ -27,21 +27,23 @@ def physical(text):
         press(key,True,shift,c if c!='\n' else None)
         press(key,False,shift)
         if shift:press('Shift',False)
-def read():
-    for _ in range(30):
+def read(expected=None):
+    for _ in range(1500 if expected else 30):
         time.sleep(.01)
         root.update()
+        if expected and len(field.get('1.0','end-1c'))>=len(expected): break
     return field.get('1.0','end-1c')
 try:
-    for name,text in [('normal',sample),('shift','AaZz'+upper+'aA'*40),('remote',sample),('long',(sample+'\n')*30)]:
+    for name,text in [('normal',sample),('shift','AaZz'+upper+'aA'*40),('remote',sample),('unicode','café Δ 東京 🚀'),('long',(sample+'\n')*30)]:
         text=text[:5000]
         field.delete('1.0','end')
+        if name=='unicode' and '--legacy' in sys.argv:continue
         if name in ['normal','shift'] or '--legacy' in sys.argv:physical(text)
         else:
             for n in range(0,len(text),32):
                 send(op='text',text=text[n:n+32],receipt=n+1)
                 assert p.stdout.readline().strip()==str(n+1)
-        got=read()
+        got=read(text)
         print(name,len(got),len(text),got==text,flush=True)
         assert got==text,(repr(got[:180]),repr(text[:180]))
     field.delete('1.0','end')
