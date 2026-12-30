@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {typeGlyph} from "./remote-key";
 import {contacts,remember} from "./devices";
 import {coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
@@ -559,7 +560,7 @@ export class Session {
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, adaptive:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -595,6 +596,7 @@ export class Session {
         link.adaptive = m.adaptive === true;
         link.webp = m.webp === true;
         link.patches = !!this.attendedSocket && link.adaptive && m.patches === true;
+        link.compactUpdates = link.patches && m.compactUpdates === true;
         this.consumed = true;
         if (noCapture()) {
           this.refuseCapture();
@@ -616,6 +618,7 @@ export class Session {
         if (this.attendedSocket) {
           link.telemetry = true;
           link.patches = m.patches === true && m.adaptive === true;
+          link.compactUpdates = link.patches && m.compactUpdates === true;
           link.adaptive = m.adaptive === true;
           link.webp = m.webp === true;
         } else if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
@@ -885,6 +888,14 @@ export class Session {
   movePending() {
     return (this.channel?.bufferedAmount ?? 0) > 0;
   }
+  typeCharacter(glyph:string) {
+    if (this.relay?.compactUpdates) {
+      this.transmit({op:"glyph",glyph});
+      return true;
+    }
+    typeGlyph(glyph,event=>this.transmit(event));
+    return false;
+  }
   transmit(event: object) {
     if (
       this.host ||
@@ -1092,7 +1103,7 @@ export class Session {
         if (this.attendedSocket) this.attendedSocket.send(JSON.stringify({action:"approve"}));
         else if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = this.room || random(32);
-        link.send(JSON.stringify({accepted:true,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);
@@ -1244,8 +1255,13 @@ export class Session {
             m.event &&
             typeof m.event === "object"
           ) {
+            if (m.event.op==="glyph" && this.relay?.compactUpdates && typeof m.event.glyph==="string") {
+              typeGlyph(m.event.glyph,event=>window.remoq?.input(event));
+              this.relay.inputActivity();
+              return;
+            }
             window.remoq?.input(m.event);
-            if (["key", "button", "wheel"].includes(m.event.op))
+            if (["key", "button", "wheel", "move"].includes(m.event.op))
               this.relay?.inputActivity();
           }
           return;

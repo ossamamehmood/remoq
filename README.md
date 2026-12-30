@@ -1,6 +1,6 @@
 # Remoq
 
-> [Remoq Direct 1.17.1](docs/RELEASE-1.17.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
+> [Remoq Direct 1.18.0](docs/RELEASE-1.18.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
@@ -35,14 +35,14 @@ Open **Connection stats** during a session to check video resolution, frame rate
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.17.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.18.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
 | Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Setup-x64.exe) · [Portable](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Windows-x64.zip) | Close the old app and run Setup. For the ZIP, extract everything and launch Remoq.exe. |
 | macOS | [Apple silicon](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-arm64.tar.gz) · [Intel](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-x64.tar.gz) | Open Remoq.app and check Screen Recording and Accessibility. |
 | Linux X11 | [x64 archive](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Linux-x64.tar.gz) | Extract and run `./Remoq`. Wayland is unsupported. |
-| Native agent guest | [Desktop packages](docs/RELEASE-1.17.md) | Requires permission to launch and operate the graphical desktop app and a working network route. Select AI Agent. |
+| Native agent guest | [Desktop packages](docs/RELEASE-1.18.md) | Requires permission to launch and operate the graphical desktop app and a working network route. Select AI Agent. |
 | Browser guest | [Connect](https://remoq.vercel.app/#connect) | Use an interactive Chrome or Edge browser. |
 | Voice | [Chrome and Edge extension](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Voice.zip) | Dictate a draft for the selected chat and confirm before sending. |
 
@@ -73,13 +73,13 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.17.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.18.md) and the [security policy](SECURITY.md).
 
 ## Connect with a nine-digit ID
 
 Open **Connect** on the desktop and copy **Your ID**. Leave the panel open. In the browser viewer or desktop client, select **AI Agent** or **Human**, enter the nine digits under **Connection ID**, then select **Connect**. No invitation link or password is needed. Check the caller before accepting. Enable mouse and keyboard control only if needed.
 
-The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** on the official viewer and updated desktop can use an encrypted Remoq room for up to 120 seconds or 2.5 MB of combined application messages. A new session needs fresh approval. See the [deployment guide](deploy/transport/PUBLIC.md).
+The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** on the official viewer and updated desktop can use an encrypted Remoq room. The host can disconnect at any time. Function lifetime and shared transfer safeguards can also end a room. A new session needs fresh approval. See the [deployment guide](deploy/transport/PUBLIC.md).
 
 ### Phones and tablets
 

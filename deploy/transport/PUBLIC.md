@@ -1,6 +1,10 @@
-# Public compatibility deployment
+## Official Remoq rooms
 
-For the Remoq operator only. No end user supplies a relay URL. Until a verified WSS origin is assigned, public builds remain direct-only.
+See [1.18 room limits and transfer](../../docs/RELEASE-1.18.md). The independent server instructions below apply only to separately operated deployments.
+
+## Independent compatibility deployment
+
+For the Remoq operator only. No end user supplies a relay URL. Configure this route only for independent builds.
 
 Use a single instance with HTTPS and WebSocket upgrades, a hard zero-spend account limit and permission to relay encrypted desktop traffic. Verify transfer, compute and build allowances with the provider. Do not enable automatic paid overages. No permanent free capacity is guaranteed. Keep the relay outside Vercel and avoid any Vercel reverse proxy.
 

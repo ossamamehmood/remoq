@@ -26,7 +26,7 @@ export class ImagePacing {
   delay(now: number, patches = false) {
     this.refill(now);
     // During input, let the source and available byte credit set the cadence.
-    const interval = now < this.activeUntil ? 0 : patches && this.quiet < 3 ? 60 : 200;
+    const interval = now < this.activeUntil ? 0 : patches && this.quiet < 3 ? 0 : 200;
     return Math.max(
       0,
       this.checked + interval - now,

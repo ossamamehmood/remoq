@@ -151,11 +151,12 @@ const assert = require("node:assert/strict");
                 ctx.fillRect(8,8,20,20);
               }
               ctx.fillStyle = "black";
-              ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
+              if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
+              else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
             },
-            hd ? 33 : 70,
+            variant==="caret" ? 8 : hd ? 33 : 70,
           );
-          const stream = (window.synthetic = c.captureStream(hd ? 30 : 13));
+          const stream = (window.synthetic = c.captureStream(variant==="caret" ? 120 : hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
           track.getSettings = () => (
             window.processed++,
@@ -267,7 +268,10 @@ const assert = require("node:assert/strict");
         cdp.on("Network.loadingFinished", e=>{
           if(active.delete(e.requestId))bytes+=e.encodedDataLength;
         });
-        const presented = () => g.evaluate(() => document.querySelector("video").getVideoPlaybackQuality().totalVideoFrames);
+        const presented = () => g.evaluate(() => (() => {
+          const stats=document.querySelector("video").getVideoPlaybackQuality();
+          return stats.totalVideoFrames-stats.droppedVideoFrames;
+        })());
         const initial = await presented();
         wsBytes=0;
         await g.waitForTimeout(3000);
@@ -320,6 +324,16 @@ const assert = require("node:assert/strict");
         await h.waitForFunction(()=>window.actions.filter(e=>e.op==="key" && e.down && e.glyph)
           .map(e=>e.glyph).join("").endsWith("Qa7!"));
         console.log("Approved agent text delivered");
+        if (process.env.STARTUP==="caret") {
+          const sample="AbC 0123456789!?@#$%".repeat(8)+"End!?";
+          const before=await h.evaluate(()=>window.actions.length);
+          await g.getByLabel("Remote keyboard").fill(sample);
+          const start=performance.now();
+          await click(g,"Send");
+          await h.waitForFunction(({before,sample})=>window.actions.slice(before)
+            .filter(e=>e.op==="key" && e.down && e.glyph).map(e=>e.glyph).join("")===sample,{before,sample});
+          console.log("Exact glyphs",sample.length,"in ms",Math.round(performance.now()-start));
+        }
       }
       if (process.env.TOUCH) {
         await click(g,"Full screen");

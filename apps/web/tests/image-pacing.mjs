@@ -63,3 +63,30 @@ interactive.record(60, 40000, true);
 interactive.input(61);
 assert.ok(interactive.delay(61, true)>1700);
 console.log("Region bounds and one-time startup credit passed");
+
+import {fills, drawFills} from "../src/damage.ts";
+import {typeGlyph} from "../src/remote-key.ts";
+const before=new Uint32Array(600).fill(0xff000000);
+const after=before.slice();
+for(let y=0;y<20;y++) {
+  after[y*30+1]=0xff1100ff;
+  after[y*30+29]=0xff445566;
+}
+const packet=fills(before,after,30,damage(before,after,30));
+assert.equal(packet.length,23);
+const draws=[];
+const canvas={width:30,height:20,getContext:()=>({fillRect(...rect){draws.push(rect)}})};
+drawFills(canvas,packet.subarray(1));
+assert.deepEqual(draws,[[1,0,1,20],[29,0,1,20]]);
+assert.throws(()=>drawFills(canvas,packet.subarray(2)));
+assert.throws(()=>drawFills({...canvas,width:29},packet.subarray(1)));
+const complex=after.map((_,i)=>0xff000001+i);
+assert.equal(fills(before,complex,30,damage(before,complex,30)),undefined);
+for(let i=32;i<127;i++) {
+  const ch=String.fromCharCode(i), events=[];
+  typeGlyph(ch,e=>events.push(e));
+  assert.equal(events.find(e=>e.glyph)?.glyph,ch);
+  assert.deepEqual(events.filter(e=>e.down).map(e=>e.key),events.filter(e=>!e.down).map(e=>e.key).reverse());
+}
+for(const invalid of ["\n","Ctrl","a\nb",""])typeGlyph(invalid,()=>assert.fail("invalid key"));
+console.log("Compact rectangles, malformed updates and printable key pairs passed");

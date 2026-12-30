@@ -43,5 +43,6 @@ jobs:
           node tests/room-security.mjs
           node tests/image-pacing.mjs
           STARTUP=editor ROUTE=none MEASURE_WS=check node tests/public.cjs
+          STARTUP=caret ROUTE=none MEASURE_WS=check node tests/public.cjs
           ROUTE=none MEASURE_WS=check node tests/public.cjs
           xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs

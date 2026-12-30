@@ -63,5 +63,23 @@ try {
     }
     assert.equal((await rejected)[0],scenario==="burst"?4002:1008);
   }
+  if (process.env.ROOM_SOAK) {
+    const {host,guest}=await pair();
+    send(host,{action:"approve"});
+    host.send(Buffer.alloc(64));
+    await once(guest,"message");
+    const start=Date.now();
+    for(let i=0;i<126;i++) {
+      const received=once(guest,"message");
+      host.send(Buffer.alloc(21000,1));
+      assert.equal((await received)[0].length,21000);
+      await new Promise(r=>setTimeout(r,1000));
+    }
+    const reply=once(host,"message");
+    guest.send(Buffer.alloc(128));
+    assert.equal((await reply)[0].length,128);
+    console.log("Room carried 2646000 bytes and guest reply in ms", Date.now()-start);
+    host.close();
+  }
   console.log("Origins, signed claims, preapproval, guest restrictions, frame and rate limits passed");
 } finally {server.close()}

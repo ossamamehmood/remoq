@@ -76,7 +76,8 @@ hub.on("connection",s=>{
            !budget("calls/"+target,6,60000)||!budget("guest/"+s.id,8,60000))return end(4404);
         const room=nonce();
         s.partner=h; h.partner=s;
-        s.session=h.session={remaining:2500000,phase:"joining"};
+        s.session=h.session={phase:"joining"};
+        clearTimeout(h.timer); // The standby lease no longer applies after pairing.
         expire(20000);
         for(const user of [h,s])send(user,{...user.partner.identity,own:user.id,peer:user.partner.id,room,ticket:nonce()});
         return;
@@ -104,7 +105,7 @@ hub.on("connection",s=>{
         }
         if(s.host && s.pending && session.phase==="approval" && action==="approve"){
           session.phase="live";
-          expire(120000);
+          // Keep the approval deadline until the authenticated grant arrives.
           return;
         }
         return end();
@@ -125,7 +126,7 @@ hub.on("connection",s=>{
              ((kind===2||kind===3)&&size===26) ||
              (kind===4 && !s.host && size===20)))return end();
       }else return end();
-      if(peer.bufferedAmount>131072 || (session.remaining-=size)<0 ||
+      if(peer.bufferedAmount>131072 ||
          !budget("total",24000000,3600000,size)||
          !budget("events/"+s.id,450,1000)||
          !budget("data/"+s.id,s.host?110000:24000,1000,size))return end(4002);
