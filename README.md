@@ -1,6 +1,6 @@
 # Remoq
 
-> [Remoq Direct 1.17](docs/RELEASE-1.17.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
+> [Remoq Direct 1.17.1](docs/RELEASE-1.17.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 

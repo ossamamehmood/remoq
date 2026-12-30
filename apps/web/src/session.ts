@@ -559,7 +559,7 @@ export class Session {
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, adaptive:true, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, adaptive:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -594,6 +594,7 @@ export class Session {
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
         link.webp = m.webp === true;
+        link.patches = !!this.attendedSocket && link.adaptive && m.patches === true;
         this.consumed = true;
         if (noCapture()) {
           this.refuseCapture();
@@ -614,6 +615,7 @@ export class Session {
         // Short-lived rooms still need decoder acknowledgements even without resume credentials.
         if (this.attendedSocket) {
           link.telemetry = true;
+          link.patches = m.patches === true && m.adaptive === true;
           link.adaptive = m.adaptive === true;
           link.webp = m.webp === true;
         } else if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
@@ -1090,7 +1092,7 @@ export class Session {
         if (this.attendedSocket) this.attendedSocket.send(JSON.stringify({action:"approve"}));
         else if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = this.room || random(32);
-        link.send(JSON.stringify({accepted:true,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);

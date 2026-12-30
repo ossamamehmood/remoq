@@ -1,3 +1,4 @@
+import { damage } from "./damage";
 import { ImagePacing } from "./image-pacing";
 import {openTransport,CompatibilityConnection,type Connection} from "./transport";
 // Only encrypted packets travel through the compatibility relay. The room is
@@ -37,6 +38,9 @@ export class Relay {
   adaptive = false;
   economical = false;
   webp = false;
+  patches = false;
+  private hasBase = false;
+  private readonly changes: Uint8Array<ArrayBuffer>[] = [];
   private pacing = new ImagePacing();
   private wake?: () => void;
   inputActivity() {
@@ -46,7 +50,7 @@ export class Relay {
   }
   private async waitForImage() {
     while (this.readyState === "open") {
-      const wait = this.pacing.delay(performance.now());
+      const wait = this.pacing.delay(performance.now(), this.patches);
       if (wait < 1) return;
       await new Promise<void>(resolve => {
         const done = () => {
@@ -208,6 +212,13 @@ export class Relay {
     }
     if (plain[0] !== 1 || this.host || !this.stream) throw Error();
     // Decrypt in order, but never hold up heartbeats and state behind JPEG decode.
+    // Incremental updates depend on every prior region. Keep these ordered
+    // and bounded separately from the latest-only full-screen decoder.
+    if (this.patches && this.pendingImage) {
+      if (this.changes.length >= 12) throw Error("Too many updates");
+      this.changes.push(plain);
+      return;
+    }
     if (this.pendingImage) this.skipped++;
     this.pendingImage = plain;
     this.ackCount++;
@@ -231,23 +242,38 @@ export class Relay {
     this.decoding = true;
     while (this.pendingImage && this.readyState === "open") {
       const plain = this.pendingImage;
-      this.pendingImage = undefined;
+      this.pendingImage = this.changes.shift();
       const count = this.ackCount;
-      this.ackCount = 0;
+      this.ackCount = this.pendingImage ? 1 : 0;
       const started=performance.now();
-      const bitmap=await this.decode(plain.subarray(1));
+      const region = this.patches && plain[1] === 0;
+      if (region && (!this.hasBase || plain.length < 8)) throw Error("Missing base");
+      const bitmap=await this.decode(plain.subarray(region ? 6 : 1));
       try {
         if (this.socket?.readyState !== WebSocket.OPEN) return;
         const width="displayWidth" in bitmap?bitmap.displayWidth:bitmap.width;
         const height="displayHeight" in bitmap?bitmap.displayHeight:bitmap.height;
-        this.dimensions=width+" × "+height;
+        if (this.patches) {
+          const x = region ? (plain[2]<<8)|plain[3] : 0;
+          const y = region ? (plain[4]<<8)|plain[5] : 0;
+          if (width > 1440 || height > 1440) throw Error("Invalid image");
+          if (!region) {
+            if (this.canvas.width !== width) this.canvas.width = width;
+            if (this.canvas.height !== height) this.canvas.height = height;
+            this.hasBase = true;
+          }
+          if (x+width > this.canvas.width || y+height > this.canvas.height)
+            throw Error("Update outside display");
+          this.canvas.getContext("2d")!.drawImage(bitmap,x,y);
+        }
+        this.dimensions=this.patches ? this.canvas.width+" × "+this.canvas.height : width+" × "+height;
         if(this.writer){
           // Submit the decoded image directly. Waiting here keeps at most
           // one pending image while input and heartbeats continue to drain.
-          const frame=new VideoFrame(bitmap,{timestamp:Math.round(performance.now()*1000)});
+          const frame=new VideoFrame(this.patches ? this.canvas : bitmap,{timestamp:Math.round(performance.now()*1000)});
           try{await this.writer.write(frame)}
           finally{frame.close()}
-        }else{
+        }else if(!this.patches){
           if (this.canvas.width !== width || this.canvas.height !== height) {
             this.canvas.width = width;
             this.canvas.height = height;
@@ -324,7 +350,10 @@ export class Relay {
     }).MediaStreamTrackProcessor;
     const reader = this.reader = new Processor({track,maxBufferSize:1}).readable.getReader();
     const canvas = new OffscreenCanvas(1,1);
-    const context = canvas.getContext("2d")!;
+    const context = canvas.getContext("2d",{willReadFrequently:this.patches})!;
+    const crop = new OffscreenCanvas(1,1);
+    let base: Uint32Array | undefined;
+    let baseWidth = 0;
     let fit = 1;
     let previous: Uint8Array | undefined;
     // The processor retains only the newest frame. Pace the image path alone,
@@ -333,7 +362,7 @@ export class Relay {
     // Use WebP for the bandwidth-constrained route when the guest supports it.
     // Keep JPEG for fast paths and encoders without native WebP support.
     let compact = light && this.webp;
-    while (this.readyState === "open") {
+    capture: while (this.readyState === "open") {
       // Wait before reading. The processor retains the latest frame, even if
       // the display stops changing during the pacing interval.
       const wait = this.spacing - (performance.now() - this.lastVideo);
@@ -341,7 +370,7 @@ export class Relay {
       else if (wait > 0) await new Promise(resolve => setTimeout(resolve,wait));
       // Keep the latest source frame in the processor until the link drains.
       while (this.readyState === "open" && permitted() &&
-             (this.bufferedAmount > 128*1024 || this.outstanding.length >= 96 ||
+             (this.bufferedAmount > 128*1024 || this.outstanding.length >= (this.patches ? 12 : 96) ||
               (this.outstanding.length && performance.now()-this.outstanding[0] >
                 (Number.isFinite(this.baseDelay) ? this.baseDelay+120 : 800)))) {
         if (this.outstanding.length && performance.now()-this.outstanding[0] > 10000)
@@ -353,17 +382,20 @@ export class Relay {
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
-        if (!permitted()) { previous = undefined; continue; }
+        if (!permitted()) { base = previous = undefined; continue; }
         const now = performance.now();
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
+        let source = canvas;
+        let pixels: Uint32Array | undefined;
+        let region: ReturnType<typeof damage>;
         const encode = async (quality: number) => {
           if (compact) {
-            const result = await canvas.convertToBlob({type:"image/webp",quality}).catch(() => null);
+            const result = await source.convertToBlob({type:"image/webp",quality}).catch(() => null);
             if (result?.type === "image/webp") return result;
             compact = false;
           }
-          return canvas.convertToBlob({type:"image/jpeg",quality});
+          return source.convertToBlob({type:"image/jpeg",quality});
         };
         let scale = still ? 1 : Math.min(fit, 1 - Math.round(this.pressure*4)*0.1);
         if (light) scale = Math.min(fit, 1440 / Math.max(frame.displayWidth, frame.displayHeight));
@@ -376,23 +408,51 @@ export class Relay {
             canvas.height = height;
           }
           context.drawImage(frame,0,0,width,height);
-          blob = await encode(light ? 0.68 : still ? 0.9 : 0.76 - 0.24*this.pressure);
-          if (blob.size <= (light ? 42000 : 180000)) break;
+          source = canvas;
+          region = undefined;
+          if (this.patches) {
+            pixels = new Uint32Array(context.getImageData(0,0,width,height).data.buffer);
+            if (base && baseWidth === width && pixels.length === base.length) {
+              region = damage(base,pixels,width);
+              if (!region) {
+                this.pacing.record(now,0);
+                continue capture;
+              }
+              const {x,y,w,h} = region;
+              if (w*h < width*height*0.75) {
+                crop.width=w;
+                crop.height=h;
+                crop.getContext("2d")!.drawImage(canvas,x,y,w,h,0,0,w,h);
+                source=crop;
+              } else region=undefined;
+            }
+          }
+          blob = await encode(region ? 0.82 : light ? 0.68 : still ? 0.9 : 0.76 - 0.24*this.pressure);
+          if (blob.size + (region ? 5 : 0) <= (light ? 42000 : 180000)) break;
           if (width <= 1 && height <= 1) throw Error("Frame too large");
           scale *= Math.sqrt((light ? 38000 : 160000)/blob.size);
           fit = scale;
         }
-        if (blob.size < (light ? 30000 : 100000)) fit = Math.min(1,fit*1.05);
+        if (!this.patches && blob.size < (light ? 30000 : 100000)) fit = Math.min(1,fit*1.05);
         // Pacing follows viewer feedback. Reserve headroom under per-host relay
         // abuse protection. The direct WebRTC route uses browser congestion control.
         this.spacing = Math.max(blob.size/6000, this.pressure * (performance.now()-now+24));
         if (!this.adaptive) this.spacing = Math.max(this.spacing,blob.size/1500);
-        const data = new Uint8Array(await blob.arrayBuffer());
-        const same = previous && previous.length === data.length &&
+        let data = new Uint8Array(await blob.arrayBuffer());
+        if (region) {
+          const {x,y} = region;
+          const update = new Uint8Array(data.length+5);
+          update.set([0,x>>8,x&255,y>>8,y&255]);
+          update.set(data,5);
+          data = update;
+        }
+        const same = !this.patches && previous && previous.length === data.length &&
           previous.every((byte, index) => byte === data[index]);
-        if (light) this.pacing.record(now, same ? 0 : data.length);
+        if (light) this.pacing.record(now, same ? 0 : data.length, this.patches);
         if (same) continue;
         if (permitted() && this.readyState === "open") {
+          base = pixels;
+          baseWidth = canvas.width;
           previous = data;
           if (this.adaptive) this.outstanding.push(performance.now());
           this.processingMs+=performance.now()-now;

@@ -130,7 +130,7 @@ const assert = require("node:assert/strict");
                 return;
               }
               window.draws++;
-              ctx.fillStyle = window.changed ? "#3055aa" : "#bcff55";
+              ctx.fillStyle = window.changed && variant !== "editor" ? "#3055aa" : "#bcff55";
               ctx.fillRect(0, 0, c.width, c.height);
               if (hd) {
                 const x = Math.floor(performance.now() / 3) % c.width;
@@ -139,6 +139,16 @@ const assert = require("node:assert/strict");
                 ctx.fillStyle = "#141619";
                 for (let y = 100; y < 1050; y += 32)
                   ctx.fillText("Remoq test motion " + y, (x + y) % 1700, y);
+              }
+              if (variant === "editor") {
+                ctx.fillStyle = "#121923";
+                ctx.fillRect(40, 115, 720, 320);
+                ctx.fillStyle = "#eeeeee";
+                ctx.font = "14px monospace";
+                for (let i=0; i<15; i++)
+                  ctx.fillText("Line "+i+"   The quick brown fox jumps over the lazy dog. 0123456789", 68, 140+i*19);
+                ctx.fillStyle = window.changed ? "#ff0000" : "#00ff00";
+                ctx.fillRect(8,8,20,20);
               }
               ctx.fillStyle = "black";
               ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
@@ -257,8 +267,13 @@ const assert = require("node:assert/strict");
         cdp.on("Network.loadingFinished", e=>{
           if(active.delete(e.requestId))bytes+=e.encodedDataLength;
         });
+        const presented = () => g.evaluate(() => document.querySelector("video").getVideoPlaybackQuality().totalVideoFrames);
+        const initial = await presented();
         wsBytes=0;
         await g.waitForTimeout(3000);
+        const frames = (await presented()) - initial;
+        console.log("Video frames in 3s", frames);
+        if (process.env.STARTUP==="editor") assert.ok(frames>=6, "Editor updates stalled");
         const motion=process.env.MEASURE_WS?wsBytes:bytes;
         await h.evaluate(()=>{window.still=true});
         await g.waitForTimeout(1000);

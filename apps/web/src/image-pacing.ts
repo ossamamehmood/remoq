@@ -2,6 +2,7 @@
 // A negative balance delays the next capture, never input or session messages.
 export class ImagePacing {
   private credit = 0;
+  private quiet = 0;
   private activeUntil = 0;
   private last = 0;
   private checked = -Infinity;
@@ -22,10 +23,10 @@ export class ImagePacing {
     this.last = now;
   }
 
-  delay(now: number) {
+  delay(now: number, patches = false) {
     this.refill(now);
     // During input, let the source and available byte credit set the cadence.
-    const interval = now < this.activeUntil ? 0 : 200;
+    const interval = now < this.activeUntil ? 0 : patches && this.quiet < 3 ? 60 : 200;
     return Math.max(
       0,
       this.checked + interval - now,
@@ -33,8 +34,12 @@ export class ImagePacing {
     );
   }
 
-  record(now: number, bytes: number) {
+  record(now: number, bytes: number, patches = false) {
+    // Let the initial reference image use the same one-frame burst as an
+    // idle sender. Subsequent clicks cannot reset the budget.
+    if (patches && this.checked === -Infinity) this.credit = ImagePacing.burst;
     this.refill(now);
+    this.quiet = bytes ? 0 : this.quiet + 1;
     this.checked = now;
     this.credit -= bytes;
   }

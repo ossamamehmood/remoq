@@ -1,8 +1,14 @@
-# Remoq Direct 1.17.0
+# Remoq Direct 1.17.1
+
+## Faster updates for browser agents
+
+The desktop now sends just the changed rectangle for small screen edits on encrypted rooms. It skips identical captures before compression and sends a full image for large changes or a resize. The initial screen can use the existing one-frame burst allowance. No increase to the sustained image target or room limits.
+
+Update the desktop and refresh the viewer to use incremental updates. Older 1.17.0 clients continue to exchange whole images. The biggest improvement is for typing and small UI changes. Full-screen motion and network round-trip time still limit responsiveness.
 
 ## Test with a browser agent
 
-Update the computer being shared to **1.17.0** and leave Connect open. In the [web viewer](https://remoq.vercel.app/#connect), select **AI Agent**, enter the host’s nine-digit ID and press **Connect**. Verify the caller separately. Accept only an expected request and enable mouse and keyboard only if needed.
+Update the computer being shared to **1.17.1** and leave Connect open. In the [web viewer](https://remoq.vercel.app/#connect), select **AI Agent**, enter the host’s nine-digit ID and press **Connect**. Verify the caller separately. Accept only an expected request and enable mouse and keyboard only if needed.
 
 The viewer tries WebRTC first. If WebRTC cannot start or gathers no local candidates, it requests an encrypted room over a secure WebSocket to Remoq on Vercel. A web-only host cannot receive room requests. An older desktop cannot receive them either. Direct connections still use PeerJS discovery and STUN.
 
