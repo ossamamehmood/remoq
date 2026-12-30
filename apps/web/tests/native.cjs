@@ -317,7 +317,7 @@ let host, guest, editor;
     console.log("editor received", await read());
     assert.match(await read(),room ? /click.*remoqRCRReCa!!A!\?/ : /click.*remoqRCRReCa!!/);
     if(room || process.env.REMOQ_EXACT_EDITOR==="1"){
-      const sample=fs.readFileSync(path.join(__dirname,"exact.txt"),"utf8").trimEnd();
+      const sample=fs.readFileSync(path.join(__dirname,"exact.txt"),"utf8").replace(/\r\n/g,"\n").trimEnd();
       const check=async (expected,label)=>{
         for(let i=0;i<400;i++){
           const value=await read();

@@ -253,6 +253,7 @@ export class Relay {
       return;
     }
     if (plain[0] !== 1 || this.host || !this.stream) throw Error();
+    if(this.retired)return;
     // Decrypt in order, but never hold up heartbeats and state behind JPEG decode.
     // Incremental updates depend on every prior region. Keep these ordered
     // and bounded separately from the latest-only full-screen decoder.
@@ -297,7 +298,7 @@ export class Relay {
         : await this.decode(plain.subarray(region ? 6 : 1));
       if(video) this.motionFrames++;
       try {
-        if (this.socket?.readyState !== WebSocket.OPEN) return;
+        if (this.retired || this.socket?.readyState !== WebSocket.OPEN) return;
         if (!bitmap) drawFills(this.canvas,plain.subarray(2));
         else {
           const width="displayWidth" in bitmap?bitmap.displayWidth:bitmap.width;
@@ -380,6 +381,30 @@ export class Relay {
   }
   send(value: string) { this.enqueue(bytes.encode(value), 0); }
 
+  // Keep the video element attached across planned replacements. A frame
+  // written to an unattached generator can disappear on a static desktop.
+  adoptOutput(previous:Relay) {
+    if(!this.hasBase || !previous.stream || previous.readyState!=="open")return false;
+    this.stream?.getTracks().forEach(t=>t.stop());
+    void this.writer?.abort().catch(()=>{});
+    this.stream=previous.stream;
+    this.writer=previous.writer;
+    previous.stream=previous.writer=undefined;
+    previous.retired=true;
+    if(this.writer){
+      const frame=new VideoFrame(this.canvas,{timestamp:Math.round(performance.now()*1000)});
+      void this.writer.write(frame).catch(()=>this.fail("Display handoff failed.",true));
+      frame.close();
+    } else {
+      const source=this.canvas;
+      this.canvas=previous.canvas;
+      if(this.canvas.width!==source.width)this.canvas.width=source.width;
+      if(this.canvas.height!==source.height)this.canvas.height=source.height;
+      this.canvas.getContext("2d")!.drawImage(source,0,0);
+    }
+    return true;
+  }
+  private retired=false;
   open() {
     if (this.readyState !== "connecting") throw Error();
     this.readyState = "open";

@@ -640,7 +640,7 @@ export class Session {
       if(!m.room || !m.ticket || m.attendedSocket!==socket || m.peer!==peer ||
          m.identity!==this.identity || contacts().some(d=>d.key===m.identity && d.blocked))
         return cancel();
-      const install=(stream?:MediaStream)=>{
+      const install=()=>{
         if(!valid())return cancel();
         clearTimeout(timeout);
         this.standby=undefined;
@@ -651,7 +651,7 @@ export class Session {
         this.channel=undefined;
         this.bindChannel(next);
         this.trace.note("planned renewal "+(++this.transitions)+" · new encrypted room");
-        if(stream)this.update({stream});
+
       };
       const next=replacement=this.standby=new Relay(this.host,m.room,this.resumeKey,()=>{},()=>{
         if(!this.host)next.send(JSON.stringify({renew:"guest",motion:prior.motion}));
@@ -674,12 +674,12 @@ export class Session {
           };
           this.startVideo(next);
         }else{
-          const stream=next.open();
+          next.open();
           next.firstFrame=()=>{
-            if(!valid())return cancel();
+            if(!valid() || !next.adoptOutput(prior))return cancel();
             this.delivery.suspend();
             this.awaitingSync=true;
-            install(stream);
+            install();
             this.send({kind:"switch"});
             this.retiring=prior;
           };

@@ -382,7 +382,7 @@ const assert = require("node:assert/strict");
       }
       if(process.env.ROOM_RECOVERY==="integrity"){
         await h.evaluate(()=>{window.still=true});
-        const block=require("node:fs").readFileSync(__dirname+"/exact.txt","utf8").trimEnd();
+        const block=require("node:fs").readFileSync(__dirname+"/exact.txt","utf8").replace(/\r\n/g,"\n").trimEnd();
         const enter=async value=>{
           await g.getByLabel("Remote keyboard").fill(value);
           await click(g,"Send");
@@ -410,19 +410,7 @@ const assert = require("node:assert/strict");
           await g.getByText("Host accepted "+Array.from(value).length+" / "+Array.from(value).length+" characters.",{exact:true}).waitFor();
           console.log("Exact host adapter readback",Array.from(value).length);
         }
-        if(process.env.CHECK_RENEW){
-          await g.waitForTimeout(44000);
-          await click(g,"Connection stats");
-          await g.getByText("Connection diagnostics",{exact:true}).click();
-          const report=await g.locator("details[open] pre").last().innerText();
-          console.log(report.split("\n").filter(l=>l.includes("renewal")||l.includes("interrupted")));
-          assert.ok(report.match(/planned renewal/g)?.length>=2);
-          await click(g,"Connection stats");
-          await enter(block);
-          expected+=block;
-          await expect(expected);
-        }
-        if(process.env.SOAK_MINUTES)await g.evaluate(()=>{
+        if(process.env.SOAK_MINUTES || process.env.CHECK_RENEW)await g.evaluate(()=>{
           const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
           window.gaps={max:0,last:performance.now()};
           setInterval(()=>{
@@ -434,6 +422,21 @@ const assert = require("node:assert/strict");
             window.gaps.max=Math.max(window.gaps.max,performance.now()-window.gaps.last);
           },50);
         });
+        if(process.env.CHECK_RENEW){
+          await g.waitForTimeout(44000);
+          const gap=await g.evaluate(()=>window.gaps.max);
+          console.log("Maximum missing marker ms",gap);
+          assert.ok(gap<=500);
+          await click(g,"Connection stats");
+          await g.getByText("Connection diagnostics",{exact:true}).click();
+          const report=await g.locator("details[open] pre").last().innerText();
+          console.log(report.split("\n").filter(l=>l.includes("renewal")||l.includes("interrupted")));
+          assert.ok(report.match(/planned renewal/g)?.length>=2);
+          await click(g,"Connection stats");
+          await enter(block);
+          expected+=block;
+          await expect(expected);
+        }
         const start=performance.now();
         for(let minute=1;minute<=Number(process.env.SOAK_MINUTES||0);minute++){
           await g.waitForTimeout(Math.max(0,start+minute*60000-performance.now()));
@@ -444,6 +447,16 @@ const assert = require("node:assert/strict");
           assert.equal(await h.evaluate(()=>window.captures),1);
           const stats=await g.evaluate(()=>({maxMissingMs:window.gaps.max,sockets:window.roomOpened}));
           console.log("Minute",minute,"exact input, single approval",stats);
+        }
+        if(process.env.SOAK_MINUTES) {
+          const gap=await g.evaluate(()=>window.gaps.max);
+          assert.ok(gap<=500,"Missing video marker for "+gap+" ms");
+          await click(g,"Connection stats");
+          await g.getByText("Connection diagnostics",{exact:true}).click();
+          const report=await g.locator("details[open] pre").last().innerText();
+          const renewals=report.match(/planned renewal/g)?.length||0;
+          console.log("Planned renewals in trace",renewals);
+          assert.ok(renewals>=Math.min(20,Math.floor(Number(process.env.SOAK_MINUTES)/5)));
         }
       } else if (process.env.ROOM_RECOVERY) {
         const opened=await g.evaluate(()=>window.roomOpened);

@@ -50,3 +50,29 @@ jobs:
           ROOM_RECOVERY=drop STARTUP=caret ROUTE=none MEASURE_WS=check node tests/public.cjs
           ROUTE=none MEASURE_WS=check node tests/public.cjs
           xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+  continuity:
+    if: contains(github.event.head_commit.message, '[soak-hour]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_TEST_PEER: '1'
+      VITE_REMOQ_ROOM_TEST: '1'
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm ci
+          npm run build
+          REMOQ_TEST=1 node -e 'import("./api/attended.js").then(x=>x.default.listen(9080,"127.0.0.1"))' &
+          node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
+          sleep 2
+          SOAK_MINUTES=60 ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
