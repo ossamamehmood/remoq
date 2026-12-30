@@ -61,15 +61,15 @@ export class Relay {
   private readonly changes: Uint8Array<ArrayBuffer>[] = [];
   private pacing = new ImagePacing();
   private wake?: () => void;
-  inputActivity() {
+  inputActivity(priority = true) {
     if (!this.economical || !this.host) return;
-    this.pacing.input(performance.now());
+    this.pacing.input(performance.now(), priority);
     this.wake?.();
   }
-  private async waitForImage() {
+  private async waitForImage(size?:number) {
     while (this.readyState === "open") {
-      const wait = this.pacing.delay(performance.now(), this.patches);
-      if (wait < 1) return;
+      const wait = this.pacing.delay(performance.now(), this.patches, size);
+      if (wait <= 0) return;
       await new Promise<void>(resolve => {
         const done = () => {
           clearTimeout(timer);
@@ -391,7 +391,7 @@ export class Relay {
     return this.stream;
   }
 
-  async video(track: MediaStreamTrack, permitted: () => boolean) {
+  async video(track: MediaStreamTrack, permitted: () => boolean, epoch: () => number) {
     const Processor = (window as unknown as {
       MediaStreamTrackProcessor: new(init:{track:MediaStreamTrack,maxBufferSize:number})=>{readable:ReadableStream<VideoFrame>}
     }).MediaStreamTrackProcessor;
@@ -431,10 +431,11 @@ export class Relay {
         });
       }
       if (this.readyState !== "open") return;
+      const generation = epoch();
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
-        if (!permitted()) { this.motionEncoder.reset(); base = previous = undefined; continue; }
+        if (!permitted() || generation !== epoch()) { this.motionEncoder.reset(); base = previous = undefined; continue; }
         const now = performance.now();
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
@@ -479,7 +480,7 @@ export class Relay {
               // Large moving areas benefit from inter-frame prediction. Tiny
               // edits still use exact fills or sharp cropped images.
               if (this.motion && w*h > width*height*0.25) {
-                paint=await this.motionEncoder.encode(canvas);
+                paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined);
                 if (paint) { this.motionFrames++; break; }
               }
               if (w*h < width*height*0.75) {
@@ -511,9 +512,16 @@ export class Relay {
         }
         const same = !this.patches && previous && previous.length === data.length &&
           previous.every((byte, index) => byte === data[index]);
-        if (light) this.pacing.record(now, same ? 0 : data.length+18, this.patches);
+        if (light) {
+          const size = same ? 0 : data.length + 18;
+          if (this.patches) await this.waitForImage(size);
+          // Charge on transmission. A second input can wake the wait, but
+          // cannot create credit or reorder dependent VP8 frames.
+          if (permitted() && generation === epoch() && this.readyState === "open")
+            this.pacing.record(performance.now(), size, this.patches);
+        }
         if (same) continue;
-        if (permitted() && this.readyState === "open") {
+        if (permitted() && generation === epoch() && this.readyState === "open") {
           base = pixels;
           baseWidth = canvas.width;
           previous = data;
@@ -522,7 +530,7 @@ export class Relay {
           this.frames++;
           this.traffic += data.length;
           this.enqueue(data,1);
-        } else this.motionEncoder.reset();
+        } else { this.motionEncoder.reset(); base = previous = undefined; }
       } finally { frame.close(); }
     }
   }

@@ -99,3 +99,56 @@ assert.equal(guided.delay(250,true),2000);
 for(const n of [0,41,Infinity,NaN]) guided.setRate(250,n);
 assert.equal(guided.delay(250,true),2000);
 console.log("Rate changes preserve outstanding image debt");
+
+for (const rate of [40,20,5]) {
+  const q=new ImagePacing();
+  q.setRate(0,rate);
+  q.record(0,Math.min(42000,62000-rate*1000),true);
+  q.record(0,24000,true);
+  q.input(10);
+  const ordinary=q.delay(10,true);
+  assert.equal(ordinary,24000/rate-10);
+  q.input(10,true);
+  assert.equal(q.delay(10,true),0);
+  assert.equal(q.delay(10,true,3073),ordinary);
+  assert.equal(q.delay(10,true,512),0);
+  console.log(rate,"KB/s, 512-byte response eligibility (ms)",ordinary,"->",q.delay(10,true,512));
+  for(let i=0;i<6;i++){
+    q.input(10,true);
+    assert.equal(q.delay(10,true,512),0);
+    q.record(10,512,true);
+  }
+  q.input(10,true);
+  assert.equal(q.delay(10,true,1),ordinary+3072/rate);
+  assert.equal(q.delay(10,true),ordinary+3072/rate);
+  assert.equal(q.delay(6000,true),0);
+}
+const full=new ImagePacing();
+full.record(0,42000,true);
+full.record(0,42018,true);
+full.input(0,true);
+assert.equal(full.delay(0,true,64),3.2);
+assert.equal(full.delay(4,true,64),0);
+assert.equal(full.delay(501,true,64)>0,true);
+for(const [rate,bitrate] of [[40,160000],[17,96000],[9,56000],[4,32000]]){
+  full.setRate(600,rate);
+  assert.equal(full.motionBitrate,bitrate);
+}
+// Continuous input must never accumulate new credit. Alternate small patches
+// with large updates to exercise the pre-capture and post-encode checks.
+for (const rate of [1,5,20,40]) {
+  const budget=new ImagePacing();
+  budget.setRate(0,rate);
+  let sent=0, sequence=0;
+  for(let now=0;now<60000;now++){
+    budget.input(now,true);
+    const bytes=[42018,64,320,2800,10000][sequence%5];
+    if (budget.delay(now,true)>0 || budget.delay(now,true,bytes)>0) continue;
+    budget.record(now,bytes,true);
+    sent+=bytes;
+    sequence++;
+    assert.ok(sent<=Math.min(42000,62000-rate*1000)+rate*now+42018);
+  }
+  assert.ok(sent>=rate*59000);
+}
+console.log("Continuous priority input stays inside the original burst and sustained allowance");

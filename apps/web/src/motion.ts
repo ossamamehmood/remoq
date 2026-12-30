@@ -12,6 +12,7 @@ export class MotionEncoder {
   private complete?: (data?: Uint8Array<ArrayBuffer>) => void;
   private width = 0;
   private height = 0;
+  private bitrate = 0;
   private key = true;
   private disabled = false;
 
@@ -21,12 +22,13 @@ export class MotionEncoder {
     if (this.encoder && this.encoder.state !== "closed") this.encoder.close();
     this.complete?.();
   }
-  async encode(canvas:OffscreenCanvas) {
+  async encode(canvas:OffscreenCanvas, bitrate=160000) {
     if (this.disabled) return;
     const {width,height}=canvas;
     try {
-      if (!this.encoder || this.width!==width || this.height!==height) {
+      if (!this.encoder || this.width!==width || this.height!==height || this.bitrate!==bitrate) {
         this.encoder?.close();
+        this.bitrate=bitrate;
         this.width=width;
         this.height=height;
         this.key=true;
@@ -41,7 +43,7 @@ export class MotionEncoder {
           },
         });
         this.encoder.configure({codec:"vp8",width,height,latencyMode:"realtime",
-          bitrateMode:"variable",bitrate:160000});
+          bitrateMode:"variable",bitrate});
       }
       const frame=new VideoFrame(canvas,{timestamp:Math.round(performance.now()*1000)});
       try {

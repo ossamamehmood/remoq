@@ -589,7 +589,7 @@ export class Session {
   private startVideo(link: Relay) {
     const track = this.output!.clone();
     track.enabled = true;
-    void link.video(track, () => this.relay === link && !this.paused && !this.closed)
+    void link.video(track, () => this.relay === link && !this.paused && !this.closed, () => this.epoch)
       .catch(() => { if (link === this.relay) this.end("Relay video stopped."); })
       .finally(() => track.stop());
   }
@@ -1364,7 +1364,7 @@ export class Session {
             }
             window.remoq?.input(m.event);
             if (["key", "button", "wheel", "move"].includes(m.event.op))
-              this.relay?.inputActivity();
+              this.relay?.inputActivity(m.event.op !== "move");
           }
           return;
         }

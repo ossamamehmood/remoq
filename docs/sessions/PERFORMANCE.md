@@ -1,6 +1,6 @@
 # Connection quality and performance
 
-On the web or a desktop running Remoq 1.6, join a session and open **Connection stats**. Close the panel when you finish. Readings refresh every two seconds during a visible, unpaused session. Browsers can omit some fields, especially during startup. Round-trip time measures network travel in both directions. It excludes capture, video encoding, display and application response.
+On the web or in the desktop app, join a session and open **Connection stats**. Close the panel when you finish. Readings refresh every two seconds during a visible, unpaused session. Browsers can omit some fields, especially during startup. Round-trip time measures network travel in both directions. It excludes capture, video encoding, display and application response.
 
 | Reading | What to check |
 | --- | --- |
@@ -42,3 +42,9 @@ For an approved AI Agent session where either side needs HTTPS polling, current 
 The host normally checks for changes every 200 ms. After an approved live key, mouse button or wheel event, it checks as often as every 40 ms for half a second if frames and bandwidth are available. It can spend up to 42,000 bytes of idle credit on a burst and compares the complete encoded image with the previous one. These intervals are sampling targets, not end-to-end latency measurements. It skips identical images, keeps the longest side at or below 1440 pixels and targets 20,000 JPEG bytes per second while content changes. Control messages and heartbeats run separately. A large change can take over two seconds to refresh. This mode prioritizes reading and interacting with relatively static applications over continuous movement.
 
 The byte target excludes HTTP headers, base64 framing, encryption, retransmission, signaling and input. It cannot enforce a provider's monthly allowance. The mixed transport regression in the Public ID workflow measures guest polling responses during three seconds each of changing text and an unchanged desktop, verifies the next change appears and checks input after idle.
+
+## Measuring response on the public relay
+
+Compare the same screen size and task on each build. Measure time from click to visible change separately from network RTT. Record median and 95th percentile over repeated clicks, exact text accuracy, active scrolling FPS, idle bytes and recovery after a network interruption. Report the route and client builds. A paused or static screen is unsuitable for a motion benchmark.
+
+Run `node tests/image-pacing.mjs` from `apps/web` with Node 24 to reproduce the scheduler cases. After keyboard, button or wheel input the host can advance up to 3 KiB of small updates for 500 ms within the existing single-frame allowance. Pointer movement alone only wakes idle capture. A large new image can still wait for capacity. Adaptive VP8 uses 32, 56, 96 or 160 kbps targets depending on the relay hint. Targets exclude overhead and are not guaranteed rates.
