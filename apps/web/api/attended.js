@@ -48,10 +48,10 @@ hub.on("connection",s=>{
   function expire(ms){clearTimeout(timer);s.timer=timer=setTimeout(()=>end(4001),ms)}
   expire(12000);
   s.on("error",()=>s.terminate());
-  s.once("close",()=>{
+  s.once("close",code=>{
     clearTimeout(timer);
-    if(hosts.get(s.id)===s)hosts.delete(s.id);
-    s.partner?.close(4003);
+    if(hosts.get(s.slot)===s)hosts.delete(s.slot);
+    s.partner?.close([4100,4101,4102].includes(code) ? code : 4003);
   });
   send(s,{challenge});
   s.on("message",(data,binary)=>{
@@ -59,19 +59,22 @@ hub.on("connection",s=>{
       if(s.readyState!==1)return;
       if(!s.id){
         if(binary||data.length>1536)return end();
-        const {op,pub,exchange,signature,target}=JSON.parse(data);
+        const {op,pub,exchange,signature,target,rejoin}=JSON.parse(data);
+        if(rejoin!==undefined && (typeof rejoin!=="string" || !/^[a-f0-9]{64}$/.test(rejoin)))return end();
         if(!["listen","join"].includes(op)||typeof target!=="string"||
            (op==="listen"?target!=="":!/^\d{9}$/.test(target)) ||
            typeof signature!=="string" || !verify("sha256",
-             Buffer.from(JSON.stringify([challenge,op,target,pub,exchange])),
+             Buffer.from(JSON.stringify([challenge,op,target,pub,exchange,...(rejoin?[rejoin]:[])])),
              {key:point(pub),dsaEncoding:"ieee-p1363"},Buffer.from(signature,"base64")))return end();
         point(exchange);
         s.id=String(100000000+hash(pub).readUInt32BE(0)%900000000);
         s.identity={challenge,signature,identity:pub,exchange};
         s.host=op==="listen";
+        // Private recovery slots never compete with the public nine-digit listener.
+        s.slot=rejoin || (s.host?s.id:target);
         if(s.host)return send(s,{policy:true});
-        const h=hosts.get(target);
-        if(!h||h.readyState!==1||h.partner||s.id===target||
+        const h=hosts.get(s.slot);
+        if(!h||h.id!==target||h.readyState!==1||h.partner||s.id===target||
            h.blocked.has(hash(h.identity.challenge+pub).toString("hex"))||
            !budget("calls/"+target,6,60000)||!budget("guest/"+s.id,8,60000))return end(4404);
         const room=nonce();
@@ -83,10 +86,10 @@ hub.on("connection",s=>{
         return;
       }
       if(s.host&&!s.blocked){
-        if(binary||data.length>20000||hosts.has(s.id))return end();
+        if(binary||data.length>20000||hosts.has(s.slot))return end();
         const {blocked}=JSON.parse(data);
         if(!Array.isArray(blocked)||blocked.length>256||blocked.some(k=>typeof k!=="string"||!/^[a-f0-9]{64}$/.test(k)))return end();
-        s.blocked=new Set(blocked); hosts.set(s.id,s);
+        s.blocked=new Set(blocked); hosts.set(s.slot,s);
         expire(275000);
         return send(s,{listening:s.id});
       }

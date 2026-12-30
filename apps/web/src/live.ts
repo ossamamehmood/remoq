@@ -117,12 +117,20 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
       // Keep the exact text for Windows and a physical key for shortcuts.
       const shifted = "!@#$%^&*()_+{}|:\"<>?~";
       const base = "1234567890-=[]\\;',./`";
-      const index = e.key.length === 1 ? shifted.indexOf(e.key) : -1;
       const printable = e.key.length === 1 && !e.ctrlKey && !e.altKey;
-      const key = printable && index >= 0 ? base[index] :
+      const heldShift = Array.from(held.values()).includes("Shift");
+      let glyph = printable ? e.key : undefined;
+      // Some automation drivers supply the unmodified US key plus a Shift
+      // modifier. Preserve an already shifted glyph and Caps Lock inversion.
+      if (glyph && (e.shiftKey || heldShift)) {
+        if (/^[a-z]$/.test(glyph) && !e.getModifierState("CapsLock"))
+          glyph = glyph.toUpperCase();
+        else if (base.includes(glyph)) glyph = shifted[base.indexOf(glyph)];
+      }
+      const index = glyph ? shifted.indexOf(glyph) : -1;
+      const key = index >= 0 ? base[index] :
         /^[A-Z]$/.test(e.key) ? e.key.toLowerCase() : e.key;
-      const glyph = printable ? e.key : undefined;
-      if (printable && key !== e.key && !Array.from(held.values()).includes("Shift")) {
+      if (glyph && key !== glyph && !heldShift) {
         send({op:"key",key:"Shift",down:true});
         send({op:"key",key,glyph,down:true});
         send({op:"key",key,down:false});

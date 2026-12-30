@@ -15,13 +15,13 @@ const key=()=>{
   const pub=Buffer.concat([Buffer.from([4]),Buffer.from(x,"base64url"),Buffer.from(y,"base64url")]).toString("base64");
   return {...pair,pub};
 };
-async function join(target="",bad=false) {
+async function join(target="",bad=false, rejoin="", signed=rejoin) {
   const socket=new WebSocket(url,{origin:"http://127.0.0.1:5194"});
   const {challenge}=await next(socket);
   const {pub,privateKey}=key(), exchange=key().pub, op=target?"join":"listen";
-  const signature=sign("sha256",Buffer.from(JSON.stringify([bad?"stale":challenge,op,target,pub,exchange])),
+  const signature=sign("sha256",Buffer.from(JSON.stringify([bad?"stale":challenge,op,target,pub,exchange,...(signed?[signed]:[])])),
     {key:privateKey,dsaEncoding:"ieee-p1363"}).toString("base64");
-  send(socket,{op,target,signature,pub,exchange});
+  send(socket,{op,target,signature,pub,exchange,rejoin:rejoin||undefined});
   return socket;
 }
 async function pair() {
@@ -46,6 +46,19 @@ async function pair() {
 try {
   const badOrigin=new WebSocket(url,{origin:"https://invalid.example"});
   await once(badOrigin,"error");
+  const swapped=await join("",false,"a".repeat(64),"b".repeat(64));
+  assert.equal((await once(swapped,"close"))[0],1008);
+  const reserved=await join("",false,"c".repeat(64));
+  assert.equal((await next(reserved)).policy,true);
+  send(reserved,{blocked:[]});
+  const {listening}=await next(reserved);
+  const ordinary=await join(listening);
+  assert.equal((await once(ordinary,"close"))[0],4404);
+  reserved.close();
+  const clean=await pair();
+  const ended=once(clean.guest,"close");
+  clean.host.close(4100);
+  assert.equal((await ended)[0],4100);
   const stale=await join("",true);
   assert.equal((await once(stale,"close"))[0],1008);
   for(const scenario of ["preapproval","guestGrant","guestImage","oversize","burst"]) {

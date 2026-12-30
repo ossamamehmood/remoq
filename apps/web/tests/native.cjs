@@ -302,11 +302,16 @@ let host, guest, editor;
     await g.keyboard.press("Shift+KeyR");
     await g.keyboard.type("ReCa!");
     await g.keyboard.press("Shift+Digit1");
+    if(room) await v.evaluate(video=>{
+      for(const [key,code] of [["a","KeyA"],["1","Digit1"],["/","Slash"]])
+        for(const type of ["keydown","keyup"])
+          video.dispatchEvent(new KeyboardEvent(type,{key,code,shiftKey:true,bubbles:true}));
+    });
     await wait(2600);
 
     await diagnostics();
     console.log("editor received", await read());
-    assert.match(await read(), /click.*remoqRCRReCa!!/);
+    assert.match(await read(),room ? /click.*remoqRCRReCa!!A!\?/ : /click.*remoqRCRReCa!!/);
     if (process.env.REMOQ_DURATION_TEST === "1") {
       console.log(
         "Checking the live session after the previous ten-minute boundary",

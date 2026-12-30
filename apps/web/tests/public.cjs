@@ -54,6 +54,18 @@ const assert = require("node:assert/strict");
       });
     for (const p of [h, g]) {
       p.setDefaultTimeout(35000);
+      if (process.env.ROOM_RECOVERY) await p.addInitScript(()=>{
+        window.roomOpened=0;
+        window.WebSocket=class extends WebSocket {
+          constructor(...args) {
+            super(...args);
+            if(new URL(this.url).pathname==="/api/attended"){
+              window.roomSocket=this;
+              this.addEventListener("open",()=>window.roomOpened++);
+            }
+          }
+        };
+      });
       if(httpOnly && (!mixed || p===g)){
         await p.addInitScript(()=>{
           // A proxy accepts normal HTTP requests but never finishes the upgrade.
@@ -334,6 +346,29 @@ const assert = require("node:assert/strict");
             .filter(e=>e.op==="key" && e.down && e.glyph).map(e=>e.glyph).join("")===sample,{before,sample});
           console.log("Exact glyphs",sample.length,"in ms",Math.round(performance.now()-start));
         }
+      }
+      if (process.env.ROOM_RECOVERY) {
+        const opened=await g.evaluate(()=>window.roomOpened);
+        if(process.env.ROOM_RECOVERY==="expiry") {
+          console.log("Waiting 315 seconds for provider rollover");
+          await g.waitForTimeout(315000);
+        } else {
+          await g.evaluate(()=>window.roomSocket.close(4003));
+          await h.getByRole("button",{name:"Keep paused"}).waitFor();
+        }
+        await g.waitForFunction(n=>window.roomOpened>n,opened);
+        await g.getByLabel("Remote keyboard").waitFor();
+        await g.waitForFunction(()=>document.querySelector("video")?.videoWidth===800);
+        await g.locator("video").click();
+        await g.locator("video").evaluate(v=>{
+          for(const [key,code] of [["a","KeyA"],["1","Digit1"],["/","Slash"]])
+            for(const type of ["keydown","keyup"])
+              v.dispatchEvent(new KeyboardEvent(type,{key,code,shiftKey:true,bubbles:true}));
+        });
+        await h.waitForFunction(()=>window.actions.filter(e=>e.op==="key" && e.down && e.glyph)
+          .map(e=>e.glyph).join("").endsWith("A!?"));
+        assert.equal(await h.evaluate(()=>window.captures),1);
+        console.log("Same approval, video and shifted keyboard input after recovery passed");
       }
       if (process.env.TOUCH) {
         await click(g,"Full screen");

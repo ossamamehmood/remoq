@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import {typeGlyph} from "./remote-key";
 import {contacts,remember} from "./devices";
-import {coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
+import {reopenRoom,coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 import type { DataConnection, Peer } from "peerjs";
@@ -521,7 +521,7 @@ export class Session {
     this.channel = undefined;
     this.suspend(reason);
     if (!this.recoveryTimer) this.recoveryTimer = window.setTimeout(() =>
-      this.end("Recovery timed out. Please reconnect."), 120000);
+      this.end("Recovery timed out. Please reconnect."), this.attendedSocket ? 45000 : 120000);
     clearTimeout(this.relayTimer);
     const delay = Math.min(5000, 350 * 2 ** this.retries++) + Math.random()*250;
     this.retryTimer = window.setTimeout(() => this.retry(),delay);
@@ -529,7 +529,32 @@ export class Session {
   private retry() {
     if (this.closed || this.relay || !this.resumeKey || !this.state.recovering) return;
     clearTimeout(this.retryTimer);
+    if (this.attendedSocket) return this.rejoinRoom();
     this.connectRelay(this.resumeRoom, () => {}, true);
+  }
+  private joining?: import("./transport").Connection;
+  private rejoinRoom() {
+    if (this.joining || !this.state.peerId || this.closed) return;
+    const socket = this.joining = reopenRoom(this.host,this.state.peerId,this.resumeRoom,async m=>{
+      if (this.closed || socket!==this.joining || !this.state.recovering) return;
+      if (m.listening) return;
+      if (!m.room || !m.ticket || !m.secret || m.attendedSocket!==socket ||
+          m.peer!==this.state.peerId || m.identity!==this.identity ||
+          contacts().some(d=>d.key===m.identity && d.blocked)) {
+        return this.end("Recovery identity changed. Reconnect for approval.");
+      }
+      clearTimeout(deadline);
+      this.joining=undefined;
+      this.attendedSocket=socket;
+      this.ticket=m.ticket;
+      this.connectRelay(m.room,()=>{},true);
+    },()=>{
+      clearTimeout(deadline);
+      if (this.closed || socket!==this.joining) return;
+      this.joining=undefined;
+      this.retryTimer=window.setTimeout(()=>this.retry(),Math.min(5000,500*2**this.retries++)+Math.random()*250);
+    });
+    const deadline=window.setTimeout(()=>{if(this.joining===socket)socket.close()},11000);
   }
   private startVideo(link: Relay) {
     const track = this.output!.clone();
@@ -556,11 +581,12 @@ export class Session {
       // All agent fallback transports share the same image budget, including reconnects.
       link.economical = !!this.attendedSocket || this.state.role === "AI Agent";
       if (resume) {
+        if(this.attendedSocket && this.host) return; // Authenticate the returning guest first.
         link.send(JSON.stringify({adaptive:true,webp:true,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -568,6 +594,14 @@ export class Session {
       if (resume) {
         if (m.lowData === true) link.economical = true;
         if (m.resume !== (this.host ? "guest" : "host")) throw Error();
+        if (this.attendedSocket) {
+          link.roomRecovery = true;
+          link.patches = link.compactUpdates = true;
+          if (this.host) {
+            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,resume:"host"}));
+            link.confirmRecovery();
+          }
+        }
         clearTimeout(this.relayTimer);
         link.telemetry = true;
         link.adaptive = m.adaptive === true;
@@ -597,6 +631,7 @@ export class Session {
         link.webp = m.webp === true;
         link.patches = !!this.attendedSocket && link.adaptive && m.patches === true;
         link.compactUpdates = link.patches && m.compactUpdates === true;
+        link.roomRecovery = link.compactUpdates && m.roomRecovery === true;
         this.consumed = true;
         if (noCapture()) {
           this.refuseCapture();
@@ -619,6 +654,11 @@ export class Session {
           link.telemetry = true;
           link.patches = m.patches === true && m.adaptive === true;
           link.compactUpdates = link.patches && m.compactUpdates === true;
+          if (link.compactUpdates && /^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
+            this.resumeKey=m.resumeKey;
+            this.resumeRoom=m.room;
+            link.roomRecovery=true;
+          }
           link.adaptive = m.adaptive === true;
           link.webp = m.webp === true;
         } else if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
@@ -1100,9 +1140,12 @@ export class Session {
       const outbound = this.forward(track, surface);
       if (this.relay) {
         const link = this.relay;
-        if (this.attendedSocket) this.attendedSocket.send(JSON.stringify({action:"approve"}));
+        if (this.attendedSocket) {
+          this.attendedSocket.send(JSON.stringify({action:"approve"}));
+          if (link.roomRecovery) this.resumeKey=random(32);
+        }
         else if (link.telemetry) this.resumeKey = random(32);
-        this.resumeRoom = this.room || random(32);
+        this.resumeRoom = link.roomRecovery ? random(32) : this.room || random(32);
         link.send(JSON.stringify({accepted:true,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
@@ -1466,7 +1509,9 @@ export class Session {
     this.closed = true;
     clearTimeout(this.monitorTimer);
     clearTimeout(this.fallbackTimer);
-    this.directory?.close();
+    this.joining?.close();
+    this.joining=undefined;
+    if (!this.attendedSocket || !this.relay) this.directory?.close();
     window.remoq?.end();
     document.removeEventListener("freeze", this.freeze);
     document.removeEventListener("visibilitychange", this.checkTime);

@@ -1,6 +1,6 @@
 # Remoq
 
-> [Remoq Direct 1.18.0](docs/RELEASE-1.18.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
+> [Remoq Direct 1.18.1](docs/RELEASE-1.18.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
@@ -79,7 +79,7 @@ See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs
 
 Open **Connect** on the desktop and copy **Your ID**. Leave the panel open. In the browser viewer or desktop client, select **AI Agent** or **Human**, enter the nine digits under **Connection ID**, then select **Connect**. No invitation link or password is needed. Check the caller before accepting. Enable mouse and keyboard control only if needed.
 
-The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** on the official viewer and updated desktop can use an encrypted Remoq room. The host can disconnect at any time. Function lifetime and shared transfer safeguards can also end a room. A new session needs fresh approval. See the [deployment guide](deploy/transport/PUBLIC.md).
+The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** on the official viewer and updated desktop can use an encrypted Remoq room. The host can disconnect at any time. If the socket is interrupted, 1.18.1 can rejoin the approved participant for up to 45 seconds. Ending a session requires fresh approval for the next one. See the [deployment guide](deploy/transport/PUBLIC.md).
 
 ### Phones and tablets
 

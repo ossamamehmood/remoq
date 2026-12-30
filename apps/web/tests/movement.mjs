@@ -63,3 +63,22 @@ next();
 assert.deepEqual(events.map(e => e.u), [0, 0.99]);
 stopAgent();
 console.log("Agent hover burst preserves first and last positions");
+events.length = 0;
+const stopKeys = attachViewer(video, {transmit:event=>events.push(event),movePending:()=>false});
+function press(key,code,mods={}) {
+  for (const type of ["keydown","keyup"])
+    video.dispatchEvent(Object.assign(new Event(type),{
+      key,code,getModifierState:()=>false,...mods,
+    }));
+}
+press("a","KeyA",{shiftKey:true});
+press("1","Digit1",{shiftKey:true});
+press("?","Slash",{shiftKey:true});
+press("a","KeyA",{shiftKey:true,getModifierState:k=>k==="CapsLock"});
+press("x","KeyX",{ctrlKey:true});
+assert.equal(events.filter(e=>e.glyph).map(e=>e.glyph).join(""),"A!?a");
+assert.equal(events.filter(e=>e.key==="Shift" && e.down).length,3);
+assert.equal(events.at(-2).glyph,undefined);
+assert.deepEqual(events.filter(e=>e.down).map(e=>e.key).sort(),events.filter(e=>!e.down).map(e=>e.key).sort());
+stopKeys();
+console.log("Shift modifiers, literal punctuation, Caps Lock and shortcuts passed");

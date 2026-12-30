@@ -755,7 +755,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             >
               <small>{state.role} requests access</small>{state.peerId && <p>Device {state.peerId} · Name unverified</p>}
               {state.peerId && <button onClick={()=>session.current?.block()}>Deny and block device</button>}
-              {state.relayed && (attended ? <p>Encrypted Remoq room · stays active until disconnected or the service closes the room. Verify the caller before sharing.</p> : <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>)}
+              {state.relayed && (attended ? <p>Encrypted Remoq room · brief interruptions may reconnect to this caller for up to 45 seconds. Disconnect to revoke access. Verify the caller before sharing.</p> : <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>)}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>
               </h3>

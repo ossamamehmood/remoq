@@ -306,6 +306,11 @@ export function coordinate(
   if (!service) throw Error("Independent transport is not configured");
   return directorySocket(service, op, target, onData, lost, policy);
 }
+export function reopenRoom(host:boolean, peer:string, slot:string, receive:Receive, lost:()=>void) {
+  if (!attended || !/^[a-f0-9]{64}$/.test(slot)) throw Error("Invalid recovery slot");
+  return directorySocket(attended, host?"listen":"join",host?"":peer,receive,lost,
+    {visible:[],blocked:[]},slot);
+}
 function directorySocket(
   origin: string,
   op: Operation,
@@ -313,6 +318,7 @@ function directorySocket(
   onData: Receive,
   lost: () => void,
   policy?: { visible: string[]; blocked: string[] },
+  rejoin?: string,
 ) {
   const socket = openTransport(origin===attended ? origin : origin + "/signal", !!compatibility && origin===compatibility);
   const local = crypto.subtle.generateKey(agreement, false, ["deriveBits"]);
@@ -337,12 +343,12 @@ function directorySocket(
             await crypto.subtle.exportKey("raw", keys.publicKey),
           );
           const claim = text.encode(
-            JSON.stringify([m.challenge, op, target, pub, exchange]),
+            JSON.stringify([m.challenge, op, target, pub, exchange,...(rejoin?[rejoin]:[])]),
           );
           const signature = encode(
             await crypto.subtle.sign(algorithm, pair.privateKey, claim),
           );
-          socket.send(JSON.stringify({ op, target, pub, exchange, signature }));
+          socket.send(JSON.stringify({ op, target, pub, exchange, signature, rejoin }));
           authenticated = true;
         } else if (m.policy && op === "listen" && policy) {
           const digest = async (key: string) =>
@@ -400,6 +406,7 @@ function directorySocket(
               host ? m.own : "",
               m.identity,
               m.exchange,
+              ...(rejoin?[rejoin]:[]),
             ]),
           );
           if (

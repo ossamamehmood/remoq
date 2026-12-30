@@ -40,6 +40,7 @@ export class Relay {
   webp = false;
   patches = false;
   compactUpdates = false;
+  roomRecovery = false;
   private displayHz = 120;
   private flightWindow() {
     if (!this.patches) return 96;
@@ -155,6 +156,10 @@ export class Relay {
     socket.onclose = e => {
       notify?.call(socket as WebSocket,e);
       if (this.readyState === "closed") return;
+      if (this.roomSocket && [1000,1001,1005,1006,1011,1012,1013,4003].includes(e.code))
+        return this.fail("Room transport interrupted ("+e.code+").",true);
+      if (this.roomSocket && [4100,4101,4102].includes(e.code))
+        return this.fail(e.code===4100?"Host ended sharing.":e.code===4101?"Guest disconnected.":"Authorization denied.");
       if (this.roomSocket) return this.fail(e.code===4002 ? "Room data budget reached." : e.code===4001 ? "Room timed out. Reconnect for a new approval." : "Room closed. Ask the host to approve a new request.");
       if (this.host && e.code === 4004 && this.retries++ < 6 && Date.now() < this.deadline) {
         setTimeout(() => this.connect(), 400 + Math.random() * 750);
@@ -330,6 +335,13 @@ export class Relay {
         this.encryptedSent+=result.byteLength;
       }
     }).catch(() => this.fail("Encrypted send failed."));
+  }
+  confirmRecovery() {
+    // The encrypted host response must precede the live transition and first frame.
+    this.queue = this.queue.then(()=>{
+      if(this.readyState!=="closed" && this.roomSocket?.readyState===1)
+        this.roomSocket.send(JSON.stringify({action:"approve"}));
+    }).catch(()=>this.fail("Recovery interrupted.",true));
   }
   send(value: string) { this.enqueue(bytes.encode(value), 0); }
 
