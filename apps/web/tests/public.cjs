@@ -56,6 +56,12 @@ const assert = require("node:assert/strict");
       p.setDefaultTimeout(35000);
       if (process.env.ROOM_RECOVERY) await p.addInitScript(()=>{
         window.roomOpened=0;
+        const create=RTCPeerConnection.prototype.createDataChannel;
+        RTCPeerConnection.prototype.createDataChannel=function(label,...args) {
+          const channel=create.call(this,label,...args);
+          if(label==="remoq") window.liveChannel=channel;
+          return channel;
+        };
         window.WebSocket=class extends WebSocket {
           constructor(...args) {
             super(...args);
@@ -163,12 +169,23 @@ const assert = require("node:assert/strict");
                 ctx.fillRect(8,8,20,20);
               }
               ctx.fillStyle = "black";
-              if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
+              if (variant==="scroll") {
+                ctx.fillStyle="#202330";
+                ctx.fillRect(30,30,740,400);
+                ctx.fillStyle="#fafafa";
+                ctx.font="16px monospace";
+                const scroll=window.still?0:window.draws*3;
+                for(let i=0;i<15;i++) {
+                  const line=i+Math.floor(scroll/26);
+                  ctx.fillText("Line "+line+"  Budget approval and notes for the project "+(line%5),50,72+i*26-scroll%26);
+                }
+              }
+              else if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
               else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
             },
-            variant==="caret" ? 8 : hd ? 33 : 70,
+            ["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
           );
-          const stream = (window.synthetic = c.captureStream(variant==="caret" ? 120 : hd ? 30 : 13));
+          const stream = (window.synthetic = c.captureStream(["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
           track.getSettings = () => (
             window.processed++,
@@ -263,7 +280,10 @@ const assert = require("node:assert/strict");
         else assert.equal(relays,0);
         assert.ok(requests.has("/poll/signal/") && requests.has("/poll/relay/"));
       }else if (mode && mode !== "direct") assert.ok(relays >= 2);
-      else assert.equal(relays, 0);
+      else if(process.env.ROOM_RECOVERY==="direct") {
+        assert.equal(await g.evaluate(()=>window.roomOpened),0);
+        assert.ok(await g.evaluate(()=>window.liveChannel?.readyState==="open"));
+      } else assert.equal(relays, 0);
       if (process.env.MEASURE_WS==="check") {
         await click(g,"Connection stats");
         await g.getByText(/Low data · unchanged images skipped/).waitFor();
@@ -289,6 +309,12 @@ const assert = require("node:assert/strict");
         await g.waitForTimeout(3000);
         const frames = (await presented()) - initial;
         console.log("Video frames in 3s", frames);
+        if(process.env.STARTUP==="scroll" && process.env.CHECK_MOTION){
+          await click(g,"Connection stats");
+          await g.getByText(/VP8 motion frames/).waitFor({timeout:8000});
+          await click(g,"Connection stats");
+          assert.ok(frames>=6,"Scrolling stalled");
+        }
         if (process.env.STARTUP==="editor") assert.ok(frames>=6, "Editor updates stalled");
         const motion=process.env.MEASURE_WS?wsBytes:bytes;
         await h.evaluate(()=>{window.still=true});
@@ -353,8 +379,18 @@ const assert = require("node:assert/strict");
           console.log("Waiting 315 seconds for provider rollover");
           await g.waitForTimeout(315000);
         } else {
-          await g.evaluate(()=>window.roomSocket.close(4003));
+          const offline = process.env.ROOM_RECOVERY==="offline";
+          if (offline) await g.context().setOffline(true);
+          if(process.env.ROOM_RECOVERY==="direct") await g.evaluate(()=>window.liveChannel.close());
+          else await g.evaluate(()=>window.roomSocket.close(4003));
           await h.getByRole("button",{name:"Keep paused"}).waitFor();
+          if (offline) {
+            await g.waitForTimeout(55000);
+            assert.equal(await g.getByLabel("Remote keyboard").count(),0);
+            assert.equal(await g.evaluate(()=>window.roomOpened),opened);
+            await g.context().setOffline(false);
+            console.log("Guest offline for 55s with control suspended");
+          }
         }
         await g.waitForFunction(n=>window.roomOpened>n,opened);
         await g.getByLabel("Remote keyboard").waitFor();

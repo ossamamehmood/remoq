@@ -6,8 +6,19 @@ export class ImagePacing {
   private activeUntil = 0;
   private last = 0;
   private checked = -Infinity;
-  private static readonly bytesPerMs = 20;
-  private static readonly burst = 42000;
+  private bytesPerMs = 20;
+  private get burst() {
+    // Leave room for a final 42 KB image and session messages even at
+    // the fastest advertised rate.
+    return Math.min(42000, 62000 - this.bytesPerMs*1000);
+  }
+  setRate(now:number, rate:number) {
+    if (!Number.isInteger(rate) || rate<1 || rate>40) return;
+    this.refill(now);
+    this.bytesPerMs=rate;
+    this.credit=Math.min(this.credit,this.burst);
+  }
+
 
   input(now: number) {
     this.activeUntil = now + 500;
@@ -16,8 +27,8 @@ export class ImagePacing {
   private refill(now: number) {
     if (this.checked !== -Infinity) {
       this.credit = Math.min(
-        ImagePacing.burst,
-        this.credit + (now - this.last) * ImagePacing.bytesPerMs,
+        this.burst,
+        this.credit + (now - this.last) * this.bytesPerMs,
       );
     }
     this.last = now;
@@ -30,14 +41,14 @@ export class ImagePacing {
     return Math.max(
       0,
       this.checked + interval - now,
-      -this.credit / ImagePacing.bytesPerMs,
+      -this.credit / this.bytesPerMs,
     );
   }
 
   record(now: number, bytes: number, patches = false) {
     // Let the initial reference image use the same one-frame burst as an
     // idle sender. Subsequent clicks cannot reset the budget.
-    if (patches && this.checked === -Infinity) this.credit = ImagePacing.burst;
+    if (patches && this.checked === -Infinity) this.credit = this.burst;
     this.refill(now);
     this.quiet = bytes ? 0 : this.quiet + 1;
     this.checked = now;

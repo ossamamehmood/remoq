@@ -1,3 +1,4 @@
+import {MotionEncoder, MotionDecoder} from "./motion";
 import { damage, fills, drawFills } from "./damage";
 import { ImagePacing } from "./image-pacing";
 import {openTransport,CompatibilityConnection,type Connection} from "./transport";
@@ -41,6 +42,11 @@ export class Relay {
   patches = false;
   compactUpdates = false;
   roomRecovery = false;
+  motion = false;
+  private motionEncoder = new MotionEncoder();
+  private motionDecoder = new MotionDecoder();
+  private motionFrames=0;
+  private drained?:()=>void;
   private displayHz = 120;
   private flightWindow() {
     if (!this.patches) return 96;
@@ -91,6 +97,7 @@ export class Relay {
     if (!count || count > this.outstanding.length) throw Error("Invalid feedback");
     const delay = performance.now() - this.outstanding.splice(0,count)[count-1];
     this.decodeDelay = Math.round(delay);
+    this.drained?.();
     this.baseDelay = Math.min(delay, this.baseDelay*1.002);
     const late = delay - this.baseDelay > Math.max(45,this.baseDelay*0.25);
     if (late || skipped) this.pressure = Math.min(1,this.pressure+0.12);
@@ -126,6 +133,8 @@ export class Relay {
     if (this.economical) values.push("Low data · unchanged images skipped");
     values.push(this.encryptedSent+" B encrypted sent",this.encryptedReceived+" B encrypted received");
     if(this.frames)values.push((this.processingMs/this.frames).toFixed(1)+(this.host?" ms average encode":" ms average decode and submit"));
+    if(this.motionFrames) values.push(this.motionFrames+" VP8 motion frames");
+    this.motionFrames=0;
     this.processingMs=0;
     if (!this.host) values.push(this.skipped + " superseded frames");
     if (this.host && this.decodeDelay !== undefined) values.push(this.decodeDelay + " ms viewer feedback");
@@ -175,6 +184,11 @@ export class Relay {
     let incoming = Promise.resolve();
     let paired = false;
     socket.onmessage = ({data}) => {
+      if (paired && this.roomSocket && this.host && typeof data==="string" && /^pace:[0-9]{1,2}$/.test(data)) {
+        this.pacing.setRate(performance.now(),Number(data.slice(5)));
+        this.wake?.();
+        return;
+      }
       if (!paired && data === "ready" && !this.host) { this.announce(); return; }
       if (!paired && data === "paired") {
         paired = true;
@@ -189,7 +203,7 @@ export class Relay {
         this.backlog--;
       }).catch(() => this.fail("Relay authentication or decoding failed."));
     };
-    if (this.roomSocket) socket.send(JSON.stringify({action:"ready"}));
+    if (this.roomSocket) socket.send(JSON.stringify({action:"ready",flow:this.host}));
   }
 
   private async receive(packet: ArrayBuffer) {
@@ -266,7 +280,10 @@ export class Relay {
       if (region && (!this.hasBase || plain.length < 8)) throw Error("Missing base");
       const paint = this.compactUpdates && plain[1] === 1;
       if (paint && !this.hasBase) throw Error("Missing reference");
-      const bitmap=paint ? undefined : await this.decode(plain.subarray(region ? 6 : 1));
+      const video=this.motion && (plain[1]===2 || plain[1]===3);
+      const bitmap=paint ? undefined : video ? await this.motionDecoder.decode(plain.subarray(1))
+        : await this.decode(plain.subarray(region ? 6 : 1));
+      if(video) this.motionFrames++;
       try {
         if (this.socket?.readyState !== WebSocket.OPEN) return;
         if (!bitmap) drawFills(this.canvas,plain.subarray(2));
@@ -407,13 +424,17 @@ export class Relay {
         if (this.outstanding.length && performance.now()-this.outstanding[0] > 10000)
           return this.fail("Viewer stopped decoding frames.", true);
         this.pressure = Math.min(1,this.pressure+0.03);
-        await new Promise(resolve => setTimeout(resolve,12));
+        await new Promise<void>(resolve=>{
+          const done=()=>{clearTimeout(timer); this.drained=undefined; resolve();};
+          const timer=setTimeout(done,12);
+          this.drained=done;
+        });
       }
       if (this.readyState !== "open") return;
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
-        if (!permitted()) { base = previous = undefined; continue; }
+        if (!permitted()) { this.motionEncoder.reset(); base = previous = undefined; continue; }
         const now = performance.now();
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
@@ -455,6 +476,12 @@ export class Relay {
                 if (paint) break;
               }
               const {x,y,w,h} = region;
+              // Large moving areas benefit from inter-frame prediction. Tiny
+              // edits still use exact fills or sharp cropped images.
+              if (this.motion && w*h > width*height*0.25) {
+                paint=await this.motionEncoder.encode(canvas);
+                if (paint) { this.motionFrames++; break; }
+              }
               if (w*h < width*height*0.75) {
                 if (crop.width!==w) crop.width=w;
                 if (crop.height!==h) crop.height=h;
@@ -495,7 +522,7 @@ export class Relay {
           this.frames++;
           this.traffic += data.length;
           this.enqueue(data,1);
-        }
+        } else this.motionEncoder.reset();
       } finally { frame.close(); }
     }
   }
@@ -509,6 +536,9 @@ export class Relay {
     this.wake?.();
     this.secret = "";
     clearInterval(this.heartbeat);
+    this.drained?.();
+    this.motionEncoder.close();
+    this.motionDecoder.close();
     void this.writer?.abort().catch(()=>{});
     void this.reader?.cancel().catch(() => {});
     this.stream?.getTracks().forEach(t => t.stop());

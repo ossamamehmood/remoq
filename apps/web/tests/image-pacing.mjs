@@ -90,3 +90,12 @@ for(let i=32;i<127;i++) {
 }
 for(const invalid of ["\n","Ctrl","a\nb",""])typeGlyph(invalid,()=>assert.fail("invalid key"));
 console.log("Compact rectangles, malformed updates and printable key pairs passed");
+const guided=new ImagePacing();
+guided.setRate(0,40);
+guided.record(0,42000,true);
+assert.equal(guided.delay(0,true),500);
+guided.setRate(250,5);
+assert.equal(guided.delay(250,true),2000);
+for(const n of [0,41,Infinity,NaN]) guided.setRate(250,n);
+assert.equal(guided.delay(250,true),2000);
+console.log("Rate changes preserve outstanding image debt");

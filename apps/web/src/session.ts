@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {canViewMotion} from "./motion";
 import {typeGlyph} from "./remote-key";
 import {contacts,remember} from "./devices";
 import {reopenRoom,coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
@@ -229,9 +230,11 @@ export class Session {
     try{remember(this.state.peerId,this.identity,true)}
     finally{this.end("Request denied.")}
   }
+  private motion=false;
   private async requestDevice(){
     if(!this.host){
       this.update({status:"waiting",message:"Checking the network…"});
+      if (attended) void canViewMotion().then(supported=>{this.motion=supported});
       if(!this.forceRelay) {
         try { await this.prepareOffer(); }
         catch(error){
@@ -483,6 +486,27 @@ export class Session {
   }
   // The resume capability is generated only after approval, exchanged inside
   // the encrypted channel and kept in memory for this attended session only.
+  private directBackup = false;
+  private switchingRoom = false;
+  // Establish recovery only over the live, verified data channel. A room
+  // still requires the original device identity and the approved secret.
+  private canBackUp() {
+    return !!(attended && this.pc && !this.relay && this.state.started &&
+      this.state.peerId && this.identity && (!this.host || window.remoq));
+  }
+  private lostDirect() {
+    if(this.closed || !this.directBackup || !this.resumeKey || !this.canBackUp()) return false;
+    this.directBackup=false;
+    this.switchingRoom=true;
+    clearTimeout(this.monitorTimer);
+    clearTimeout(this.recoveryTimer);
+    this.recoveryTimer=undefined;
+    this.suspend("Direct connection lost. Reconnecting in an encrypted room.");
+    this.discardOffer();
+    this.update({relayed:true});
+    this.retry();
+    return true;
+  }
   private resumeKey = "";
   private resumeRoom = "";
   private recoveryTimer?: number;
@@ -520,8 +544,10 @@ export class Session {
     this.relay = undefined;
     this.channel = undefined;
     this.suspend(reason);
-    if (!this.recoveryTimer) this.recoveryTimer = window.setTimeout(() =>
-      this.end("Recovery timed out. Please reconnect."), this.attendedSocket ? 45000 : 120000);
+    // The room grant lives only in these two open clients. Losing the network
+    // suspends input, without turning a long outage into an authorization reset.
+    if (!this.attendedSocket && !this.recoveryTimer) this.recoveryTimer = window.setTimeout(() =>
+      this.end("Recovery timed out. Please reconnect."), 120000);
     clearTimeout(this.relayTimer);
     const delay = Math.min(5000, 350 * 2 ** this.retries++) + Math.random()*250;
     this.retryTimer = window.setTimeout(() => this.retry(),delay);
@@ -529,7 +555,10 @@ export class Session {
   private retry() {
     if (this.closed || this.relay || !this.resumeKey || !this.state.recovering) return;
     clearTimeout(this.retryTimer);
-    if (this.attendedSocket) return this.rejoinRoom();
+    if (this.attendedSocket || this.switchingRoom) {
+      if (navigator.onLine===false) return; // online event wakes the retry
+      return this.rejoinRoom();
+    }
     this.connectRelay(this.resumeRoom, () => {}, true);
   }
   private joining?: import("./transport").Connection;
@@ -546,15 +575,16 @@ export class Session {
       clearTimeout(deadline);
       this.joining=undefined;
       this.attendedSocket=socket;
+      this.switchingRoom=false;
       this.ticket=m.ticket;
       this.connectRelay(m.room,()=>{},true);
     },()=>{
       clearTimeout(deadline);
       if (this.closed || socket!==this.joining) return;
       this.joining=undefined;
-      this.retryTimer=window.setTimeout(()=>this.retry(),Math.min(5000,500*2**this.retries++)+Math.random()*250);
+      this.retryTimer=window.setTimeout(()=>this.retry(),Math.min(30000,500*2**this.retries++)+Math.random()*250);
     });
-    const deadline=window.setTimeout(()=>{if(this.joining===socket)socket.close()},11000);
+    const deadline=window.setTimeout(()=>{if(this.joining===socket)socket.close()},this.host?40000:11000);
   }
   private startVideo(link: Relay) {
     const track = this.output!.clone();
@@ -582,11 +612,11 @@ export class Session {
       link.economical = !!this.attendedSocket || this.state.role === "AI Agent";
       if (resume) {
         if(this.attendedSocket && this.host) return; // Authenticate the returning guest first.
-        link.send(JSON.stringify({adaptive:true,webp:true,lowData:link.economical,resume:this.host ? "host" : "guest"}));
+        link.send(JSON.stringify({adaptive:true,webp:true,motion:this.motion,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({recovery:true, motion:this.motion, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -596,9 +626,10 @@ export class Session {
         if (m.resume !== (this.host ? "guest" : "host")) throw Error();
         if (this.attendedSocket) {
           link.roomRecovery = true;
+          link.motion = m.motion===true && (this.host ? typeof VideoEncoder!=="undefined" : this.motion);
           link.patches = link.compactUpdates = true;
           if (this.host) {
-            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,resume:"host"}));
+            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,motion:link.motion,resume:"host"}));
             link.confirmRecovery();
           }
         }
@@ -631,6 +662,7 @@ export class Session {
         link.webp = m.webp === true;
         link.patches = !!this.attendedSocket && link.adaptive && m.patches === true;
         link.compactUpdates = link.patches && m.compactUpdates === true;
+        link.motion = link.compactUpdates && m.motion===true && typeof VideoEncoder!=="undefined";
         link.roomRecovery = link.compactUpdates && m.roomRecovery === true;
         this.consumed = true;
         if (noCapture()) {
@@ -654,6 +686,7 @@ export class Session {
           link.telemetry = true;
           link.patches = m.patches === true && m.adaptive === true;
           link.compactUpdates = link.patches && m.compactUpdates === true;
+          link.motion = link.compactUpdates && this.motion && m.motion===true;
           if (link.compactUpdates && /^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
             this.resumeKey=m.resumeKey;
             this.resumeRoom=m.room;
@@ -756,12 +789,12 @@ export class Session {
       if (pc.connectionState === "disconnected" && this.state.started) {
         this.suspend("WebRTC disconnected");
         this.recoveryTimer ??= window.setTimeout(() =>
-          this.end("WebRTC recovery timed out."), 90000);
+          { if(!this.lostDirect()) this.end("WebRTC recovery timed out."); }, 90000);
       } else if (pc.connectionState === "connected" && this.state.recovering) {
         // Only the original authenticated DTLS channel can recover in place.
         if (this.host) this.sync();
         else this.send({kind:"resync"});
-      } else if (["failed","closed"].includes(pc.connectionState) && !this.fallback())
+      } else if (["failed","closed"].includes(pc.connectionState) && !this.lostDirect() && !this.fallback())
         this.end("WebRTC transport failed. Reconnect when the network is available.");
     };
     return pc;
@@ -1127,7 +1160,7 @@ export class Session {
         if (this.direct && (!control || surface !== "monitor"))
           return this.end("Unexpected sharing scope.");
       }
-      if (!refresh && !this.relay) {
+      if (!refresh) {
         // Browser hosts can only query the selected source after consent.
         const maximum = track.getCapabilities?.().frameRate?.max;
         if (maximum && Number.isFinite(maximum) && maximum > (track.getSettings().frameRate ?? 0)) {
@@ -1146,7 +1179,7 @@ export class Session {
         }
         else if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = link.roomRecovery ? random(32) : this.room || random(32);
-        link.send(JSON.stringify({accepted:true,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,motion:link.motion,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);
@@ -1216,20 +1249,46 @@ export class Session {
       if (this.host && (this.direct||this.relay)) this.sync();
       // Either endpoint can observe open first. Request the authoritative
       // state once the guest has installed its receiver as well.
-      if (!this.host && !this.relay) this.send({kind:"permissions"});
+      if (!this.host && !this.relay) this.send({kind:"permissions",backup:this.canBackUp()});
       // Once the authenticated transport is up, discovery is no longer needed.
       if (!this.attendedSocket) this.directory?.close();
       this.peer?.disconnect();
     };
     channel.onopen = ready;
-    channel.onclose = () => this.end("Disconnected.");
-    channel.onerror = this.fail;
+    channel.onclose = () => {
+      if(this.channel===channel && !this.lostDirect()) this.end("Disconnected.");
+    };
+    channel.onerror = () => {
+      if(this.channel===channel && !this.lostDirect()) this.fail();
+    };
     channel.onmessage = (e) => {
       if (this.expired() || typeof e.data !== "string" || e.data.length > 2048)
         return;
       try {
         if (channel !== this.channel) return;
         const m = JSON.parse(e.data);
+        if (m.kind==="leave" && !this.relay) {
+          this.directBackup=false;
+          return this.end("Peer disconnected.");
+        }
+        if (this.canBackUp() && !this.state.recovering) {
+          if (this.host && m.kind==="permissions" && m.backup===true && !this.resumeKey) {
+            this.resumeKey=random(32);
+            this.resumeRoom=random(32);
+            this.send({kind:"backup",key:this.resumeKey,slot:this.resumeRoom});
+          } else if(!this.host && m.kind==="backup" && !this.resumeKey &&
+                    typeof m.key==="string" && typeof m.slot==="string" &&
+                    /^[a-f0-9]{64}$/.test(m.key) && /^[a-f0-9]{64}$/.test(m.slot)) {
+            this.resumeKey=m.key;
+            this.resumeRoom=m.slot;
+            this.directBackup=true;
+            this.send({kind:"backupReady"});
+            return;
+          } else if(this.host && m.kind==="backupReady" && this.resumeKey) {
+            this.directBackup=true;
+            return;
+          }
+        }
         if (this.host && m.kind === "permissions") {
           if (this.direct && !this.state.recovering) this.sync();
           return;
@@ -1237,7 +1296,7 @@ export class Session {
         if (this.host && !this.relay && m.kind === "resync") {
           if (!this.state.recovering) this.suspend("guest WebRTC interrupted");
           this.recoveryTimer ??= window.setTimeout(() =>
-            this.end("WebRTC recovery timed out."), 90000);
+            { if(!this.lostDirect()) this.end("WebRTC recovery timed out."); }, 90000);
           if (this.pc?.connectionState === "connected") this.sync();
           return;
         }
@@ -1507,6 +1566,10 @@ export class Session {
       : message));
     clearTimeout(this.attemptTimer);
     this.closed = true;
+    if (this.directBackup && !this.relay) {
+      try {this.send({kind:"leave"});} catch { /* Local revocation always wins. */ }
+    }
+    this.directBackup=false;
     clearTimeout(this.monitorTimer);
     clearTimeout(this.fallbackTimer);
     this.joining?.close();

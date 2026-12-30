@@ -1,6 +1,6 @@
 ## Official Remoq rooms
 
-See [1.18 room limits and transfer](../../docs/RELEASE-1.18.md). The independent server instructions below apply only to separately operated deployments.
+See [1.19 room limits and transfer](../../docs/RELEASE-1.19.md). The independent server instructions below apply only to separately operated deployments.
 
 ## Independent compatibility deployment
 

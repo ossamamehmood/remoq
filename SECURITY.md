@@ -33,3 +33,7 @@ Report vulnerabilities privately through [GitHub Security Advisories](https://gi
 ### ID-only requests
 
 The nine-digit ID is a routing identifier. Anyone who knows it can request access. Display names and roles are self-reported. Verify the guest independently, deny unexpected requests and grant control only when needed. A previous approval grants no future access. Legacy invitation fragments are discarded without submitting a request. An independent relay can observe connection metadata and encrypted traffic volume.
+
+## Approved session recovery in 1.19
+
+An approved public desktop session can retry across a network outage without a fixed retry deadline. When both clients support recovery they exchange a session-specific secret over the existing authenticated connection. An encrypted Vercel room can take over if direct connectivity fails. It verifies the pinned device identity and the session secret. Control remains suspended during recovery. Use **Disconnect** before leaving the computer, including during an outage. Pause only suspends access. A new session still requires approval.

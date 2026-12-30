@@ -23,6 +23,25 @@ function budget(k,n,window,amount=1) {
   return (b.left-=amount)>=0;
 }
 setInterval(()=>{for(const [k,v] of limits)if(v.until<=Date.now())limits.delete(k)},60000).unref();
+// Share available headroom between live senders. The server still enforces
+// the independent abuse limits; this hint never carries session data.
+function advise(host) {
+  const now=Date.now(), total=limits.get("total");
+  if(!host.flow || !total || now<host.nextHint)return;
+  host.nextHint=now+2000;
+  let active=0;
+  for(const c of hub.clients)if(c.host && c.session?.phase==="live")active++;
+  const remaining=Math.max(1,total.until-now);
+  // Use spare burst capacity for motion, then reserve time for interaction
+  // and control traffic instead of racing toward the hourly cut-off.
+  const spare=Math.max(0,total.left-5*remaining);
+  const rate=Math.max(1,Math.min(40,Math.floor(
+    (0.76*total.left/remaining+spare/160000)/Math.max(1,active))));
+  if(host.rate!==rate && host.readyState===1){
+    host.rate=rate;
+    host.send("pace:"+rate);
+  }
+}
 function point(raw) {
   if(typeof raw!=="string" || !/^[A-Za-z0-9+/]{87}=$/.test(raw))throw Error();
   const key=Buffer.from(raw,"base64");
@@ -97,9 +116,10 @@ hub.on("connection",s=>{
       if(!peer||peer.readyState!==1||!session)return end();
       if(!binary){
         if(data.length>100)return end();
-        const {action}=JSON.parse(data);
+        const {action,flow}=JSON.parse(data);
         if(session.phase==="joining" && action==="ready" && !s.joined){
           s.joined=true;
+          s.flow=s.host && flow===true;
           if(peer.joined){
             session.phase="keys";
             s.send("paired");peer.send("paired");
@@ -134,6 +154,7 @@ hub.on("connection",s=>{
          !budget("events/"+s.id,450,1000)||
          !budget("data/"+s.id,s.host?110000:24000,1000,size))return end(4002);
       peer.send(data,{binary:true});
+      if(s.host && session.phase==="live")advise(s);
       if(kind===0 && s.host && session.phase==="live" && !s.granted){
         s.granted=true; clearTimeout(peer.timer);
       }

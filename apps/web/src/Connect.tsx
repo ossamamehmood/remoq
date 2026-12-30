@@ -496,7 +496,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {attended ? <p className="route-note"><strong>Direct first</strong> · {native ? (roomReady() ? "Ready for agent requests." : "Connecting to the agent service…") : "If WebRTC is unavailable, use the same ID with a desktop host running 1.17 or newer."} Encrypted rooms need WebSockets. Provider timeouts or shared traffic limits can end a session.</p> : auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · Encrypted fallback configured. Remoq tries the relay if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Both sides need WebRTC. The HTTPS relay is unavailable. A browser with no ICE candidates cannot connect on this route.</p> : <details ref={relay} className="relay">
+          {attended ? <p className="route-note"><strong>Direct first</strong> · {native ? (roomReady() ? "Ready for agent requests." : "Connecting to the agent service…") : "If WebRTC is unavailable, use the same ID with a desktop host running 1.17 or newer."} Keep both clients open for automatic recovery. Encrypted rooms use Vercel traffic and need WebSockets. Disconnect to revoke access.</p> : auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · Encrypted fallback configured. Remoq tries the relay if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Both sides need WebRTC. The HTTPS relay is unavailable. A browser with no ICE candidates cannot connect on this route.</p> : <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {
@@ -755,7 +755,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
             >
               <small>{state.role} requests access</small>{state.peerId && <p>Device {state.peerId} · Name unverified</p>}
               {state.peerId && <button onClick={()=>session.current?.block()}>Deny and block device</button>}
-              {state.relayed && (attended ? <p>Encrypted Remoq room · brief interruptions may reconnect to this caller for up to 45 seconds. Disconnect to revoke access. Verify the caller before sharing.</p> : <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>)}
+              {state.relayed && (attended ? <p>Encrypted Remoq room · while both apps stay open, this approved caller can reconnect automatically after an outage. Disconnect to revoke access. Verify the caller before sharing.</p> : <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>)}
+              {attended && native && !state.relayed && <p>Direct first. If the link fails, compatible viewers can reconnect using an encrypted Vercel room while both apps stay open. Disconnect to revoke access.</p>}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>
               </h3>
