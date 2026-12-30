@@ -543,15 +543,26 @@ const assert = require("node:assert/strict");
             window.gaps.max=Math.max(window.gaps.max,performance.now()-window.gaps.last);
           },50);
         });
+        async function renewalReport(){
+          await g.getByText("Connection diagnostics",{exact:true}).click();
+          // The browser dispatches toggle in a later task. Read only after
+          // React has committed the report, including at least one timestamped event.
+          const details=g.locator("details[open]").filter({hasText:"Connection diagnostics"});
+          await details.getByRole("button",{name:"Refresh",exact:true}).click();
+          const output=details.locator("pre");
+          await output.filter({hasText:/\d+ms /}).waitFor();
+          const trace=await output.innerText();
+          const events=trace.split("\n").filter(line=>/planned renewal|interrupted|transport restored|Standby room/.test(line));
+          console.log("Transport observations",events.slice(-24));
+          return trace;
+        }
         if(process.env.CHECK_RENEW){
           await g.waitForTimeout(44000);
           const gap=await g.evaluate(()=>window.gaps.max);
           console.log("Maximum missing marker ms",gap);
           assert.ok(gap<=500);
           await click(g,"Connection stats");
-          await g.getByText("Connection diagnostics",{exact:true}).click();
-          const report=await g.locator("details[open] pre").last().innerText();
-          console.log(report.split("\n").filter(l=>l.includes("renewal")||l.includes("interrupted")));
+          const report=await renewalReport();
           assert.ok(report.match(/planned renewal/g)?.length>=2);
           await click(g,"Connection stats");
           await enter(block);
@@ -573,8 +584,7 @@ const assert = require("node:assert/strict");
           const gap=await g.evaluate(()=>window.gaps.max);
           assert.ok(gap<=500,"Missing video marker for "+gap+" ms");
           await click(g,"Connection stats");
-          await g.getByText("Connection diagnostics",{exact:true}).click();
-          const report=await g.locator("details[open] pre").last().innerText();
+          const report=await renewalReport();
           const renewals=report.match(/planned renewal/g)?.length||0;
           console.log("Planned renewals in trace",renewals);
           assert.ok(renewals>=Math.min(20,Math.floor(Number(process.env.SOAK_MINUTES)/5)));
