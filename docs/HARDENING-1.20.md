@@ -21,6 +21,17 @@ Run from `apps/web` with Node 24. Use disposable desktops only. Follow the [Atte
 - `ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs` verifies strings against an in-memory receiver and closes a socket after at least 128 characters of each long send. Waiting for the field measures UI recovery, not time to the next confirmed edit. `tests/native.cjs` separately reads a real editor. Native receipts confirm the OS call, not the final contents of an arbitrary application. A pause, a rejected event or a lost grant can require manual verification of the reported unconfirmed range. Never blindly resend a command.
 - Set `SOAK_MINUTES=20`, `60` or `720` for a local endurance run. The hour includes the 20-minute checkpoint. The test sends one message a minute, verifies the accumulated string and single capture, and polls one marker every 50 ms. It does not type continuously. For accelerated renewal only, build with `VITE_TEST_RENEW=1` alongside the two localhost test flags and set `CHECK_RENEW=1` at runtime. Production does not use this shortened interval.
 
+### Verified continuity results
+
+The [20-minute check](https://github.com/ossamamehmood/remoq/actions/runs/52854162065) and [one-hour check](https://github.com/ossamamehmood/remoq/actions/runs/52855325458) used the same application code as the benchmark. Only test instrumentation and documentation changed after `ae3797e`. Early runs reached their last minute but failed the renewal assertion. The harness now explicitly refreshes the diagnostics panel and waits for timestamped entries before counting. The threshold is unchanged.
+
+| Local encrypted test | Approvals | Planned renewals logged | Exact minute messages | Missing marker over 500 ms | Field recovery after forced cuts at 560 / 5,000 characters |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 20 minutes, 6310a77 | 1 | 5 | 20/20 | 0 | 207 / 311 ms |
+| 60 minutes, d3dc834 | 1 | 15 | 60/60 | 0 | 308 / 208 ms |
+
+The two socket cuts occurred during the initial long sends before the minute loop. Both runs matched the full 171-, 165-, 12-, 560- and 5,000-character samples with no missing or duplicate text. A separate Linux desktop job read back 193 cumulative characters after the physical block, 364 after Remote keyboard and 5,364 after the interrupted 5,000-character send, all exact. The editor already contained 22 test characters before the first block. [Public ID CI](https://github.com/ossamamehmood/remoq/actions/runs/52855325361) passed Windows, Linux, Intel macOS and Apple silicon macOS. The hour-long fixture used simulated input and a generated image, not a physical desktop. No equivalent timed 1.20.0 soak or cut-to-field baseline is available. A separate accelerated local test measured 1,679 / 807 ms field recovery, so a universal subsecond recovery claim is unsupported.
+
 ## Codec comparison
 
 `node tests/codecs.cjs` encoded and decoded 36 synthetic scrolling frames per codec at 1440×810 in local Chromium. The configured target was 160 kbps. Rates use a 30 FPS media timeline, not observed live throughput. Quality is median red-channel PSNR over a 980×190 text crop. This is not an OCR or small-text readability test.
