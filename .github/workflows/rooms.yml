@@ -39,7 +39,6 @@ jobs:
           REMOQ_TEST=1 node -e 'import("./api/attended.js").then(x=>x.default.listen(9080,"127.0.0.1"))' &
           node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
-          node_modules/.bin/vite preview --host 127.0.0.1 --port 5178 &
           sleep 2
           node tests/room-security.mjs
           ROUTE=none MEASURE_WS=check node tests/public.cjs

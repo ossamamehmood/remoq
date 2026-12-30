@@ -85,7 +85,7 @@ let host, guest, editor;
         });
       });
       else if(restricted)await g.addInitScript(()=>{window.RTCPeerConnection=undefined});
-      await g.goto("http://127.0.0.1:5178/#connect");
+      await g.goto(room ? "http://127.0.0.1:5194/#connect" : "http://127.0.0.1:5178/#connect");
     }
     if(httpOnly)await g.getByLabel("Your ID",{exact:true}).waitFor();
     let polls=0;
