@@ -10,7 +10,7 @@ On the web or in the desktop app, join a session and open **Connection stats**. 
 
 ## Implementation
 
-The web entry loads the connection interface on demand. The setup iframe uses native lazy loading and the launch film waits for playback. The connection panel reads WebRTC reports only on request, keeping selected numeric values in memory. A single sample completes before another is scheduled.
+The web entry loads the connection interface on demand. The setup iframe uses native lazy loading and the launch film waits for playback. During a session, the development build samples connection metrics even with the panel closed. **Export stats** downloads newline-delimited JSON. At a two-second cadence the rolling memory buffer retains about 13 hours. A transport generation number identifies switches. A single sample completes before another is scheduled.
 
 The viewer sends pointer movement immediately when the input channel is clear. During a backlog it keeps the most recent pending position and drops obsolete movement. Clicks and scrolls bypass that queue. The session still terminates when input exceeds the existing transport buffer limit.
 
@@ -47,4 +47,4 @@ The byte target excludes HTTP headers, base64 framing, encryption, retransmissio
 
 Compare the same screen size and task on each build. Measure time from click to visible change separately from network RTT. Record median and 95th percentile over repeated clicks, exact text accuracy, active scrolling FPS, idle bytes and recovery after a network interruption. Report the route and client builds. A paused or static screen is unsuitable for a motion benchmark.
 
-Run `node tests/image-pacing.mjs` from `apps/web` with Node 24 to reproduce the scheduler cases. After keyboard, button or wheel input the host can advance up to 3 KiB of small updates for 500 ms within the existing single-frame allowance. Pointer movement alone only wakes idle capture. A large new image can still wait for capacity. Adaptive VP8 uses 32, 56, 96 or 160 kbps targets depending on the relay hint. Targets exclude overhead and are not guaranteed rates.
+Run `node tests/image-pacing.mjs` from `apps/web` with Node 24 to reproduce the scheduler cases. After keyboard, button or wheel input the host can advance up to 3 KiB of small updates for 500 ms within the existing single-frame allowance. Pointer movement alone only wakes idle capture. A large new image can still wait for capacity. On the development branch, clients negotiate VP9 when both endpoints support it and use VP8 otherwise when available. Adaptive motion encoding uses 32, 56, 96 or 160 kbps targets depending on the relay hint. Targets exclude overhead and are not guaranteed rates.

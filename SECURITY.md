@@ -37,3 +37,9 @@ The nine-digit ID is a routing identifier. Anyone who knows it can request acces
 ## Approved session recovery in 1.19
 
 An approved public desktop session can retry across a network outage without a fixed retry deadline. When both clients support recovery they exchange a session-specific secret over the existing authenticated connection. An encrypted Vercel room can take over if direct connectivity fails. It verifies the pinned device identity and the session secret. Control remains suspended during recovery. Use **Disconnect** before leaving the computer, including during an outage. Pause only suspends access. A new session still requires approval.
+
+### Keyboard receipts in development builds
+
+Use matching clients. Remote keyboard requires a live control grant and a host that supports acknowledgments. The client holds unconfirmed events in process memory. It retries them only within the same authenticated session. Pause discards outstanding work and reports uncertainty. Disconnect ends the grant. A reload or process crash loses the queue. Confirm the focused application before resuming or resending any text, especially commands. The native adapter confirms that an input call succeeded. Only the destination application can confirm its final contents.
+
+Paste text explicitly into **Remote keyboard**, inspect it and press **Send**. No automatic cross-device clipboard sync is enabled. Line breaks can submit forms. Tab may change focus. System shortcuts and some browser shortcuts remain local. Exported statistics contain local timestamps, build, transport generation and performance readings. Keep exports private.

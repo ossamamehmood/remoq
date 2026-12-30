@@ -2,6 +2,8 @@
 
 > [Remoq Direct 1.20.0](docs/RELEASE-1.20.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
+See the [input and relay test report](docs/HARDENING-1.20.md) for work after 1.20.0, measured limits and instructions for reproducing the tests. These changes require matching development builds.
+
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
 [Connect by ID](https://remoq.vercel.app/#connect) · [Download the desktop app](https://remoq.vercel.app/#downloads) · [Read the session guide](docs/sessions/README.md)
