@@ -41,5 +41,6 @@ jobs:
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5178 &
           sleep 2
+          node tests/room-security.mjs
           ROUTE=none MEASURE_WS=check node tests/public.cjs
           xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs

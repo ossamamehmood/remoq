@@ -8,7 +8,7 @@ In 1.12 public mode, a nine-digit ID routes calls while Connect is open. Anyone 
 
 Each side signs a fresh exchange with its local profile key. The session authenticates offers and answers using the derived secret. Saved contacts check the full device key on later calls. Clearing history removes that check. First contact requires particular care because a short ID can collide and the discovery service is a trust dependency. The protocol has had no independent audit.
 
-Public sessions use direct WebRTC with no Vercel relay. Closing a session requires a fresh approval for any subsequent connection. Private directory deployments are a separate trust domain.
+Direct sessions use WebRTC. If WebRTC is unavailable or returns no local candidates, the public guest can request a short encrypted room with an updated desktop host. Vercel processes device IDs, public keys, connection metadata, message types and encrypted payloads. Names, screen samples and input are encrypted between the endpoints. Closing a session requires a fresh approval for any subsequent connection. Private directory deployments are a separate trust domain.
 
 Remoq Voice uses the current tab only when you invoke the extension. Verify the website, account and conversation before confirming a prompt. Browser dictation may send audio to a speech service. Pasting or inserting a draft exposes it to that site even before submission. Copy for chat places text in the local system clipboard. Pause first, then close the chat before resuming.
 

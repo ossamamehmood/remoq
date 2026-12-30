@@ -1,7 +1,7 @@
 import TouchControls from "./TouchControls";
 import {contacts,save,type Device} from "./devices";
 import DirectorySetup from "./DirectorySetup";
-import {publicPairing,listenPublic,resetPublicId,availability,register,service,attended,allowRelay,selfHosted} from "./registry";
+import {publicPairing,listenPublic,resetPublicId,availability,register,service,attended,roomReady,allowRelay,selfHosted} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Monitor,
@@ -496,7 +496,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {attended ? <p className="route-note"><strong>Direct first</strong> · No WebRTC candidates? Use the same ID with the updated desktop host. Encrypted test rooms require WebSockets and close after 2 minutes or 2.5 MB, whichever comes first.</p> : auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · Encrypted fallback configured. Remoq tries the relay if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Both sides need WebRTC. The HTTPS relay is unavailable. A browser with no ICE candidates cannot connect on this route.</p> : <details ref={relay} className="relay">
+          {attended ? <p className="route-note"><strong>Direct first</strong> · {native ? (roomReady() ? "Ready for agent requests." : "Connecting to the agent service…") : "If WebRTC is unavailable, use the same ID with a desktop host running 1.17 or newer."} Encrypted test rooms need WebSockets and close after 2 minutes or 2.5 MB, whichever comes first.</p> : auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · Encrypted fallback configured. Remoq tries the relay if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Both sides need WebRTC. The HTTPS relay is unavailable. A browser with no ICE candidates cannot connect on this route.</p> : <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {
@@ -572,7 +572,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 Use compatibility relay first
               </label>}
               {auto && !mine.id && offline.startsWith("Discovery") && <p>
-                Connect is waiting for discovery. Your ID has not changed.
+                {attended && role==="AI Agent" ? "Your browser ID is offline. You can still request a desktop room if WebRTC is unavailable." : "Connect is waiting for discovery. Your ID has not changed."}
                 {!allowRelay && " This build has no HTTPS fallback. Changing the host ID or guest role will not help."}
               </p>}
               <button disabled={updating || renaming || (!mine.id && !(attended && role==="AI Agent"))} className="cta">

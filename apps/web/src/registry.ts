@@ -105,6 +105,10 @@ export function listenPublic(
 ) {
   const start = () => {
     const pair = (cached ??= device());
+    if(attended && !window.remoq && typeof RTCPeerConnection!=="function"){
+      status("", "This browser can join a desktop room in AI Agent mode. Direct hosting needs WebRTC.");
+      return () => {};
+    }
     return (compatibility || (attended && window.remoq)) ? standby(pair, status, incoming) : listen(pair, status, incoming);
   };
   // Only one tab should register this browser profile's persistent identity.
@@ -187,6 +191,7 @@ export type EventData = {
 type Receive = (event: EventData) => Promise<void>;
 let handoff: ((receive: Receive, lost: () => void) => Connection) | undefined;
 let reachable = false;
+export function roomReady() { return !!attended && reachable; }
 
 // One idle signed socket receives requests even if the browser has no WebRTC.
 // A request consumes its exchange key. Reopen with a fresh challenge on every close.

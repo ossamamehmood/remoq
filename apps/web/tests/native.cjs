@@ -65,7 +65,26 @@ let host, guest, editor;
     }else{
       guest = await chromium.launch({ channel: "chrome", args:localDns });
       g = await guest.newPage();
-      if(restricted)await g.addInitScript(()=>{window.RTCPeerConnection=undefined});
+      if(room)
+      await g.addInitScript(() => {
+        const proto = RTCPeerConnection.prototype;
+        const read = Object.getOwnPropertyDescriptor(
+          proto,
+          "localDescription",
+        ).get;
+        Object.defineProperty(proto, "localDescription", {
+          get() {
+            const d = read.call(this);
+            return d
+              ? {
+                  type: d.type,
+                  sdp: d.sdp.replace(/^a=candidate:.*\r\n/gm, ""),
+                }
+              : d;
+          },
+        });
+      });
+      else if(restricted)await g.addInitScript(()=>{window.RTCPeerConnection=undefined});
       await g.goto("http://127.0.0.1:5178/#connect");
     }
     if(httpOnly)await g.getByLabel("Your ID",{exact:true}).waitFor();
@@ -96,6 +115,7 @@ let host, guest, editor;
     const dial=Date.now();
     await button(g, "Connect");
     await h.getByText("AI Agent requests access").waitFor();
+    if(room)console.log("Room sockets", sockets.filter(u=>u.pathname==="/api/attended").length, (await h.locator("dialog[open]").innerText()).replace(/\d{9}/g,"[id]").slice(0,220));
     if (restricted || process.env.FORCE_RELAY) await h.getByText(room?/Encrypted Remoq room/:/Encrypted independent relay/).waitFor();
     console.log("Pair reached permission dialog in ms",Date.now()-dial);
     if(nativeID)assert.equal(await h.getByText(/Encrypted independent relay/).count(),0);

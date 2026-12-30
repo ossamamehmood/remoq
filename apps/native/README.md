@@ -45,4 +45,4 @@ The local connector does not charge Vercel for session traffic. Screenshots are 
 
 Open **Connect** on the desktop and copy **Your ID**. Leave the panel open. In the browser viewer or desktop client, select **AI Agent** or **Human**, enter the nine digits under **Connection ID**, then select **Connect**. No invitation link or password is needed. Check the caller before accepting. Enable mouse and keyboard control only if needed.
 
-The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** builds can use the encrypted fallback when configured with the same independent relay. See the [deployment guide](../../deploy/transport/PUBLIC.md).
+The ID locates the device. Both peers must still have a working network route. **Direct only** requires WebRTC. **Direct first** on the official viewer and updated desktop can use an encrypted Remoq room for up to 120 seconds or 2.5 MB of combined application messages. A new session needs fresh approval. See the [deployment guide](../../deploy/transport/PUBLIC.md).
