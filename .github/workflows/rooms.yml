@@ -1,0 +1,45 @@
+name: Attended rooms
+on:
+  push:
+    branches: [attended-rooms, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_TEST_PEER: '1'
+      VITE_REMOQ_ROOM_TEST: '1'
+      REMOQ_RESTRICTED_BROWSER: '1'
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev xvfb xdotool python3-tk
+          cargo build --locked -p remoq-cli --features enigo --bin remoq-input
+          npm ci
+          (cd ../native && npm ci && node -e 'require("electron")')
+          npm run build
+          VITE_REMOQ_SELF_HOST=1 npm run build:desktop
+          VITE_REMOQ_SELF_HOST=1 node panel.mjs
+          sed 's|connect-src |connect-src ws://127.0.0.1:* http://127.0.0.1:* |' build/panel.html > ../native/panel.html
+      - run: |
+          REMOQ_TEST=1 node -e 'import("./api/attended.js").then(x=>x.default.listen(9080,"127.0.0.1"))' &
+          node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 5178 &
+          sleep 2
+          ROUTE=none MEASURE_WS=check node tests/public.cjs
+          xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs

@@ -47,7 +47,7 @@ if (compatibility && new URL(compatibility).host === location.host)
 // First-party rooms are available only on the official viewer and packaged panel.
 const productionRoom = "wss://remoq.vercel.app/api/attended";
 export const attended = !compatibility && publicPairing ? (
-  import.meta.env.VITE_REMOQ_ROOM_TEST==="1" && location.hostname==="127.0.0.1"
+  import.meta.env.VITE_REMOQ_ROOM_TEST==="1" && (location.hostname==="127.0.0.1" || location.protocol==="file:")
     ? "ws://127.0.0.1:9080/api/attended"
     : import.meta.env.REMOQ_PREVIEW && location.hostname===import.meta.env.REMOQ_PREVIEW
       ? "wss://"+location.host+"/api/attended"
@@ -69,7 +69,7 @@ export function prepareRoutes() {
       const policy = document.createElement("meta");
       policy.httpEquiv = "Content-Security-Policy";
       policy.content = "connect-src " + (configured ||
-        "wss://0.peerjs.com https://0.peerjs.com " + attended + " " + compatibility + " " + compatibility.replace(/^ws/,"http"));
+        (import.meta.env.VITE_REMOQ_ROOM_TEST==="1" ? "ws://127.0.0.1:9012 http://127.0.0.1:9012 " : "wss://0.peerjs.com https://0.peerjs.com ") + attended + " " + compatibility + " " + compatibility.replace(/^ws/,"http"));
       document.head.appendChild(policy);
     }
   })();

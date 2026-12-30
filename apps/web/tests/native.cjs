@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
 assert.equal(process.env.GITHUB_ACTIONS, "true");
+const room = process.env.VITE_REMOQ_ROOM_TEST === "1";
 const nativeID = process.env.REMOQ_NATIVE_ID === "1";
 const httpOnly = process.env.REMOQ_TEST_HTTP_ONLY === "1";
 const tlsTest = process.env.REMOQ_TLS_TEST === "1";
@@ -95,7 +96,7 @@ let host, guest, editor;
     const dial=Date.now();
     await button(g, "Connect");
     await h.getByText("AI Agent requests access").waitFor();
-    if (restricted || process.env.FORCE_RELAY) await h.getByText(/Encrypted independent relay/).waitFor();
+    if (restricted || process.env.FORCE_RELAY) await h.getByText(room?/Encrypted Remoq room/:/Encrypted independent relay/).waitFor();
     console.log("Pair reached permission dialog in ms",Date.now()-dial);
     if(nativeID)assert.equal(await h.getByText(/Encrypted independent relay/).count(),0);
     await h.getByRole("checkbox").check();
@@ -130,9 +131,10 @@ let host, guest, editor;
       () => document.querySelector("video")?.videoWidth > 1,
     );
     console.log("Real desktop stream and active control, ms from approval", Date.now()-approved);
-    if(nativeID || tlsTest){
+    if(nativeID || tlsTest || room){
       assert.ok(!sockets.some(u=>u.hostname.endsWith("vercel.app")));
-      if(httpOnly)assert.ok(polls>0);
+      if(room)assert.ok(sockets.some(u=>u.href==="ws://127.0.0.1:9080/api/attended"));
+      else if(httpOnly)assert.ok(polls>0);
       else if(tlsTest)assert.ok(sockets.some(u=>u.href==="wss://remoq.test:9443/relay"));
       if(nativeID)assert.ok(!sockets.some(u=>u.pathname==="/relay"));
       await button(g,"Connection stats");
