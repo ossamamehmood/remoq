@@ -74,8 +74,8 @@ const assert = require("node:assert/strict");
       p.on("pageerror", (e) => console.error(e.message.slice(0, 125)));
       p.on("websocket", (w) => {
         const u = new URL(w.url());
-        if (u.pathname === "/relay") {
-          assert.equal(u.origin, "ws://127.0.0.1:9080");
+        if (u.pathname === "/relay" || u.pathname==="/api/attended") {
+          assert.equal(u.origin, process.env.ROOM_ORIGIN?.replace(/^https:/,"wss:") || "ws://127.0.0.1:9080");
           if(mixed)assert.ok(p===h,"Only the host can open a WebSocket relay");
           relays++;
           if (p === g && process.env.MEASURE_WS)
@@ -167,7 +167,7 @@ const assert = require("node:assert/strict");
         mirror: process.env.MIRROR,
       },
     );
-    const url = "http://127.0.0.1:5194/#connect";
+    const url = (process.env.ROOM_ORIGIN || "http://127.0.0.1:5194")+"/#connect";
     async function load(p) {
       await p.goto(url);
       assert.equal(await p.locator("input[type=password]").count(), 0);

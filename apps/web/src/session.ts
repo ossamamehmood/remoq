@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {contacts,remember} from "./devices";
-import {coordinate,compatibility,publicPairing,allowRelay} from "./registry";
+import {coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
 import type { DataConnection, Peer } from "peerjs";
@@ -218,6 +218,7 @@ export class Session {
     this.end(
       "Connection failed. Check the connection details, then reconnect.",
     );
+  private attendedSocket?: import("./transport").Connection;
   private directory?:{send:(message:string)=>void;close:()=>void};
   private ticket="";
   private identity="";
@@ -235,7 +236,7 @@ export class Session {
         catch(error){
           if (this.expired()) return;
           if (this.directOnly) return this.end("Direct connection unavailable. WebRTC could not start on this device. The host was not contacted. No relay is configured.");
-          if (!compatibility) throw error;
+          if (!compatibility && !attended) throw error;
           this.trace.note("WebRTC offer unavailable. Checking encrypted fallback.");
           this.discardOffer();
         }
@@ -245,7 +246,7 @@ export class Session {
             this.trace.note("No local ICE candidates. Stopped before contacting the host.");
             return this.end("Direct connection unavailable. This browser found no local ICE candidates. The host was not contacted. No relay is configured.");
           }
-          this.trace.note("No guest candidates. Using independent relay.");
+          this.trace.note(attended ? "No guest candidates. Requesting an attended room." : "No guest candidates. Using independent relay.");
           this.discardOffer();
         }
       }
@@ -279,6 +280,11 @@ export class Session {
         this.room=m.room;
         this.ticket=m.ticket;
         this.update({peerId:m.peer,secret:m.secret});
+        if(m.attendedSocket) {
+          this.attendedSocket=m.attendedSocket;
+          this.connectRelay(this.room,()=>{});
+          return;
+        }
         if(!this.host){
           if(this.offer)return this.offerGuest();
           socket.send(JSON.stringify({description:"relay"}));
@@ -547,7 +553,7 @@ export class Session {
     };
     const link = new Relay(this.host, room, resume ? this.resumeKey : this.state.secret, announce, () => {
       // All agent fallback transports share the same image budget, including reconnects.
-      link.economical = this.state.role === "AI Agent";
+      link.economical = !!this.attendedSocket || this.state.role === "AI Agent";
       if (resume) {
         link.send(JSON.stringify({adaptive:true,webp:true,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
@@ -584,7 +590,7 @@ export class Session {
             typeof m.name !== "string" || m.name.length > 32 || /[\p{Cc}\p{Cf}]/u.test(m.name))
           throw Error("Invalid request");
         clearTimeout(this.relayTimer);
-        link.economical = m.role === "AI Agent";
+        link.economical = !!this.attendedSocket || m.role === "AI Agent";
         link.telemetry = m.recovery === true;
         link.adaptive = m.adaptive === true;
         link.webp = m.webp === true;
@@ -605,7 +611,12 @@ export class Session {
         this.update({sent:true, relayed:true, message:"Encrypted relay connected. Waiting for host approval…"});
       } else if (m.accepted === true && this.state.sent) {
         link.economical = m.lowData === true;
-        if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
+        // Short-lived rooms still need decoder acknowledgements even without resume credentials.
+        if (this.attendedSocket) {
+          link.telemetry = true;
+          link.adaptive = m.adaptive === true;
+          link.webp = m.webp === true;
+        } else if (/^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
           link.telemetry = true;
           link.adaptive = m.adaptive === true;
           link.webp = m.webp === true;
@@ -615,7 +626,7 @@ export class Session {
         this.update({stream:link.open()});
         this.bindChannel(link);
       } else throw Error("Unexpected reply");
-    }, failed,this.ticket);
+    }, failed,this.ticket,this.attendedSocket);
     this.relay = link;
     if (this.host || resume) this.relayTimer = window.setTimeout(() => failed("Relay handshake timed out.",resume), resume ? 12000 : 20000);
     link.connect();
@@ -1076,7 +1087,8 @@ export class Session {
       const outbound = this.forward(track, surface);
       if (this.relay) {
         const link = this.relay;
-        if (link.telemetry) this.resumeKey = random(32);
+        if (this.attendedSocket) this.attendedSocket.send(JSON.stringify({action:"approve"}));
+        else if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = this.room || random(32);
         link.send(JSON.stringify({accepted:true,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
@@ -1150,7 +1162,7 @@ export class Session {
       // state once the guest has installed its receiver as well.
       if (!this.host && !this.relay) this.send({kind:"permissions"});
       // Once the authenticated transport is up, discovery is no longer needed.
-      this.directory?.close();
+      if (!this.attendedSocket) this.directory?.close();
       this.peer?.disconnect();
     };
     channel.onopen = ready;

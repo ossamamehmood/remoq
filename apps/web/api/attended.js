@@ -1,0 +1,139 @@
+// Remoq attended assistance. No outbound connections, URLs, storage or file transfer.
+// The signed identity exchange matches registry.ts. All room state is instance-local.
+import http from "node:http";
+import { randomBytes, createHash, createPublicKey, verify } from "node:crypto";
+import { WebSocketServer } from "ws";
+
+export const config = {maxDuration:300};
+const server = http.createServer((_,res)=>res.writeHead(426,{"Cache-Control":"no-store"}).end());
+const hub = new WebSocketServer({noServer:true,perMessageDeflate:false,maxPayload:42032});
+const hosts = new Map(), limits = new Map();
+const origins = new Set(["file://","https://remoq.vercel.app"]);
+if(process.env.VERCEL_ENV==="preview") origins.add("https://"+process.env.VERCEL_URL);
+if(!process.env.VERCEL && process.env.REMOQ_TEST==="1") origins.add("http://127.0.0.1:5194");
+const hash=s=>createHash("sha256").update(s).digest();
+const nonce=()=>randomBytes(32).toString("hex");
+function budget(k,n,window,amount=1) {
+  const now=Date.now();
+  let b=limits.get(k);
+  if(!b || b.until<=now) {
+    if(limits.size>=4096) return false;
+    limits.set(k,b={until:now+window,left:n});
+  }
+  return (b.left-=amount)>=0;
+}
+setInterval(()=>{for(const [k,v] of limits)if(v.until<=Date.now())limits.delete(k)},60000).unref();
+function point(raw) {
+  if(typeof raw!=="string" || !/^[A-Za-z0-9+/]{87}=$/.test(raw))throw Error();
+  const key=Buffer.from(raw,"base64");
+  if(key[0]!==4 || key.toString("base64")!==raw)throw Error();
+  return createPublicKey({format:"jwk",key:{kty:"EC",crv:"P-256",
+    x:key.subarray(1,33).toString("base64url"),y:key.subarray(33).toString("base64url")}});
+}
+server.on("upgrade",(req,sock,head)=>{
+  const ip=process.env.VERCEL?req.headers["x-real-ip"]:sock.remoteAddress;
+  if(!ip || !origins.has(req.headers.origin) || hub.clients.size>=64 ||
+     req.url.split("?")[0]!=="/api/attended" || !budget("ip/"+ip,45,60000))
+    return sock.destroy();
+  hub.handleUpgrade(req,sock,head,ws=>hub.emit("connection",ws));
+});
+const send=(s,data)=>s.send(JSON.stringify(data));
+hub.on("connection",s=>{
+  const challenge=nonce();
+  const end=(code=1008)=>{
+    s.close(code);
+    s.partner?.close(code);
+  };
+  let timer;
+  function expire(ms){clearTimeout(timer);s.timer=timer=setTimeout(()=>end(4001),ms)}
+  expire(12000);
+  s.on("error",()=>s.terminate());
+  s.once("close",()=>{
+    clearTimeout(timer);
+    if(hosts.get(s.id)===s)hosts.delete(s.id);
+    s.partner?.close(4003);
+  });
+  send(s,{challenge});
+  s.on("message",(data,binary)=>{
+    try{
+      if(s.readyState!==1)return;
+      if(!s.id){
+        if(binary||data.length>1536)return end();
+        const {op,pub,exchange,signature,target}=JSON.parse(data);
+        if(!["listen","join"].includes(op)||typeof target!=="string"||
+           (op==="listen"?target!=="":!/^\d{9}$/.test(target)) ||
+           typeof signature!=="string" || !verify("sha256",
+             Buffer.from(JSON.stringify([challenge,op,target,pub,exchange])),
+             {key:point(pub),dsaEncoding:"ieee-p1363"},Buffer.from(signature,"base64")))return end();
+        point(exchange);
+        s.id=String(100000000+hash(pub).readUInt32BE(0)%900000000);
+        s.identity={challenge,signature,identity:pub,exchange};
+        s.host=op==="listen";
+        if(s.host)return send(s,{policy:true});
+        const h=hosts.get(target);
+        if(!h||h.readyState!==1||h.partner||s.id===target||
+           h.blocked.has(hash(h.identity.challenge+pub).toString("hex"))||
+           !budget("calls/"+target,6,60000)||!budget("guest/"+s.id,8,60000))return end(4404);
+        const room=nonce();
+        s.partner=h; h.partner=s;
+        s.session=h.session={remaining:2500000,phase:"joining"};
+        expire(20000);
+        for(const user of [h,s])send(user,{...user.partner.identity,own:user.id,peer:user.partner.id,room,ticket:nonce()});
+        return;
+      }
+      if(s.host&&!s.blocked){
+        if(binary||data.length>20000||hosts.has(s.id))return end();
+        const {blocked}=JSON.parse(data);
+        if(!Array.isArray(blocked)||blocked.length>256||blocked.some(k=>typeof k!=="string"||!/^[a-f0-9]{64}$/.test(k)))return end();
+        s.blocked=new Set(blocked); hosts.set(s.id,s);
+        expire(275000);
+        return send(s,{listening:s.id});
+      }
+      const peer=s.partner, session=s.session;
+      if(!peer||peer.readyState!==1||!session)return end();
+      if(!binary){
+        if(data.length>100)return end();
+        const {action}=JSON.parse(data);
+        if(session.phase==="joining" && action==="ready" && !s.joined){
+          s.joined=true;
+          if(peer.joined){
+            session.phase="keys";
+            s.send("paired");peer.send("paired");
+          }
+          return;
+        }
+        if(s.host && s.pending && session.phase==="approval" && action==="approve"){
+          session.phase="live";
+          expire(120000);
+          return;
+        }
+        return end();
+      }
+      // One key contribution each, one guest request, then a host decision.
+      // Only an approved host can publish screen samples.
+      const kind=data[0], size=data.length;
+      if(kind===5 && size===33 && !s.keySent && session.phase==="keys"){
+        s.keySent=true;
+        if(peer.keySent)session.phase="request";
+      }else if(kind===0 && size>=18 && size<=1024 && !s.host && session.phase==="request"){
+        session.phase="approval"; expire(90000);
+      }else if(kind===0 && size>=18 && size<=512 && s.host && session.phase==="approval" && !s.pending){
+        s.pending=true;
+      }else if(session.phase==="live"){
+        if(!((kind===1 && s.host && size<=42018 && size>=18) ||
+             (kind===0 && size>=18 && size<=8210) ||
+             ((kind===2||kind===3)&&size===26) ||
+             (kind===4 && !s.host && size===20)))return end();
+      }else return end();
+      if(peer.bufferedAmount>131072 || (session.remaining-=size)<0 ||
+         !budget("total",24000000,3600000,size)||
+         !budget("events/"+s.id,450,1000)||
+         !budget("data/"+s.id,s.host?110000:24000,1000,size))return end(4002);
+      peer.send(data,{binary:true});
+      if(kind===0 && s.host && session.phase==="live" && !s.granted){
+        s.granted=true; clearTimeout(peer.timer);
+      }
+    }catch{end()}
+  });
+});
+export default server;

@@ -128,15 +128,19 @@ export class Relay {
     private message: (value: string) => void,
     private lost: (reason: string, retry: boolean) => void,
     private ticket="",
+    private roomSocket?:Connection,
   ) {}
 
   connect() {
     if (this.readyState === "closed") return;
-    const socket = this.socket = openTransport(relayUrl(),!!compatibility);
+    const socket = this.socket = this.roomSocket ?? openTransport(relayUrl(),!!compatibility);
     socket.binaryType = "arraybuffer";
     socket.onopen = () => socket.send((this.host ? "h" : "g") + this.room + this.ticket);
+    const notify = this.roomSocket?.onclose;
     socket.onclose = e => {
+      notify?.call(socket as WebSocket,e);
       if (this.readyState === "closed") return;
+      if (this.roomSocket) return this.fail(e.code===4002 ? "Room data budget reached." : "Room closed. Ask the host to approve a new request.");
       if (this.host && e.code === 4004 && this.retries++ < 6 && Date.now() < this.deadline) {
         setTimeout(() => this.connect(), 400 + Math.random() * 750);
         return;
@@ -154,16 +158,18 @@ export class Relay {
       if (!paired && data === "ready" && !this.host) { this.announce(); return; }
       if (!paired && data === "paired") {
         paired = true;
-        socket.send(this.local);
+        if (this.roomSocket) socket.send(Uint8Array.of(5,...this.local));
+        else socket.send(this.local);
         return;
       }
       if (!paired || !(data instanceof ArrayBuffer) || ++this.backlog > 128)
         return this.fail("Invalid relay packet.");
       incoming = incoming.then(async () => {
-        if (this.readyState !== "closed") await this.receive(data);
+        if (this.readyState !== "closed") await this.receive(this.roomSocket ? data.slice(1) : data);
         this.backlog--;
       }).catch(() => this.fail("Relay authentication or decoding failed."));
     };
+    if (this.roomSocket) socket.send(JSON.stringify({action:"ready"}));
   }
 
   private async receive(packet: ArrayBuffer) {
@@ -270,7 +276,15 @@ export class Relay {
       if (this.readyState === "closed") return;
       const result = await crypto.subtle.encrypt({name:"AES-GCM",iv:iv(this.sent++)},this.writeKey!,block);
       this.pending -= block.length;
-      if (this.socket?.readyState === WebSocket.OPEN){this.socket.send(result);this.encryptedSent+=result.byteLength}
+      if (this.socket?.readyState === WebSocket.OPEN){
+        if(this.roomSocket) {
+          const event = new Uint8Array(result.byteLength+1);
+          event[0]=type;
+          event.set(new Uint8Array(result),1);
+          this.socket.send(event);
+        } else this.socket.send(result);
+        this.encryptedSent+=result.byteLength;
+      }
     }).catch(() => this.fail("Encrypted send failed."));
   }
   send(value: string) { this.enqueue(bytes.encode(value), 0); }

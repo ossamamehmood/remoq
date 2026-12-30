@@ -15,6 +15,7 @@ if(process.env.VITE_REMOQ_COMPATIBILITY || releaseCompatibility)
 export default defineConfig({
   plugins: [react()],
   define: {
+    "import.meta.env.REMOQ_PREVIEW": JSON.stringify(process.env.VERCEL_ENV==="preview" ? process.env.VERCEL_URL || "" : ""),
     "import.meta.env.REMOQ_VERSION": JSON.stringify(pkg.version),
     "import.meta.env.REMOQ_REVISION": JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "").slice(0,7)),
   },

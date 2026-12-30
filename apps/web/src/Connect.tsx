@@ -1,7 +1,7 @@
 import TouchControls from "./TouchControls";
 import {contacts,save,type Device} from "./devices";
 import DirectorySetup from "./DirectorySetup";
-import {publicPairing,listenPublic,resetPublicId,availability,register,service,allowRelay,selfHosted} from "./registry";
+import {publicPairing,listenPublic,resetPublicId,availability,register,service,attended,allowRelay,selfHosted} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Monitor,
@@ -496,7 +496,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · Encrypted fallback configured. Remoq tries the relay if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Both sides need WebRTC. The HTTPS relay is unavailable. A browser with no ICE candidates cannot connect on this route.</p> : <details ref={relay} className="relay">
+          {attended ? <p className="route-note"><strong>Direct first</strong> · No WebRTC candidates? Use the same ID with the updated desktop host. Encrypted test rooms require WebSockets and close after 2 minutes or 2.5 MB, whichever comes first.</p> : auto && !directOnly ? <p className="route-note"><strong>Direct first</strong> · Encrypted fallback configured. Remoq tries the relay if a direct connection fails. You approve every session.</p> : directOnly ? <p className="route-note"><strong>Direct only</strong> · Both sides need WebRTC. The HTTPS relay is unavailable. A browser with no ICE candidates cannot connect on this route.</p> : <details ref={relay} className="relay">
             <summary>Network settings · optional TURN relay</summary>
             <p>For restricted networks, use temporary credentials from your own trusted relay provider. The relay sees network metadata. Close this section to connect directly.</p>
             <button type="button" onClick={() => {
@@ -575,7 +575,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 Connect is waiting for discovery. Your ID has not changed.
                 {!allowRelay && " This build has no HTTPS fallback. Changing the host ID or guest role will not help."}
               </p>}
-              <button disabled={updating || renaming || !mine.id} className="cta">
+              <button disabled={updating || renaming || (!mine.id && !(attended && role==="AI Agent"))} className="cta">
                 Connect <ArrowUpRight />
               </button>
               <p>
@@ -663,7 +663,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           </div>
           <p>
-            Pairing uses {auto?(directOnly?"PeerJS discovery":"independent discovery, PeerJS"):"a device directory"} and Google and Cloudflare STUN. These services and the other participant may see your network address. {directOnly ? "No relay fallback. An ID requests access. Each connection needs your approval." : "When a direct route fails, an independent encrypted relay may carry the stream and see network metadata."}
+            {attended ? "ID connections use PeerJS and STUN for direct sessions. Remoq test rooms on Vercel carry encrypted screen updates and input only after approval." : <>Pairing uses {auto?(directOnly?"PeerJS discovery":"independent discovery, PeerJS"):"a device directory"} and Google and Cloudflare STUN. These services and the other participant may see your network address. {directOnly ? "No relay fallback. An ID requests access. Each connection needs your approval." : "When a direct route fails, an independent encrypted relay may carry the stream and see network metadata."}</>}
           </p>
         </>
       ) : (
@@ -755,7 +755,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             >
               <small>{state.role} requests access</small>{state.peerId && <p>Device {state.peerId} · Name unverified</p>}
               {state.peerId && <button onClick={()=>session.current?.block()}>Deny and block device</button>}
-              {state.relayed && <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>}
+              {state.relayed && (attended ? <p>Encrypted Remoq room · up to 2 minutes or 2.5 MB. Verify the caller before sharing.</p> : <p>Encrypted independent relay. Brief outages can reconnect automatically. Verify the caller before allowing access.</p>)}
               <h3>
                 <bdi>{state.peerName || "Unnamed guest"}</bdi>
               </h3>

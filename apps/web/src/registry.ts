@@ -44,12 +44,23 @@ export let compatibility = publicPairing
   : "";
 if (compatibility && new URL(compatibility).host === location.host)
   throw Error("Independent relay required");
-export let allowRelay = privateRelay || !!compatibility;
+// First-party rooms are available only on the official viewer and packaged panel.
+const productionRoom = "wss://remoq.vercel.app/api/attended";
+export const attended = !compatibility && publicPairing ? (
+  import.meta.env.VITE_REMOQ_ROOM_TEST==="1" && location.hostname==="127.0.0.1"
+    ? "ws://127.0.0.1:9080/api/attended"
+    : import.meta.env.REMOQ_PREVIEW && location.hostname===import.meta.env.REMOQ_PREVIEW
+      ? "wss://"+location.host+"/api/attended"
+    : !import.meta.env.VITE_REMOQ_TEST_PEER && (location.origin==="https://remoq.vercel.app" ||
+       (selfHosted && location.protocol==="file:" && !!window.remoq))
+      ? productionRoom : ""
+) : "";
+export let allowRelay = privateRelay || !!compatibility || !!attended;
 // Resolve once, before Connect mounts. A session cannot switch operators.
 let startup: Promise<void> | undefined;
 export function prepareRoutes() {
   return startup ??= (async () => {
-    if (publicPairing && !compatibility && !import.meta.env.VITE_REMOQ_TEST_PEER &&
+    if (publicPairing && !attended && !compatibility && !import.meta.env.VITE_REMOQ_TEST_PEER &&
         ((selfHosted && location.protocol === "file:") || location.origin === "https://remoq.vercel.app")) {
       compatibility = await publishedRelay();
       allowRelay = !!compatibility;
@@ -58,7 +69,7 @@ export function prepareRoutes() {
       const policy = document.createElement("meta");
       policy.httpEquiv = "Content-Security-Policy";
       policy.content = "connect-src " + (configured ||
-        "wss://0.peerjs.com https://0.peerjs.com " + compatibility + " " + compatibility.replace(/^ws/,"http"));
+        "wss://0.peerjs.com https://0.peerjs.com " + attended + " " + compatibility + " " + compatibility.replace(/^ws/,"http"));
       document.head.appendChild(policy);
     }
   })();
@@ -94,7 +105,7 @@ export function listenPublic(
 ) {
   const start = () => {
     const pair = (cached ??= device());
-    return compatibility ? standby(pair, status, incoming) : listen(pair, status, incoming);
+    return (compatibility || (attended && window.remoq)) ? standby(pair, status, incoming) : listen(pair, status, incoming);
   };
   // Only one tab should register this browser profile's persistent identity.
   // Queue the next tab locally, without resetting keys or contacting discovery.
@@ -167,6 +178,7 @@ export type EventData = {
   peer?: string;
   room?: string;
   ticket?: string;
+  attendedSocket?: Connection;
   secret?: string;
   description?: string;
   left?: boolean;
@@ -209,7 +221,7 @@ function standby(
   function open() {
     let accept: Receive | undefined, ended: (() => void) | undefined;
     const link = directorySocket(
-      compatibility,
+      attended || compatibility,
       "listen",
       "",
       async (event) => {
@@ -274,6 +286,8 @@ export function coordinate(
 ) {
   if (publicPairing && (op === "listen" || op === "join")) {
     if (op === "listen" && handoff) return handoff(onData, lost);
+    if (op === "join" && attended && policy?.needsRelay)
+      return directorySocket(attended, op, target, onData, lost, policy);
     if (op === "join" && compatibility && (reachable || policy?.needsRelay))
       return directorySocket(compatibility, op, target, onData, lost, policy);
     return pairPublic(
@@ -295,7 +309,7 @@ function directorySocket(
   lost: () => void,
   policy?: { visible: string[]; blocked: string[] },
 ) {
-  const socket = openTransport(origin + "/signal", !!compatibility && origin===compatibility);
+  const socket = openTransport(origin===attended ? origin : origin + "/signal", !!compatibility && origin===compatibility);
   const local = crypto.subtle.generateKey(agreement, false, ["deriveBits"]);
   let challenge = "";
   let queue = Promise.resolve(),
@@ -430,6 +444,7 @@ function directorySocket(
             peer: m.peer,
             room: m.room,
             secret,
+            attendedSocket: attended && origin===attended ? socket : undefined,
             ticket: m.ticket ?? "",
             identity: m.identity,
           });
