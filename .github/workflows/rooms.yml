@@ -34,7 +34,7 @@ jobs:
           npm run build
           VITE_REMOQ_SELF_HOST=1 npm run build:desktop
           VITE_REMOQ_SELF_HOST=1 node panel.mjs
-          sed 's|connect-src |connect-src ws://127.0.0.1:* http://127.0.0.1:* |' build/panel.html > ../native/panel.html
+          sed '1s|connect-src |connect-src ws://127.0.0.1:* http://127.0.0.1:* |' build/panel.html > ../native/panel.html
       - run: |
           REMOQ_TEST=1 node -e 'import("./api/attended.js").then(x=>x.default.listen(9080,"127.0.0.1"))' &
           node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &

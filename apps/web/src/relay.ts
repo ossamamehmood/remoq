@@ -140,7 +140,7 @@ export class Relay {
     socket.onclose = e => {
       notify?.call(socket as WebSocket,e);
       if (this.readyState === "closed") return;
-      if (this.roomSocket) return this.fail(e.code===4002 ? "Room data budget reached." : "Room closed. Ask the host to approve a new request.");
+      if (this.roomSocket) return this.fail(e.code===4002 ? "Room data budget reached." : e.code===4001 ? "Room timed out. Reconnect for a new approval." : "Room closed. Ask the host to approve a new request.");
       if (this.host && e.code === 4004 && this.retries++ < 6 && Date.now() < this.deadline) {
         setTimeout(() => this.connect(), 400 + Math.random() * 750);
         return;

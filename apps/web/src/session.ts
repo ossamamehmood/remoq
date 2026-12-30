@@ -295,7 +295,7 @@ export class Session {
         else await this.receiveSignal(m.description);
       }
     },()=>{
-      if(!this.closed && !this.state.started && this.state.status!=="connecting")
+      if(!this.closed && !this.state.started && !this.attendedSocket && this.state.status!=="connecting")
         this.end("Device unavailable. Check the ID and make sure both devices have Connect open.");
     },{
       needsRelay:!this.host&&!this.offer,
