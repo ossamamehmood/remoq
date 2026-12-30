@@ -266,26 +266,54 @@ export default function Connect({ launch }: { launch?: Launch }) {
   }, [started]);
   const [statsOpen, showStats] = useState(false);
   const [metrics, display] = useState<string[]>([]);
+  const history=useRef<string[]>([]);
+  const [remaining,countdown]=useState(0);
+  useEffect(()=>{
+    if(!state?.sent || linked || !session.current)return;
+    const current=session.current;
+    const tick=()=>countdown(current.secondsLeft());
+    tick();
+    const interval=setInterval(tick,1000);
+    return ()=>clearInterval(interval);
+  },[state?.sent,linked]);
+  const exportStats=()=>{
+    const url=URL.createObjectURL(new Blob([history.current.join("\n")],{type:"application/x-ndjson"}));
+    const a=document.createElement("a");
+    a.href=url;a.download="remoq-stats.ndjson";a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
   useEffect(() => {
     const current = session.current;
-    if (!linked || !statsOpen || paused || !current) return;
+    if (!linked || !current) return;
     let done = false;
     let timer: number;
-    async function sample() {
-      if (done || !current) return;
-      if (!document.hidden) {
-        try {
-          const values = await current.measurements();
-          if (!done) display(values);
-        } catch {
-          if (!done) display([]);
+    let last=performance.now(),previous=0,prevDrops=0;
+    async function sample(){
+      if(done || !current)return;
+      try{
+        const now=performance.now();
+        const values=paused?["Paused"]:await current.measurements();
+        if(done)return;
+        const quality=video.current?.getVideoPlaybackQuality?.();
+        if(quality){
+          const shown=quality.totalVideoFrames-quality.droppedVideoFrames;
+          if(now-last>500 && shown>=previous && quality.droppedVideoFrames>=prevDrops)
+            values.push(((shown-previous)*1000/(now-last)).toFixed(1)+" fps presented",
+              (quality.droppedVideoFrames-prevDrops)+" browser frame drops");
+          previous=shown;prevDrops=quality.droppedVideoFrames;
         }
-      }
-      if (!done) timer = window.setTimeout(sample, 2000);
+        last=now;
+        if(current===session.current){
+          history.current.push(JSON.stringify({at:new Date().toISOString(),build:buildLabel,transport:current.generation(),values}));
+          if(history.current.length>24000)history.current.splice(0,1000);
+          display(values);
+        }
+      }catch{if(!done)display([])}
+      if(!done)timer=window.setTimeout(sample,2000);
     }
     void sample();
-    return () => { done = true; clearTimeout(timer); };
-  }, [statsOpen, linked, paused]);
+    return ()=>{done=true;clearTimeout(timer)};
+  },[linked,paused]);
   incoming.current=()=>{
     if(activeSession.current||active||!mine.id||updating||settings)return false;
     start(true);
@@ -333,6 +361,8 @@ export default function Connect({ launch }: { launch?: Launch }) {
       host && visible,
     );
     publish(false);
+    history.current=[];
+    display([]);
     session.current = instance;
     setPassword("");
     setToken("");
@@ -476,6 +506,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           <h2>Connect by ID.</h2>
           {!managed && <p>Legacy pairing · use only with a matching older client.</p>}
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
+          {state?.status === "closed" && history.current.length>0 && <button onClick={exportStats}>Export stats</button>}
           {state?.status === "closed" && session.current && <Diagnostics session={session.current} />}
           <div className="session-hint">
             <ShieldCheck aria-hidden="true" />
@@ -675,10 +706,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 : (host ? "Host / " : "Guest / ") + state.role}{" "}
               {state.peerName && <bdi> · {state.peerName}</bdi>}
             </b>
-            <span role="status">{state.message}</span>
+            <span role="status">{state.message}{state.recovering && state.interruption && " · "+state.interruption}</span>
             {linked && (
               <button aria-expanded={statsOpen} onClick={() => {
-                display([]);
                 showStats(!statsOpen);
               }}>Connection stats</button>
             )}
@@ -713,6 +743,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           </div>
           {linked && statsOpen && (
             <div className="session-stats" aria-label="Connection measurements" role="group">
+              <button onClick={exportStats}>Export stats</button>
               {paused ? "Paused" : metrics.length ? metrics.map(value => <span key={value}>{value}</span>)
                 : "Waiting for browser measurements…"}
             </div>
@@ -741,6 +772,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               <small>Outgoing connection</small>
               <h3>{state.sent ? "Waiting for approval" : "Connecting to host"}</h3>
               <p>{state.id} · {state.message}</p>
+              {state.sent && remaining>0 && <p>Request expires in {remaining}s. If it expires, use Connect again with the same ID.</p>}
               {session.current && <Diagnostics session={session.current} />}
               <button className="stop" onClick={() => session.current?.end()}>
                 Cancel
@@ -983,8 +1015,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           )}
 
-          {(touch || state.role === "AI Agent") && !host && state.stream && state.liveInput && !paused && !state.recovering && session.current &&
-            <TouchControls session={session.current} />}
+          {!host && state.receipt && <p role="status">{state.receipt}</p>}
+          {!host && state.stream && state.liveInput && !paused && !state.recovering && session.current &&
+            <TouchControls session={session.current} busy={!!state.sending} />}
           {!host && state.control && !paused && (
             <form
               onSubmit={(e) => {

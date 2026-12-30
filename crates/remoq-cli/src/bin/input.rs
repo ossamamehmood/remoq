@@ -36,6 +36,69 @@ fn key(s: &str) -> Option<Key> {
         _ => return None,
     })
 }
+
+fn modifiers(
+    e: &mut Enigo,
+    keys: &mut Vec<Key>,
+    mask: u64,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // Meta and system shortcuts stay local to the viewer.
+    if mask > 7 {
+        return Err("unsupported modifier".into());
+    }
+    for (bit, k) in [(1, Key::Shift), (2, Key::Control), (4, Key::Alt)] {
+        if (mask & bit != 0) != keys.contains(&k) {
+            if mask & bit != 0 {
+                e.key(k, Direction::Press)?;
+                keys.push(k)
+            } else {
+                e.key(k, Direction::Release)?;
+                keys.retain(|x| *x != k)
+            }
+        }
+    }
+    Ok(())
+}
+
+fn insert(e: &mut Enigo, text: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if text.is_empty()
+        || text.chars().count() > 32
+        || text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+    {
+        return Err("invalid text".into());
+    }
+    for c in text.chars() {
+        match c {
+            '\n' => e.key(Key::Return, Direction::Click)?,
+            '\t' => e.key(Key::Tab, Direction::Click)?,
+            _ => {
+                #[cfg(target_os = "linux")]
+                {
+                    // X11 does not automatically infer Shift for Unicode keysyms.
+                    let upper = "!@#$%^&*()_+{}|:\"<>?~";
+                    let base = "1234567890-=[]\\;',./`";
+                    let shift = c.is_ascii_uppercase() || upper.contains(c);
+                    let physical = upper
+                        .find(c)
+                        .map_or(c.to_ascii_lowercase(), |i| char::from(base.as_bytes()[i]));
+                    if shift {
+                        e.key(Key::Shift, Direction::Press)?;
+                    }
+                    let result = e.key(Key::Unicode(physical), Direction::Click);
+                    if shift {
+                        e.key(Key::Shift, Direction::Release)?;
+                    }
+                    result?;
+                }
+                #[cfg(not(target_os = "linux"))]
+                e.text(&c.to_string())?;
+            }
+        }
+    }
+    Ok(())
+}
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() != Some("--attended")
         || std::env::var_os("WAYLAND_DISPLAY").is_some()
@@ -68,25 +131,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     e.key(k, Direction::Release)?
                 }
             }
+            Some("text") => {
+                modifiers(&mut e, &mut keys, 0)?;
+                insert(&mut e, v["text"].as_str().unwrap_or(""))?;
+            }
             Some("key") => {
                 let Some(k) = key(v["key"].as_str().unwrap_or("")) else {
                     continue;
                 };
-                if v["down"] == true {
-                    // Preserve the exact printable character on Windows and
-                    // macOS while keeping shortcuts as physical key presses.
-                    #[cfg(any(target_os = "windows", target_os = "macos"))]
-                    if matches!(k, Key::Unicode(_))
-                        && !keys.contains(&Key::Control)
-                        && !keys.contains(&Key::Alt)
-                    {
-                        if let Some(glyph) = v["glyph"]
-                            .as_str()
-                            .filter(|s| matches!(key(s), Some(Key::Unicode(_))))
-                        {
-                            e.text(glyph)?;
-                            continue;
-                        }
+                if let Some(mask) = v["mods"].as_u64() {
+                    modifiers(&mut e, &mut keys, mask)?;
+                }
+                if v["down"] == true
+                    && matches!(k, Key::Unicode(_))
+                    && !keys.contains(&Key::Control)
+                    && !keys.contains(&Key::Alt)
+                    && v["glyph"]
+                        .as_str()
+                        .is_some_and(|g| matches!(key(g), Some(Key::Unicode(_))))
+                {
+                    let shift = keys.contains(&Key::Shift);
+                    modifiers(&mut e, &mut keys, 0)?;
+                    insert(&mut e, v["glyph"].as_str().unwrap())?;
+                    if shift {
+                        modifiers(&mut e, &mut keys, 1)?;
+                    }
+                } else if v["down"] == true {
+                    if keys.len() >= 12 && !keys.contains(&k) {
+                        return Err("key limit".into());
                     }
                     if !keys.contains(&k) && keys.len() < 12 {
                         e.key(k, Direction::Press)?;
@@ -126,6 +198,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             _ => break,
+        }
+        if let Some(id) = v["receipt"].as_u64() {
+            println!("{id}");
+            io::stdout().flush()?;
         }
     }
     for k in keys {

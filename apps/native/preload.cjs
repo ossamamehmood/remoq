@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("remoq", {
   dictate: () => ipcRenderer.invoke("dictate"),
   prepare: (v) => ipcRenderer.invoke("prepare", v),
   sharing: () => ipcRenderer.invoke("sharing"),
+  inject: (v) => ipcRenderer.invoke("input-confirmed",v),
   input: (v) => ipcRenderer.send("input", v),
   recovering: (v) => ipcRenderer.send("recovering", v),
   pause: (v) => ipcRenderer.send("pause", v),

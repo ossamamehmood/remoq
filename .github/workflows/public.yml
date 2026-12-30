@@ -1,7 +1,7 @@
 name: Public ID
 on:
   push:
-    branches: [main, public-id, public-fallback]
+    branches: [main, public-id, public-fallback, attended-rooms]
   workflow_dispatch:
 permissions:
   contents: read
@@ -93,6 +93,7 @@ jobs:
         shell: bash
         working-directory: apps/web
     env:
+      REMOQ_EXACT_EDITOR: "1"
       REMOQ_PUBLIC_IDS: "1"
       REMOQ_ALLOW_RELAY: "1"
       REMOQ_RESTRICTED_BROWSER: "1"

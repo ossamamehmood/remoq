@@ -67,6 +67,10 @@ let host, guest, editor;
       g = await guest.newPage();
       if(room)
       await g.addInitScript(() => {
+        const Socket=window.WebSocket;
+        window.WebSocket=class extends Socket {
+          constructor(...args){super(...args);if(this.url.includes("/api/attended"))window.testRoom=this}
+        };
         const proto = RTCPeerConnection.prototype;
         const read = Object.getOwnPropertyDescriptor(
           proto,
@@ -312,6 +316,37 @@ let host, guest, editor;
     await diagnostics();
     console.log("editor received", await read());
     assert.match(await read(),room ? /click.*remoqRCRReCa!!A!\?/ : /click.*remoqRCRReCa!!/);
+    if(room || process.env.REMOQ_EXACT_EDITOR==="1"){
+      const sample=fs.readFileSync(path.join(__dirname,"exact.txt"),"utf8").trimEnd();
+      const check=async (expected,label)=>{
+        for(let i=0;i<400;i++){
+          const value=await read();
+          if(value===expected){console.log(label,expected.length,"exact editor characters");return}
+          if(value.length>=expected.length)break;
+          await wait(100);
+        }
+        assert.equal(await read(),expected,label);
+      };
+      let expected=await read();
+      const rows=sample.split("\n");
+      for(let i=0;i<rows.length;i++){
+        if(i)await g.keyboard.press("Enter");
+        await g.keyboard.type(rows[i]);
+      }
+      expected+=sample;
+      await check(expected,"Physical keyboard");
+      for(const value of [sample,...(room?[sample.repeat(30).slice(0,5000)]:[])]){
+        await g.getByLabel("Remote keyboard").fill(value);
+        await button(g,"Send");
+        if(value.length===5000){
+          await g.getByText(/^Host accepted [1-9][0-9]* \/ 5000 characters/).waitFor();
+          await g.evaluate(()=>window.testRoom.close(4003));
+        }
+        expected+=value;
+        await check(expected,"Remote keyboard");
+        await g.getByText("Host accepted "+value.length+" / "+value.length+" characters.",{exact:true}).waitFor();
+      }
+    }
     if (process.env.REMOQ_DURATION_TEST === "1") {
       console.log(
         "Checking the live session after the previous ten-minute boundary",

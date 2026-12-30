@@ -6,6 +6,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
     options = { signal: guard.signal };
   const held = new Map<string, string>();
   const send = (event: object) => session.transmit(event);
+  const mods=(e:KeyboardEvent)=>Number(e.shiftKey)|Number(e.ctrlKey)<<1|Number(e.altKey)<<2|Number(e.metaKey)<<3;
   let frame = 0;
   let latest: PointerEvent | undefined;
   let receivedAt = 0;
@@ -117,7 +118,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
       // Keep the exact text for Windows and a physical key for shortcuts.
       const shifted = "!@#$%^&*()_+{}|:\"<>?~";
       const base = "1234567890-=[]\\;',./`";
-      const printable = e.key.length === 1 && !e.ctrlKey && !e.altKey;
+      const printable = Array.from(e.key).length === 1 && !e.ctrlKey && !e.altKey;
       const heldShift = Array.from(held.values()).includes("Shift");
       let glyph = printable ? e.key : undefined;
       // Some automation drivers supply the unmodified US key plus a Shift
@@ -130,7 +131,8 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
       const index = glyph ? shifted.indexOf(glyph) : -1;
       const key = index >= 0 ? base[index] :
         /^[A-Z]$/.test(e.key) ? e.key.toLowerCase() : e.key;
-      if (glyph && key !== glyph && !heldShift) {
+      if(session.hasReceipts && !glyph && !/^(Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Shift|Control|Alt)$/.test(key) && key.length!==1)return;
+      if (!session.hasReceipts && glyph && key !== glyph && !heldShift) {
         send({op:"key",key:"Shift",down:true});
         send({op:"key",key,glyph,down:true});
         send({op:"key",key,down:false});
@@ -138,7 +140,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
         return;
       }
       held.set(code, key);
-      send({ op: "key", key, glyph, down: true });
+      send({ op: "key", key, glyph, down: true, mods:mods(e) });
     },
     options,
   );
@@ -148,7 +150,7 @@ export function attachViewer(video: HTMLVideoElement, session: Session, agent = 
       const key = held.get(e.code || e.key);
       if (key) {
         held.delete(e.code || e.key);
-        send({ op: "key", key, down: false });
+        send({ op: "key", key, down: false, mods:mods(e)&7 });
       }
     },
     options,

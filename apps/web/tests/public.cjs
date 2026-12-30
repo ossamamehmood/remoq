@@ -115,6 +115,13 @@ const assert = require("node:assert/strict");
               return 144;
             },
             sharing: async () => window.control,
+            inject: async e=>{
+              if(e.op==="text"){
+                window.received=(window.received||"")+e.text;
+                for(const glyph of e.text)window.actions.push({op:"key",down:true,glyph});
+              } else window.actions.push(e);
+              return true;
+            },
             input: (e) => {
               window.actions.push(e);
               if(window.still && e.op==="button" && e.down)window.changed=true;
@@ -373,7 +380,72 @@ const assert = require("node:assert/strict");
           console.log("Exact glyphs",sample.length,"in ms",Math.round(performance.now()-start));
         }
       }
-      if (process.env.ROOM_RECOVERY) {
+      if(process.env.ROOM_RECOVERY==="integrity"){
+        await h.evaluate(()=>{window.still=true});
+        const block=require("node:fs").readFileSync(__dirname+"/exact.txt","utf8").trimEnd();
+        const enter=async value=>{
+          await g.getByLabel("Remote keyboard").fill(value);
+          await click(g,"Send");
+        };
+        const received=()=>h.evaluate(()=>window.received);
+        const expect=async value=>{
+          await h.waitForFunction(v=>window.received===v,value);
+          assert.equal(await received(),value);
+        };
+        let expected="Qa7!";
+        for(const value of [block, "AbC 0123456789!?@#$%".repeat(8)+"End!?", "Δ café 東京 🚀\n",block.repeat(4).slice(0,560),block.repeat(30).slice(0,5000)]){
+          const old=expected;
+          expected+=value;
+          await enter(value);
+          if(value.length>=560){
+            await h.waitForFunction(n=>window.received.length>=n,old.length+128);
+            const opened=await g.evaluate(()=>window.roomOpened);
+            const start=performance.now();
+            await g.evaluate(()=>window.roomSocket.close(4003));
+            await g.waitForFunction(n=>window.roomOpened>n,opened);
+            await g.getByLabel("Remote keyboard").waitFor();
+            console.log("Recovery to field ms",Math.round(performance.now()-start));
+          }
+          await expect(expected);
+          await g.getByText("Host accepted "+Array.from(value).length+" / "+Array.from(value).length+" characters.",{exact:true}).waitFor();
+          console.log("Exact host adapter readback",Array.from(value).length);
+        }
+        if(process.env.CHECK_RENEW){
+          await g.waitForTimeout(44000);
+          await click(g,"Connection stats");
+          await g.getByText("Connection diagnostics",{exact:true}).click();
+          const report=await g.locator("details[open] pre").last().innerText();
+          console.log(report.split("\n").filter(l=>l.includes("renewal")||l.includes("interrupted")));
+          assert.ok(report.match(/planned renewal/g)?.length>=2);
+          await click(g,"Connection stats");
+          await enter(block);
+          expected+=block;
+          await expect(expected);
+        }
+        if(process.env.SOAK_MINUTES)await g.evaluate(()=>{
+          const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+          window.gaps={max:0,last:performance.now()};
+          setInterval(()=>{
+            const v=document.querySelector("video");
+            if(v && v.readyState>=2 && getComputedStyle(v).visibility==="visible"){
+              ctx.drawImage(v,0,0);
+              if(ctx.getImageData(10,10,1,1).data[1]>140)window.gaps.last=performance.now();
+            }
+            window.gaps.max=Math.max(window.gaps.max,performance.now()-window.gaps.last);
+          },50);
+        });
+        const start=performance.now();
+        for(let minute=1;minute<=Number(process.env.SOAK_MINUTES||0);minute++){
+          await g.waitForTimeout(Math.max(0,start+minute*60000-performance.now()));
+          const value="Minute "+minute+" Hi!";
+          await enter(value);
+          expected+=value;
+          await expect(expected);
+          assert.equal(await h.evaluate(()=>window.captures),1);
+          const stats=await g.evaluate(()=>({maxMissingMs:window.gaps.max,sockets:window.roomOpened}));
+          console.log("Minute",minute,"exact input, single approval",stats);
+        }
+      } else if (process.env.ROOM_RECOVERY) {
         const opened=await g.evaluate(()=>window.roomOpened);
         if(process.env.ROOM_RECOVERY==="expiry") {
           console.log("Waiting 315 seconds for provider rollover");

@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import {canViewMotion} from "./motion";
+import {Delivery} from "./delivery";
 import {typeGlyph} from "./remote-key";
 import {contacts,remember} from "./devices";
 import {reopenRoom,coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
@@ -17,6 +18,7 @@ declare global {
       dictate: () => Promise<string>;
       prepare: (value: object) => Promise<boolean | number> | void;
       sharing: () => Promise<boolean>;
+      inject?: (value:object)=>Promise<boolean>;
       input: (value: object) => void;
       recovering?: (flag: boolean) => void;
       pause: (paused: boolean) => void;
@@ -50,6 +52,10 @@ export type Snapshot = {
   request?: Action;
   control: boolean;
   liveInput?: boolean;
+  confirmed?: boolean;
+  sending?: boolean;
+  receipt?: string;
+  interruption?: string;
   instruction?: string;
 };
 export type Action =
@@ -201,6 +207,8 @@ export class Session {
     }
   }
   private deadline = Infinity;
+  secondsLeft(){return Number.isFinite(this.deadline)?Math.ceil((this.deadline-Date.now())/1000):0}
+  generation(){return this.transitions}
   private reason = "Session expired.";
   private expired() {
     if (!this.closed && Date.now() >= this.deadline) this.end(this.reason);
@@ -519,6 +527,10 @@ export class Session {
     if (this.state.recovering && !this.relay && this.resumeKey) this.retry();
   };
   private suspend(reason: string) {
+    this.retiring?.close(); this.retiring=undefined;
+    this.cancelStandby?.();
+    this.delivery.suspend();
+    this.update({interruption:reason});
     this.trace.note(reason);
     this.epoch++;
     this.action?.abort();
@@ -531,7 +543,9 @@ export class Session {
     clearTimeout(this.recoveryTimer);
     this.recoveryTimer = undefined;
     this.retries = 0;
+    this.transitions++;
     this.trace.note("authenticated transport restored");
+    this.scheduleRoom();
     if (this.host) window.remoq?.recovering?.(false);
     this.update({recovering:false, status:this.paused ? "paused" : "live",
       message:this.paused ? "Paused · video blacked out" : this.direct ?
@@ -549,7 +563,8 @@ export class Session {
     if (!this.attendedSocket && !this.recoveryTimer) this.recoveryTimer = window.setTimeout(() =>
       this.end("Recovery timed out. Please reconnect."), 120000);
     clearTimeout(this.relayTimer);
-    const delay = Math.min(5000, 350 * 2 ** this.retries++) + Math.random()*250;
+    // Register the host before the guest dials its private recovery slot.
+    const delay = this.retries++===0 ? (this.host?0:120) : Math.min(5000,350*2**this.retries)+Math.random()*250;
     this.retryTimer = window.setTimeout(() => this.retry(),delay);
   }
   private retry() {
@@ -586,11 +601,104 @@ export class Session {
     });
     const deadline=window.setTimeout(()=>{if(this.joining===socket)socket.close()},this.host?40000:11000);
   }
+  private refreshRoom?:number;
+  private standby?:Relay;
+  private cancelStandby?:()=>void;
+  private transitions=0;
+  private scheduleRoom(){
+    clearTimeout(this.refreshRoom);
+    if(!this.host || !this.attendedSocket || !this.relay || !this.resumeKey || !this.resumeRoom)return;
+    // A shortened interval is only compiled for the disposable local fixture.
+    const delay=import.meta.env.VITE_REMOQ_ROOM_TEST==="1" && location.hostname==="127.0.0.1"
+      && import.meta.env.VITE_TEST_RENEW==="1" ? 18000 : 240000;
+    this.refreshRoom=window.setTimeout(()=>this.prepareRoom(random(32)),delay);
+  }
+  private prepareRoom(slot:string){
+    const prior=this.relay, peer=this.state.peerId;
+    if(!prior || !peer || !this.attendedSocket || !this.resumeKey || !this.resumeRoom ||
+       this.closed || this.cancelStandby || this.state.status!=="live" || this.paused ||
+       !/^[a-f0-9]{64}$/.test(slot))return;
+    const valid=()=>this.cancelStandby===cancel && this.relay===prior &&
+      this.state.status==="live" && !this.paused && !this.closed;
+    let replacement:Relay|undefined;
+    const cancel=()=>{
+      if(this.cancelStandby!==cancel)return;
+      this.standby=undefined;
+      this.cancelStandby=undefined;
+      clearTimeout(timeout);
+      replacement?.close();
+      socket.close();
+    };
+    this.cancelStandby=cancel;
+    const timeout=window.setTimeout(cancel,15000);
+    const socket=reopenRoom(this.host,peer,slot,async m=>{
+      if(!valid())return cancel();
+      if(m.listening){
+        if(this.host)this.send({kind:"prepare",slot});
+        return;
+      }
+      if(!m.room || !m.ticket || m.attendedSocket!==socket || m.peer!==peer ||
+         m.identity!==this.identity || contacts().some(d=>d.key===m.identity && d.blocked))
+        return cancel();
+      const install=(stream?:MediaStream)=>{
+        if(!valid())return cancel();
+        clearTimeout(timeout);
+        this.standby=undefined;
+        this.cancelStandby=undefined;
+        this.attendedSocket=socket;
+        this.ticket=m.ticket!;
+        this.relay=next;
+        this.channel=undefined;
+        this.bindChannel(next);
+        this.trace.note("planned renewal "+(++this.transitions)+" · new encrypted room");
+        if(stream)this.update({stream});
+      };
+      const next=replacement=this.standby=new Relay(this.host,m.room,this.resumeKey,()=>{},()=>{
+        if(!this.host)next.send(JSON.stringify({renew:"guest",motion:prior.motion}));
+      },value=>{
+        const request=JSON.parse(value);
+        if(!valid() || request.renew!==(this.host?"guest":"host"))return cancel();
+        next.telemetry=next.adaptive=next.patches=next.compactUpdates=next.roomRecovery=next.economical=true;
+        next.webp=prior.webp;
+        next.motion=prior.motion && request.motion===true;
+        if(this.host){
+          next.send(JSON.stringify({renew:"host",motion:next.motion}));
+          next.confirmRecovery();
+          next.open();
+          next.onmessage=e=>{
+            if(!valid() || e.data!=='{"kind":"switch"}')return cancel();
+            install();
+            prior.close();
+            this.sync();
+            this.scheduleRoom();
+          };
+          this.startVideo(next);
+        }else{
+          const stream=next.open();
+          next.firstFrame=()=>{
+            if(!valid())return cancel();
+            this.delivery.suspend();
+            this.awaitingSync=true;
+            install(stream);
+            this.send({kind:"switch"});
+            this.retiring=prior;
+          };
+        }
+      },(reason,retry)=>{
+        if(this.relay!==next)return cancel();
+        if(retry)this.recover(next,reason);
+        else this.end(reason);
+      },m.ticket,socket);
+      next.connect();
+    },cancel);
+  }
+  private retiring?:Relay;
+  private awaitingSync=false;
   private startVideo(link: Relay) {
     const track = this.output!.clone();
     track.enabled = true;
-    void link.video(track, () => this.relay === link && !this.paused && !this.closed, () => this.epoch)
-      .catch(() => { if (link === this.relay) this.end("Relay video stopped."); })
+    void link.video(track, () => (this.relay === link || this.standby===link) && !this.paused && !this.closed, () => this.epoch)
+      .catch(() => { if (link === this.relay) this.end("Relay video stopped."); else if(link===this.standby)this.cancelStandby?.(); })
       .finally(() => track.stop());
   }
   private connectRelay(room: string, announce: () => void, resume = false) {
@@ -677,7 +785,7 @@ export class Session {
       } else if (m.noCapture === true && !this.state.sent) {
         this.end(unsupportedHost);
       } else if (m.pending === true && !this.state.sent) {
-        this.timeout(90000, "Approval timed out.");
+        this.timeout(90000, "Approval timed out. Choose Connect to request approval again with the same ID.");
         this.update({sent:true, relayed:true, message:"Encrypted relay connected. Waiting for host approval…"});
       } else if (m.accepted === true && this.state.sent) {
         link.economical = m.lowData === true;
@@ -961,6 +1069,31 @@ export class Session {
   movePending() {
     return (this.channel?.bufferedAmount ?? 0) > 0;
   }
+  private applied=0;
+  private injecting=Promise.resolve();
+  private delivery=new Delivery(
+    (seq,event)=>this.send({kind:"input",epoch:this.epoch,event,seq}),
+    (receipt,sending)=>this.update({receipt,sending}),
+    reason=>this.end(reason));
+  sendText(value:string){return this.state.confirmed && this.state.status==="live" &&
+    this.state.liveInput && !this.host && !this.closed && this.delivery.text(value)}
+  private receive(seq:number,event:any,epoch:number){
+    const channel=this.channel;
+    this.injecting=this.injecting.then(async()=>{
+      if(this.closed || this.paused || this.state.recovering || this.epoch!==epoch ||
+         this.state.status!=="live" || this.channel!==channel || !this.direct)return;
+      if(!Number.isSafeInteger(seq)||seq<1||seq>this.applied+1||
+         !["key","text","reset"].includes(event.op))return this.end("Invalid keyboard sequence.");
+      if(seq>this.applied){
+        if(!await window.remoq?.inject?.(event))return this.end("Host rejected keyboard input.");
+        this.applied=seq;
+        this.relay?.inputActivity();
+      }
+      if(this.channel===channel && !this.closed && !this.state.recovering)
+        this.send({kind:"ack",seq:this.applied});
+    }).catch(()=>this.end("Host keyboard unavailable."));
+  }
+  get hasReceipts(){return this.state.confirmed===true}
   typeCharacter(glyph:string) {
     if (this.relay?.compactUpdates) {
       this.transmit({op:"glyph",glyph});
@@ -969,7 +1102,8 @@ export class Session {
     typeGlyph(glyph,event=>this.transmit(event));
     return false;
   }
-  transmit(event: object) {
+  transmit(event:object) {
+    const op=(event as {op?:string}).op;
     if (
       this.host ||
       this.expired() ||
@@ -982,6 +1116,7 @@ export class Session {
       this.end("Connection too slow for live input.");
       return;
     }
+    if(this.state.confirmed && (op==="key"||op==="reset"))return this.delivery.key(event);
     this.send({ kind: "input", epoch: this.epoch, event });
   }
   instruct(message: string) {
@@ -996,6 +1131,7 @@ export class Session {
   private sync() {
     this.send({
       kind: "state",
+      applied:this.direct && window.remoq?.inject ? this.applied : undefined,
       control: !!this.token,
       paused: this.paused,
       recovering: this.state.recovering === true,
@@ -1247,6 +1383,7 @@ export class Session {
       });
       if (this.host && this.pc && !this.relay) this.monitorVideo(this.pc);
       if (this.host && (this.direct||this.relay)) this.sync();
+      this.scheduleRoom();
       // Either endpoint can observe open first. Request the authoritative
       // state once the guest has installed its receiver as well.
       if (!this.host && !this.relay) this.send({kind:"permissions",backup:this.canBackUp()});
@@ -1267,6 +1404,14 @@ export class Session {
       try {
         if (channel !== this.channel) return;
         const m = JSON.parse(e.data);
+        if(!this.host && m.kind==="prepare" && typeof m.slot==="string"){
+          this.prepareRoom(m.slot);
+          return;
+        }
+        if(!this.host && m.kind==="ack" && this.state.confirmed){
+          this.delivery.ack(m.seq);
+          return;
+        }
         if (m.kind==="leave" && !this.relay) {
           this.directBackup=false;
           return this.end("Peer disconnected.");
@@ -1324,10 +1469,16 @@ export class Session {
               else this.waitForFrame(m.epoch);
               return;
             }
+            this.retiring?.close(); this.retiring=undefined;
+            const resuming=this.awaitingSync || this.state.recovering || this.state.status==="paused" || !this.state.confirmed;
+            this.awaitingSync=false;
             if (this.state.recovering) this.restored();
             this.epoch = m.epoch;
+            const confirmed=m.direct===true && Number.isSafeInteger(m.applied);
+            if(this.state.confirmed && !confirmed)return this.end("Keyboard confirmation unavailable.");
+            if(confirmed && (resuming || m.paused))this.delivery.resume(m.applied,m.paused);
             this.update({
-              liveInput: m.direct === true,
+              confirmed,liveInput: m.direct === true,
               control: m.control,
               status: m.paused ? "paused" : "live",
               message: m.paused
@@ -1357,6 +1508,10 @@ export class Session {
             m.event &&
             typeof m.event === "object"
           ) {
+            if(m.seq!==undefined){
+              this.receive(m.seq,m.event,m.epoch);
+              return;
+            }
             if (m.event.op==="glyph" && this.relay?.compactUpdates && typeof m.event.glyph==="string") {
               typeGlyph(m.event.glyph,event=>window.remoq?.input(event));
               this.relay.inputActivity();
@@ -1530,6 +1685,7 @@ export class Session {
       this.update({message:"Paused · will stay paused after reconnection."});
       return;
     }
+    this.cancelStandby?.();
     this.paused = !this.paused;
     this.epoch++;
     window.remoq?.pause(this.paused);
@@ -1559,6 +1715,12 @@ export class Session {
     this.sync();
   }
   end(message = "Disconnected.") {
+    const failure=this.delivery.failure();
+    clearTimeout(this.refreshRoom);
+    this.cancelStandby?.();
+    this.retiring?.close();
+    this.delivery.close();
+    if(failure)message+=" "+failure;
     if (this.refusingCapture) message = unavailable;
     if (this.closed) return;
     this.trace.note("ended: " + (message === "Disconnected." ?

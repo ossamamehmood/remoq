@@ -118,6 +118,11 @@ export class Relay {
   private spacing = 0;
   private frames = 0;
   private skipped = 0;
+  private lastSubmit=0;
+  private readCount=0;
+  private imageWait=0;
+  private drainWait=0;
+
   private traffic = 0;
   private encryptedSent=0;
   private encryptedReceived=0;
@@ -136,9 +141,16 @@ export class Relay {
     if(this.motionFrames) values.push(this.motionFrames+" VP8 motion frames");
     this.motionFrames=0;
     this.processingMs=0;
-    if (!this.host) values.push(this.skipped + " superseded frames");
+    if(this.host){
+      values.push((this.readCount/Math.max(.001,seconds)).toFixed(1)+" fps read from capture",
+        Math.round(this.imageWait)+" ms image pacing wait",Math.round(this.drainWait)+" ms viewer backpressure");
+      this.imageWait=this.drainWait=this.readCount=0;
+    } else {
+      values.push(this.skipped + " superseded frames", (this.changes.length+Number(!!this.pendingImage))+" queued updates");
+      if(this.lastSubmit)values.push(Math.round(now-this.lastSubmit)+" ms since last submitted frame");
+    }
     if (this.host && this.decodeDelay !== undefined) values.push(this.decodeDelay + " ms viewer feedback");
-    if (!this.host && this.frames) values.push(this.dimensions);
+    if (!this.host && this.dimensions) values.push(this.dimensions);
     this.frames = this.traffic = this.skipped = 0;
     this.sample = now;
     return values;
@@ -169,7 +181,7 @@ export class Relay {
         return this.fail("Room transport interrupted ("+e.code+").",true);
       if (this.roomSocket && [4100,4101,4102].includes(e.code))
         return this.fail(e.code===4100?"Host ended sharing.":e.code===4101?"Guest disconnected.":"Authorization denied.");
-      if (this.roomSocket) return this.fail(e.code===4002 ? "Room data budget reached." : e.code===4001 ? "Room timed out. Reconnect for a new approval." : "Room closed. Ask the host to approve a new request.");
+      if (this.roomSocket) return this.fail(e.code===4002 ? "Room capacity reached (4002)." : e.code===4001 ? "Room timed out (4001). Reconnect for a new approval." : "Room closed ("+e.code+"). Request approval again using the same ID.");
       if (this.host && e.code === 4004 && this.retries++ < 6 && Date.now() < this.deadline) {
         setTimeout(() => this.connect(), 400 + Math.random() * 750);
         return;
@@ -305,7 +317,12 @@ export class Relay {
           }
           this.dimensions=this.patches ? this.canvas.width+" × "+this.canvas.height : width+" × "+height;
         }
-        if(this.writer){
+        // Apply every dependent delta in order, but skip presenting intermediate
+        // canvases during catch-up. Keep the first frame and bound visual gaps.
+        const omit=this.writer && this.patches && this.pendingImage && this.lastSubmit &&
+          performance.now()-this.lastSubmit<32;
+        if(omit)this.skipped++;
+        else if(this.writer){
           // Submit the decoded image directly. Waiting here keeps at most
           // one pending image while input and heartbeats continue to drain.
           const frame=new VideoFrame(this.patches ? this.canvas : bitmap!,{timestamp:Math.round(performance.now()*1000)});
@@ -321,12 +338,13 @@ export class Relay {
           this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
         }
         if(this.socket?.readyState!==WebSocket.OPEN)return;
+        if(!omit)this.lastSubmit=performance.now();
         this.processingMs+=performance.now()-started;
         this.frames++;
         this.traffic += plain.length;
         this.firstFrame?.();
         this.firstFrame = undefined;
-        if (this.adaptive) this.enqueue(Uint8Array.of(count,count-1),4);
+        if (this.adaptive) this.enqueue(Uint8Array.of(count,omit ? count : count-1),4);
       } finally { bitmap?.close(); }
     }
     this.decoding = false;
@@ -413,9 +431,12 @@ export class Relay {
     capture: while (this.readyState === "open") {
       // Wait before reading. The processor retains the latest frame, even if
       // the display stops changing during the pacing interval.
+      const began=performance.now();
       const wait = this.spacing - (performance.now() - this.lastVideo);
       if (light) await this.waitForImage();
       else if (wait > 0) await new Promise(resolve => setTimeout(resolve,wait));
+      const draining=performance.now();
+      this.imageWait+=draining-began;
       // Keep the latest source frame in the processor until the link drains.
       while (this.readyState === "open" && permitted() &&
              (this.bufferedAmount > 128*1024 || this.outstanding.length >= this.flightWindow() ||
@@ -431,12 +452,14 @@ export class Relay {
         });
       }
       if (this.readyState !== "open") return;
+      this.drainWait+=performance.now()-draining;
       const generation = epoch();
       const {done, value: frame} = await reader.read();
       if (done) return this.fail("Relay video ended.");
       try {
         if (!permitted() || generation !== epoch()) { this.motionEncoder.reset(); base = previous = undefined; continue; }
         const now = performance.now();
+        this.readCount++;
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
         let source = canvas;

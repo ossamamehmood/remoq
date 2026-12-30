@@ -112,6 +112,12 @@ async function inputProcess(a) {
     stdio: ["pipe", "pipe", "ignore"],
   });
   a.child = child;
+  a.receipts = new Map();
+  a.serial = 0;
+  require("node:readline").createInterface({input:child.stdout}).on("line",line=>{
+    if (/^[0-9]+$/.test(line)) a.receipts.get(Number(line))?.(true);
+  });
+  child.once("exit",()=>{for(const reply of a.receipts.values()) reply(false)});
   return new Promise((resolve) => {
     const fail = () => {
       resolve(false);
@@ -241,7 +247,7 @@ async function approve(req, callback) {
   win.hide();
   callback({ video: source });
 }
-function relay(e, v) {
+function relay(e, v, tracked=false) {
   const a = active;
   if (
     !a ||
@@ -255,7 +261,10 @@ function relay(e, v) {
   if (a.child.stdin.writableLength > 4096)
     return finish(true);
   const { op } = v;
-  if (!["key", "reset", "move", "button", "wheel"].includes(op)) return;
+  if (op==="text" && (!tracked || typeof v.text!=="string" || !v.text ||
+      Array.from(v.text).length>32 || /[\x00-\x08\x0b-\x1f\x7f-\x9f]|[\ud800-\udfff]/u.test(v.text))) return;
+  if (v.mods!==undefined && (!Number.isInteger(v.mods)||v.mods<0||v.mods>7)) return;
+  if (!["key", "reset", "move", "button", "wheel","text"].includes(op)) return;
   if (
     op === "key" &&
     (typeof v.key !== "string" ||
@@ -284,17 +293,27 @@ function relay(e, v) {
     );
     if (!a.pointer.isVisible()) a.pointer.showInactive();
   }
+  const receipt=tracked ? ++a.serial : undefined;
   const line = JSON.stringify({
-    op,
+    op, receipt,
+    text:op==="text"?v.text:undefined,
+    mods:op==="key"?v.mods:undefined,
     key: v.key,
-    glyph: op === "key" && typeof v.glyph === "string" && v.glyph.length === 1 ? v.glyph : undefined,
+    glyph: op === "key" && typeof v.glyph === "string" && Array.from(v.glyph).length === 1 ? v.glyph : undefined,
     u: v.u,
     v: v.v,
     button: v.button,
     down: v.down,
     dy: v.dy,
   });
-  if (line.length <= 220) a.child.stdin.write(line + "\n");
+  if (Buffer.byteLength(line)>480) return;
+  if (!tracked) {a.child.stdin.write(line+"\n"); return;}
+  return new Promise(resolve=>{
+    const timer=setTimeout(()=>{reply(false);if(active===a)finish(true)},6000);
+    const reply=ok=>{clearTimeout(timer);a.receipts.delete(receipt);resolve(ok)};
+    a.receipts.set(receipt,reply);
+    a.child.stdin.write(line+"\n");
+  });
 }
 app.whenReady().then(() => {
   const ses = session.defaultSession;
@@ -406,7 +425,8 @@ try {
   ipcMain.on("end", (e) => {
     if (sender(e, win, "panel.html")) finish();
   });
-  ipcMain.on("input", relay);
+  ipcMain.on("input", (e,v)=>relay(e,v));
+  ipcMain.handle("input-confirmed", (e,v)=>relay(e,v,true));
   ipcMain.on("command", (e, cmd) => {
     if (!sender(e, active?.bar, "toolbar.html")) return;
     if (cmd === "stop") finish(true);
