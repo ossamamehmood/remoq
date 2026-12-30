@@ -52,6 +52,16 @@ const assert = require("node:assert/strict");
           return original.call(this, desc);
         };
       });
+    if(process.env.FAIL_DECODER)await g.addInitScript(()=>{
+      const decode=VideoDecoder.prototype.decode;
+      VideoDecoder.prototype.decode=function(chunk){
+        if(!window.injectedFailure){
+          window.injectedFailure=true;
+          throw Error("Fixture decoder unavailable");
+        }
+        return decode.call(this,chunk);
+      };
+    });
     if(process.env.PROFILE)await g.addInitScript(()=>{window.profile=true});
     for (const p of [h, g]) {
       p.setDefaultTimeout(35000);
@@ -125,7 +135,10 @@ const assert = require("node:assert/strict");
             },
             input: (e) => {
               window.actions.push(e);
-              if(window.still && e.op==="button" && e.down)window.changed=bench?!window.changed:true;
+              if(window.still && e.op==="button" && e.down){
+                window.changed=bench?!window.changed:true;
+                if(bench)(window.points??=[]).push({input:Date.now()});
+              }
             },
             pause() {},
             end() {},
@@ -156,6 +169,7 @@ const assert = require("node:assert/strict");
                 return;
               }
               window.draws++;
+              if(bench && window.points?.length)window.points.at(-1).draw??=Date.now();
               if(bench)ctx.setTransform(1.8,0,0,1.8,0,0);
               ctx.fillStyle = window.changed && variant !== "editor" ? "#3055aa" : "#bcff55";
               ctx.fillRect(0, 0, c.width, c.height);
@@ -307,12 +321,27 @@ const assert = require("node:assert/strict");
         await g.getByText(/Low data · unchanged images skipped/).waitFor();
         await click(g,"Connection stats");
       }
+      if(process.env.FAIL_DECODER){
+        await g.waitForFunction(()=>window.injectedFailure);
+        await click(g,"Connection stats");
+        await g.getByText(/still-image updates/).waitFor();
+        await click(g,"Connection stats");
+        await h.evaluate(()=>window.changed=true);
+        await g.waitForFunction(()=>{
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.drawImage(document.querySelector("video"),0,0);
+          return ctx.getImageData(10,10,1,1).data[1]<130;
+        });
+        assert.equal(await h.evaluate(()=>window.captures),1);
+        console.log("Recovered fresh picture from decoder failure without another capture");
+      }
       if(process.env.PROFILE){
         const stats=async()=>g.evaluate(()=>{
           const v=document.querySelector("video"),q=v.getVideoPlaybackQuality();
           return {ms:performance.now(),width:v.videoWidth,height:v.videoHeight,shown:q.totalVideoFrames-q.droppedVideoFrames,drops:q.droppedVideoFrames};
         });
         await click(g,"Connection stats");
+        if(process.env.STAGES)await click(h,"Connection stats");
         if(process.env.FRAME_AGE)await g.evaluate(()=>{
           const v=document.querySelector("video");
           const c=document.createElement("canvas");
@@ -336,6 +365,7 @@ const assert = require("node:assert/strict");
           await g.waitForTimeout(2000);
           const now=await stats(),ms=now.ms-previous.ms;
           const raw=await g.locator(".session-stats").innerText();
+          if(process.env.STAGES)console.log(JSON.stringify({host:await h.locator(".session-stats").innerText(),guest:raw}));
           console.log(JSON.stringify({active:true,fps:(now.shown-previous.shown)*1000/ms,
             kbps:8*(wsBytes-lastBytes)/ms,drops:now.drops-previous.drops,
             rtt:raw.match(/(\d+) ms round trip/)?.[1],width:now.width,height:now.height}));
@@ -351,7 +381,10 @@ const assert = require("node:assert/strict");
         await g.evaluate(()=>{
           const v=document.querySelector("video");
           v.scrollIntoView({block:"center"});
-          v.addEventListener("pointerdown",()=>window.pointerTime=performance.now(),true);
+          v.addEventListener("pointerdown",()=>{
+            window.pointerTime=performance.now();
+            (window.downTimes??=[]).push(Date.now());
+          },true);
         });
         for(let i=0;i<20;i++){
           await g.locator("video").click();
@@ -366,6 +399,18 @@ const assert = require("node:assert/strict");
           },i));
         }
         console.log(JSON.stringify({clicks:samples}));
+        if(process.env.STAGES){
+          const points=await h.evaluate(()=>window.points);
+          const downs=await g.evaluate(()=>window.downTimes);
+          assert.equal(points.length,samples.length);
+          assert.equal(downs.length,samples.length);
+          console.log(JSON.stringify({
+            downToHost:points.map((p,i)=>p.input-downs[i]),
+            hostToDraw:points.map(p=>p.draw-p.input),
+            drawToVisible:points.map((p,i)=>samples[i]-(p.draw-downs[i])),
+          }));
+          await click(h,"Connection stats");
+        }
         await g.waitForTimeout(1000);
         const still=await stats(),bytes=wsBytes;
         await g.waitForTimeout(5000);

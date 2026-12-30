@@ -654,6 +654,7 @@ export class Session {
         this.cancelStandby=undefined;
         this.attendedSocket=socket;
         this.ticket=m.ticket!;
+        next.onImageFallback=prior.onImageFallback;
         this.relay=next;
         this.channel=undefined;
         this.bindChannel(next);
@@ -824,6 +825,7 @@ export class Session {
         this.bindChannel(link);
       } else throw Error("Unexpected reply");
     }, failed,this.ticket,this.attendedSocket);
+    link.onImageFallback=()=>{this.motion=this.vp9=false;this.trace.note("VP9 decode failed · requested fresh still image")};
     this.relay = link;
     if (this.host || resume) this.relayTimer = window.setTimeout(() => failed("Relay handshake timed out.",resume), resume ? 12000 : 20000);
     link.connect();

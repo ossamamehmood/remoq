@@ -46,13 +46,14 @@ jobs:
           xvfb-run -a python3 tests/input-readback.py ../../target/debug/remoq-input
           ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
           STARTUP=editor ROUTE=none MEASURE_WS=check node tests/public.cjs
+          FAIL_DECODER=1 STARTUP=scroll ROUTE=none node tests/public.cjs
           ROOM_RECOVERY=direct ROUTE=direct node tests/public.cjs
           CHECK_MOTION=1 ROOM_RECOVERY=offline STARTUP=scroll ROUTE=none MEASURE_WS=check node tests/public.cjs
           ROOM_RECOVERY=drop STARTUP=caret ROUTE=none MEASURE_WS=check node tests/public.cjs
           ROUTE=none MEASURE_WS=check node tests/public.cjs
           xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
   continuity:
-    if: contains(github.event.head_commit.message, '[soak-hour]')
+    if: contains(github.event.head_commit.message, '[soak-hour]') || contains(github.event.head_commit.message, '[soak-20]')
     runs-on: ubuntu-latest
     timeout-minutes: 80
     defaults:
@@ -76,4 +77,4 @@ jobs:
           node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
-          SOAK_MINUTES=60 ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
+          SOAK_MINUTES=${{ contains(github.event.head_commit.message, '[soak-hour]') && '60' || '20' }} ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs

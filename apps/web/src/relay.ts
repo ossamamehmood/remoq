@@ -47,6 +47,11 @@ export class Relay {
   private motionEncoder = new MotionEncoder();
   private motionDecoder = new MotionDecoder();
   private motionFrames=0;
+  private resetImage=false;
+  private waitingForImage=false;
+  private refreshDeadline?:number;
+  private imageFallback=false;
+  onImageFallback?:()=>void;
   private drained?:()=>void;
   private displayHz = 120;
   private flightWindow() {
@@ -139,6 +144,7 @@ export class Relay {
     if (this.economical) values.push("Low data · unchanged images skipped");
     values.push(this.encryptedSent+" B encrypted sent",this.encryptedReceived+" B encrypted received");
     if(this.frames)values.push((this.processingMs/this.frames).toFixed(1)+(this.host?" ms average encode":" ms average decode and submit"));
+    if(this.imageFallback) values.push("Motion decoder unavailable · still-image updates");
     if(this.motionFrames) values.push(this.motionFrames+(this.vp9?" VP9":" VP8")+" motion frames");
     this.motionFrames=0;
     this.processingMs=0;
@@ -249,12 +255,31 @@ export class Relay {
     }
     if (plain[0] === 0 && plain.length <= 8193) {
       const value = text.decode(plain.subarray(1));
+      // Only negotiated, authenticated VP9 peers understand the repair
+      // exchange. It changes the video codec, never the control grant.
+      if(this.readyState==="open" && this.patches && this.vp9){
+        if(this.host && this.motion && value==='{"kind":"repair-image"}'){
+          this.resetImage=true;
+          this.wake?.();
+          return;
+        }
+        if(!this.host && this.waitingForImage && value==='{"kind":"image-reset"}'){
+          this.waitingForImage=false;
+          this.hasBase=false;
+          return;
+        }
+      }
       if (this.readyState !== "open") this.message(value);
       else if (value) this.onmessage?.call(this as unknown as RTCDataChannel, new MessageEvent("message",{data:value}));
       return;
     }
     if (plain[0] !== 1 || this.host || !this.stream) throw Error();
     if(this.retired)return;
+    if(this.waitingForImage){
+      this.skipped++;
+      this.enqueue(Uint8Array.of(1,1),4);
+      return;
+    }
     // Decrypt in order, but never hold up heartbeats and state behind JPEG decode.
     // Incremental updates depend on every prior region. Keep these ordered
     // and bounded separately from the latest-only full-screen decoder.
@@ -301,8 +326,27 @@ export class Relay {
       const paint = this.compactUpdates && plain[1] === 1;
       if (paint && !this.hasBase) throw Error("Missing reference");
       const video=this.motion && (plain[1]===2 || plain[1]===3);
-      const bitmap=paint ? undefined : video ? await this.motionDecoder.decode(plain.subarray(1),this.vp9)
-        : await this.decode(plain.subarray(region ? 6 : 1));
+      let bitmap:VideoFrame|ImageBitmap|undefined;
+      if(video){
+        try{bitmap=await this.motionDecoder.decode(plain.subarray(1),this.vp9)}
+        catch(error){
+          if(!this.vp9 || !this.patches || !this.adaptive || this.readyState!=="open")throw error;
+          // All pending patches reference the failed picture. Acknowledge
+          // them as skipped so a full flight window cannot deadlock repair.
+          const lost=count+this.ackCount+this.changes.length;
+          this.pendingImage=undefined;
+          this.changes.length=this.ackCount=0;
+          this.skipped+=lost;
+          this.motionDecoder.close();
+          this.motion=false;
+          this.waitingForImage=this.imageFallback=true;
+          this.onImageFallback?.();
+          this.enqueue(Uint8Array.of(lost,lost),4);
+          this.send('{"kind":"repair-image"}');
+          this.refreshDeadline=window.setTimeout(()=>this.fail("Image refresh timed out.",true),8000);
+          break;
+        }
+      }else if(!paint) bitmap=await this.decode(plain.subarray(region ? 6 : 1));
       if(video) this.motionFrames++;
       try {
         if (this.retired || this.socket?.readyState !== WebSocket.OPEN) return;
@@ -333,7 +377,11 @@ export class Relay {
         else if(this.writer){
           // Submit the decoded image directly. Waiting here keeps at most
           // one pending image while input and heartbeats continue to drain.
-          const frame=new VideoFrame(this.patches ? this.canvas : bitmap!,{timestamp:Math.round(performance.now()*1000)});
+          // Keep the canvas reference for subsequent patches. A decoded
+          // motion frame is already complete, so avoid reading it back from
+          // the canvas and converting it a second time for presentation.
+          const source=video && bitmap ? bitmap : this.patches ? this.canvas : bitmap!;
+          const frame=new VideoFrame(source,{timestamp:Math.round(performance.now()*1000)});
           try{await this.writer.write(frame)}
           finally{frame.close()}
         }else if(!this.patches && bitmap){
@@ -347,6 +395,7 @@ export class Relay {
         }
         if(this.socket?.readyState!==WebSocket.OPEN)return;
         if(!omit)this.lastSubmit=performance.now();
+        clearTimeout(this.refreshDeadline);
         this.processingMs+=performance.now()-started;
         this.frames++;
         this.traffic += plain.length;
@@ -490,6 +539,15 @@ export class Relay {
       if (done) return this.fail("Relay video ended.");
       try {
         if (!permitted() || generation !== epoch()) { this.motionEncoder.reset(); base = previous = undefined; continue; }
+        if(this.resetImage){
+          // This is a frame boundary. Older packets have already been queued.
+          this.motion=false;
+          this.motionEncoder.close();
+          this.imageFallback=true;
+          this.resetImage=false;
+          base=previous=undefined;
+          this.send('{"kind":"image-reset"}');
+        }
         const now = performance.now();
         this.readCount++;
         const still = now - this.lastVideo > 350;
@@ -610,6 +668,7 @@ export class Relay {
     this.wake?.();
     this.secret = "";
     clearInterval(this.heartbeat);
+    clearTimeout(this.refreshDeadline);
     this.drained?.();
     this.motionEncoder.close();
     this.motionDecoder.close();
