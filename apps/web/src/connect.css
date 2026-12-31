@@ -420,7 +420,7 @@ html[data-panel] .connect form {
 .connect .device-list details{flex-basis:100%;font-size:14px}
 .connect .device-list select{margin-left:8px;background:#202628;color:inherit;padding:7px;border-radius:7px}
 .connect .device-list summary{cursor:pointer;color:#bbc6c7}
-.connect .device-list button:first-of-type{background:var(--lime);color:#132112}
+.connect .device-list > div > button:first-of-type{background:var(--lime);color:#132112}
 .connect .bar{gap:7px;padding:10px;background:#161c1ef7;border-color:#3a4544}
 .connect .bar button{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;background:#283133;color:#f0f5f4}
 .connect .bar button svg{width:17px;height:17px}
@@ -428,3 +428,12 @@ html[data-panel] .connect form {
 .connect .bar .stop{background:#49282c;color:#ffc5bd}
 .connect .bar button:disabled{opacity:.55}
 .connect .instruction{overflow-wrap:anywhere}
+.connect .device-list small{color:#afbdbb;font:13px/1.5 system-ui;letter-spacing:normal;text-transform:none}
+.connect .device-list h4{margin-bottom:8px;font-size:18px}
+.connect .device-list > div{margin-block:12px;gap:9px}
+.connect .device-list > div > strong{font-size:17px;line-height:1.3}
+.connect .device-list button{border-radius:9px;gap:6px}
+.connect .device-list .clear-history{background:transparent;color:#e4aca9;font-size:13px}
+.connect .device-list .clear-history:hover{background:#47282c}
+.connect .device-list summary{padding:5px 0}
+.connect .device-list img{display:block}

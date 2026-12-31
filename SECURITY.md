@@ -43,3 +43,9 @@ An approved public desktop session can retry across a network outage without a f
 Use matching clients. Remote keyboard requires a live control grant and a host that supports acknowledgments. The client holds unconfirmed events in process memory. It retries them only within the same authenticated session. Pause discards outstanding work and reports uncertainty. Disconnect ends the grant. A reload or process crash loses the queue. Confirm the focused application before resuming or resending any text, especially commands. The native adapter confirms that an input call succeeded. Only the destination application can confirm its final contents.
 
 Paste text explicitly into **Remote keyboard**, inspect it and press **Send**. No automatic cross-device clipboard sync is enabled. Line breaks can submit forms. Tab may change focus. System shortcuts and some browser shortcuts remain local. Exported statistics contain local timestamps, build, transport generation and performance readings. Keep exports private.
+
+### Development session controls
+
+Optional recent-device thumbnails persist as JPEG data in the viewer profile's local storage, accessible to scripts on that origin. They are not separately encrypted or uploaded by this feature. Remove a preview or forget the device on shared machines. Device styles are labels and confer no trust.
+
+Human calls negotiate an empty audio transceiver on the direct route. The microphone is acquired only after local participation in a call. The desktop panel requires audio-only permission and confirmation. Provider calls are separate and must be ended in the selected provider tab. Mouse priority is a convenience, not a security boundary. Use Pause or Disconnect to prevent further input. Never rely on a self-reported AI role for access control.

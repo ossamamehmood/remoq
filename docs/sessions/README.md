@@ -15,9 +15,9 @@ PeerJS Cloud introduces public devices. Discovery, STUN and peers can learn netw
 
 ## Browser agents and recent desktops
 
-Use the **desktop app on the controlled computer**. Give the agent the URL of a matching static viewer and the nine-digit ID. Its environment must support WebRTC, site storage, browser interaction and keyboard events on the video. The agent selects AI Agent and supplies a name. Confirm the request separately and grant only the required permissions. This is a browser interface, with no access to the agent’s private account. A browser-only host shares video without operating-system control.
+Use the **desktop app on the controlled computer**. Give the agent the URL of a matching static viewer and the nine-digit ID. Its environment must support direct WebRTC or the configured encrypted fallback, site storage, browser interaction and keyboard events on the video. The agent selects AI Agent and supplies a name. Confirm the request separately and grant only the required permissions. This is a browser interface, with no access to the agent’s private account. A browser-only host shares video without operating-system control.
 
-Names are self-reported. Recent desktops remembers successful sessions on this profile, including the public device key, name when supplied, ID, role and time. The browser also remembers your guest display name within the tab. Select **Request** to request fresh approval. **Check availability** queries the directory once, without background polling. Hosts can limit visibility to favorites. No previews or video are stored in Recents. **Forget** removes the saved identity pin, so verify the device independently before trusting a different key.
+Names are self-reported. Recent devices remembers successful sessions on this profile, including the public device key, name when supplied, ID, role and time. The browser also remembers your guest display name within the tab. Select **Reconnect** to request fresh approval. **Check availability** queries the directory once, without background polling. Hosts can limit visibility to favorites. By default no preview is stored. See the local preview option below. **Forget** removes the saved identity pin, so verify the device independently before trusting a different key.
 
 Public IDs follow the signing key stored in this profile. Clearing storage or using Advanced → Reset my ID replaces it. Keep only one Connect tab open per profile.
 
@@ -85,3 +85,13 @@ For a first trial, open a blank editor on a disposable desktop and ask a browser
 ## Verification
 
 [Session tests](../../.github/workflows/sessions.yml) use a private broker, two browser contexts, synthetic video and a simulated companion. [Packaging checks](../../.github/workflows/ci.yml) exercise the installed Windows controls, packaged Mac and Linux panels with simulated signaling, and a real Linux companion denial path. They do not establish named-agent support, performance under WAN conditions or OS input accuracy on a particular desktop.
+
+## Session controls in development builds
+
+Use matching desktop and viewer builds. Approve only a known caller. Any guest can choose their own display name and role.
+
+* **Agent priority**. On an approved desktop in AI Agent mode, moving the host pointer or holding a mouse button takes priority over guest input. Video stays visible. In-flight keyboard work may be interrupted. Read the destination text before continuing. The adapter checks pointer state before input and polls every 50 ms. It restores guest control after 1.25 seconds without observed activity. Very brief clicks between samples, pointer warps and simulated input may be misclassified. This does not stop an agent's reasoning or external actions.
+* **Pause** hides the screen and stops control until explicit resume. **Disconnect** ends the grant. Use Ctrl+Shift+X or Command+Shift+X in the desktop app. Use Pause before handling private information.
+* **Text** sends a message to the other Remoq viewer. Humans can reply. The latest message is shown. On the native host, Text pauses sharing and opens the panel. A message in the viewer is not a new prompt in a cloud chat. For provider chat, select the conversation in [Remoq Voice](../../apps/voice/README.md).
+* **Call** in Human mode uses a direct WebRTC audio track. The host rings and the guest can accept or decline. Both must allow microphone access. Hang up, pause, recovery and disconnect stop audio. Voice is unavailable on the restricted WebSocket route. In Agent mode Call pauses sharing and shows how to request voice in the selected provider tab. Provider availability varies.
+* **Save preview** on a live viewer saves a small JPEG of the remote screen to this profile. Only save with permission. Never save sensitive screens. Under Recent devices, choose **Device details** to change the label, switch between computer, laptop or mobile frames or remove the image. Portrait previews default to mobile. You can reconnect without a preview. Forget removes the local card and its key pin.

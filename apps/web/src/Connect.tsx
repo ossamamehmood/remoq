@@ -625,7 +625,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               </p>
               {managed && devices.length>0 && <section className="device-list">
                 <h4>Recent devices</h4>
-                <small>Names are self-reported. Every request needs approval. Previews are saved only when you choose Save preview on this device.</small>
+                <small>Verify the name before approving. Previews are optional and stay on this device.</small>
                 {!auto && devices.some(d=>!d.blocked) && <button type="button" onClick={refreshDevices} disabled={checkingDevices || !mine.id}>
                   {checkingDevices ? "Checking…" : "Check availability"}
                 </button>}
@@ -636,7 +636,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                     </div>
                   </div>}
                   {!d.blocked && <strong>{d.alias || d.name || "Remote desktop"}</strong>}
-                  {d.last && <small>{d.role} session · {new Date(d.last).toLocaleString()}</small>}
+                  {d.last && <small>{d.role} session · {new Date(d.last).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}</small>}
                   {!d.blocked && checkedDevices && (available.get(d.id)===d.key?<span className="present">● Available at last check</span>:<span>Status private or offline</span>)}
                   <button type="button" disabled={d.blocked || !mine.id || updating} onClick={()=>{
                     setAddress(d.id);
@@ -657,7 +657,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
                     }}/>
                   </label></details>}
                 </div>)}
-                <button type="button" onClick={()=>save(contacts().filter(item=>item.blocked))}>Clear history and saved keys</button>
+                <button className="clear-history" type="button" onClick={()=>{
+                  if(window.confirm("Remove all recent devices, saved previews and identity keys? Blocked devices stay blocked."))save(contacts().filter(item=>item.blocked));
+                }}>Clear history and saved keys</button>
               </section>}
             </form>
             <div className="hostbox">

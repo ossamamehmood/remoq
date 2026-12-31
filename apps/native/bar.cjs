@@ -1,6 +1,6 @@
 let paused = false;
 window.remoq.status((s) => {
-  paused = s.paused;
+  paused = !!s.paused;
   document.querySelector("#identity").textContent =
     (s.role
       ? (s.recovering ? "Reconnecting" : s.paused ? "Paused" : s.local ? "Your mouse" : s.control ? "Control" : "Viewing") + " · "

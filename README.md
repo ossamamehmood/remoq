@@ -4,6 +4,8 @@
 
 See the [input and relay test report](docs/HARDENING-1.20.md) for work after 1.20.0, measured limits and instructions for reproducing the tests. These changes require matching development builds.
 
+See the [Muse baseline and retest plan](Remoq-Real-World-Agent-Benchmark.md) for typing, pointer takeover, motion and recovery checks.
+
 **Remote desktop for people and browser agents.** Host from your computer and invite a guest by ID. You decide when they can see the screen and when they can control it.
 
 [Connect by ID](https://remoq.vercel.app/#connect) · [Download the desktop app](https://remoq.vercel.app/#downloads) · [Read the session guide](docs/sessions/README.md)
@@ -14,7 +16,7 @@ See the [input and relay test report](docs/HARDENING-1.20.md) for work after 1.2
 
 ## Connect by ID
 
-Copy **Your ID** and keep Connect open. Paste the nine digits on the other device and click **Connect**. The host verifies and approves each request. Names and roles are self-reported. Recent desktops saves keys locally and never stores screen previews.
+Copy **Your ID** and keep Connect open. Paste the nine digits on the other device and click **Connect**. The host verifies and approves each request. Names and roles are self-reported. Recent devices keeps identity keys locally. Matching development builds add optional saved previews, device styles and Reconnect. See the [session controls guide](docs/sessions/README.md#session-controls-in-development-builds).
 
 PeerJS Cloud handles discovery. Google and Cloudflare STUN help establish a direct WebRTC path. Direct video and input stay off Vercel. If the guest has no local ICE candidates, the updated desktop app and official viewer can use an encrypted room through Vercel. When Connect shows **Direct only**, both networks must permit direct WebRTC.
 
