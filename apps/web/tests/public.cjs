@@ -195,6 +195,7 @@ const assert = require("node:assert/strict");
           window.captures++;
           if(window.testCapture)return window.testCapture();
           const c = document.createElement("canvas");
+          if(variant==="scroll")window.scrollFixture=c;
           c.width = bench ? 1440 : hd ? 1920 : 800;
           c.height = bench ? 810 : portrait ? 1280 : hd ? 1080 : 450;
           const ctx = c.getContext("2d", {
@@ -618,6 +619,27 @@ const assert = require("node:assert/strict");
         if(process.env.MEASURE_HTTP==="check" || process.env.MEASURE_WS==="check"){
           assert.ok(motion>1000 && motion<150000);
           assert.ok(bytes<motion/4);
+        }
+        if(process.env.STARTUP==="scroll" && process.env.CHECK_MOTION){
+          // Compare the remote text strokes with the actual synthetic source.
+          const reference=await h.evaluate(()=>{
+            const pixels=window.scrollFixture.getContext("2d").getImageData(45,52,650,360).data;
+            const bright=[];
+            for(let i=0;i<pixels.length;i+=4)if(pixels[i]>215)bright.push([i,pixels[i]]);
+            return bright;
+          });
+          assert.ok(reference.length>1000);
+          const error=await g.evaluate(reference=>{
+            const canvas=document.createElement("canvas");
+            canvas.width=800;
+            canvas.height=450;
+            const ctx=canvas.getContext("2d");
+            ctx.drawImage(document.querySelector("video"),0,0,800,450);
+            const pixels=ctx.getImageData(45,52,650,360).data;
+            return reference.reduce((sum,[i,value])=>sum+Math.abs(pixels[i]-value),0)/reference.length;
+          },reference);
+          console.log("Still text mean absolute red-channel error out of 255",error);
+          assert.ok(error<30,"Still text did not recover after scrolling");
         }
         const start=performance.now();
         await g.locator("video").click();

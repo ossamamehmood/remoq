@@ -9,6 +9,8 @@ on:
       - apps/web/src/agent-call.ts
       - apps/web/src/session.ts
       - apps/web/src/delivery.ts
+      - apps/web/api/attended.js
+      - apps/web/src/relay.ts
       - apps/native/main.cjs
       - apps/native/bar.cjs
       - .github/workflows/windows-typing.yml

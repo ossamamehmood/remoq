@@ -502,7 +502,7 @@ export class Relay {
     let base: Uint32Array | undefined;
     let baseWidth = 0;
     let fit = 1;
-    let unchangedSince=0, refined=false;
+    let unchangedSince=0, refined=false, motionDirty=false;
     let previous: Uint8Array | undefined;
     // The processor retains only the newest frame. Pace the image path alone,
     // never input, stop, authentication or feedback records.
@@ -594,6 +594,18 @@ export class Relay {
                   scale=full;
                   continue;
                 }
+                // Even a full-size motion frame may have lost text detail.
+                // Replace it once with a still, within the same byte budget.
+                if(light && motionDirty && !refined && now-unchangedSince>=300){
+                  refined=true;
+                  const limit=Math.min(42000,this.pacing.motionBitrate/4);
+                  blob=await encode(0.88);
+                  if(blob.size>limit && compact)blob=await encode(0.68);
+                  if(blob.size<=limit){
+                    this.motionEncoder.reset();
+                    break;
+                  }
+                }
                 this.pacing.record(now,0);
                 continue capture;
               }
@@ -676,6 +688,8 @@ export class Relay {
         }
         if (same) continue;
         if (permitted() && generation === epoch() && this.readyState === "open") {
+          if(paint && (paint[0]===2 || paint[0]===3))motionDirty=true;
+          else if(!paint && !region)motionDirty=false;
           base = pixels;
           baseWidth = canvas.width;
           previous = data;

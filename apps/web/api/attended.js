@@ -113,7 +113,10 @@ hub.on("connection",s=>{
         return send(s,{listening:s.id});
       }
       const peer=s.partner, session=s.session;
-      if(!peer||peer.readyState!==1||!session)return end();
+      if(!peer||!session)return end();
+      // A final in-flight packet must not replace a peer close with 1008.
+      // The close handler forwards explicit disconnect or transport recovery.
+      if(peer.readyState!==1)return;
       if(!binary){
         if(data.length>100)return end();
         const {action,flow}=JSON.parse(data);
