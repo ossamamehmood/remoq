@@ -82,5 +82,7 @@ exports.measure=async (guest,host)=>{
   console.log(JSON.stringify({...result,codec:after.codec,reason:after.reason,
     encodedFPS:encoded/32,captureFPS:(after.input-before.input)/32,
     encodeMs:1000*(after.seconds-before.seconds)/encoded,kbps:(after.bytes-before.bytes)/4000}));
+  if(process.env.RD_CODEC)assert.equal(after.codec,"video/"+process.env.RD_CODEC);
   assert.ok(result.unique>0);
+  assert.ok(result.worstGapMs<1000,"Viewer stopped for at least one second");
 };

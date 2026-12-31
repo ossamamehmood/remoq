@@ -508,6 +508,8 @@ export class Session {
     if(this.closed || !this.directBackup || !this.resumeKey || !this.canBackUp()) return false;
     this.directBackup=false;
     this.switchingRoom=true;
+    this.replacementTrack?.stop();
+    this.replacementTrack=undefined;
     clearTimeout(this.monitorTimer);
     clearTimeout(this.recoveryTimer);
     this.recoveryTimer=undefined;
@@ -1186,6 +1188,7 @@ export class Session {
   }
   private forwarded = 0;
   private monitorTimer?: number;
+  private replacementTrack?: MediaStreamTrack;
   private monitorVideo(pc: RTCPeerConnection) {
     const track = this.output;
     const sender = pc.getSenders().find(s => s.track === track);
@@ -1227,9 +1230,23 @@ export class Session {
       this.recoveryTimer ??= window.setTimeout(() => this.end("Video recovery timed out."), 15000);
       // Reattach only the existing permission-filtered track. The native
       // input bridge remains suspended until the viewer confirms fresh video.
-      await sender.replaceTrack(null);
-      if (this.closed || this.pc !== pc || track.readyState !== "live") return;
-      await sender.replaceTrack(track);
+      // Reusing a stalled sender's exact track can leave frames stuck even
+      // after reattachment. Clone the filtered output, never the capture.
+      const replacement=track.clone();
+      replacement.contentHint=track.contentHint;
+      try{
+        await sender.replaceTrack(replacement);
+      }catch(error){
+        replacement.stop();
+        throw error;
+      }
+      if (this.closed || this.pc !== pc || track.readyState !== "live"){
+        replacement.stop();
+        return;
+      }
+      replacement.enabled=!this.paused;
+      this.replacementTrack?.stop();
+      this.replacementTrack=replacement;
       if (this.paused && this.state.recovering) this.sync();
     };
     const tick = () => {
@@ -1761,6 +1778,7 @@ export class Session {
       clearTimeout(this.requestTimer);
     }
     if (this.output) this.output.enabled = !this.paused;
+    if (this.replacementTrack) this.replacementTrack.enabled = !this.paused;
     this.state.stream
       ?.getVideoTracks()
       .forEach((t) => (t.enabled = !this.paused));
@@ -1812,6 +1830,7 @@ export class Session {
     window.removeEventListener("online",this.online);
     this.resumeKey = this.resumeRoom = "";
     this.relay?.close(this.host ? this.state.status === "request" ? 4102 : 4100 : 4101);
+    this.replacementTrack?.stop();
     this.output?.stop();
     this.state.stream?.getTracks().forEach((t) => t.stop());
     this.channel?.close();

@@ -19,6 +19,17 @@ const assert = require("node:assert/strict");
     assert.ok(!process.env.ROOM_ORIGIN);
     assert.equal(process.env.ROOM_RECOVERY,"direct");
     await require("./direct-bench.cjs").mount(h,benchDir);
+    if(process.env.RD_CODEC)await g.addInitScript(codec=>{
+      const add=RTCPeerConnection.prototype.addTransceiver;
+      RTCPeerConnection.prototype.addTransceiver=function(kind,...args){
+        const t=add.call(this,kind,...args);
+        if(kind==="video"){
+          const caps=RTCRtpReceiver.getCapabilities("video").codecs;
+          t.setCodecPreferences(caps.filter(c=>c.mimeType==="video/"+codec || c.mimeType==="video/rtx"));
+        }
+        return t;
+      };
+    },process.env.RD_CODEC);
     await h.addInitScript(({hint,codec})=>{
       const add=RTCPeerConnection.prototype.addTrack;
       RTCPeerConnection.prototype.addTrack=function(track,...streams){
