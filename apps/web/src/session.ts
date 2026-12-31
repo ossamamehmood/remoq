@@ -1042,6 +1042,7 @@ export class Session {
     }
   }
   private output?: MediaStreamTrack;
+  private videoSample?:{id:string;at:number;bytes:number;frames:number};
   // Expose only aggregate measurements. Never forward addresses or candidate IDs.
   async measurements() {
     const extra:string[]=[];
@@ -1071,6 +1072,27 @@ export class Session {
         if(Number.isFinite(item.packetsLost))values.push(item.packetsLost+" packets lost");
         if(Number.isFinite(item.framesDropped))values.push(item.framesDropped+" dropped frames");
         const count=this.host?item.framesEncoded:item.framesDecoded;
+        const codec=report.get(item.codecId)?.mimeType;
+        if(typeof codec==="string")values.push(codec);
+        const bytes=this.host?item.bytesSent:item.bytesReceived;
+        const at=item.timestamp;
+        if([at,bytes,count].every(Number.isFinite)){
+          const prior=this.videoSample;
+          if(prior && prior.id===item.id && at>prior.at && bytes>=prior.bytes && count>=prior.frames){
+            const ms=at-prior.at;
+            values.push(Math.round((bytes-prior.bytes)*8/ms)+" kbps video payload",
+              ((count-prior.frames)*1000/ms).toFixed(1)+(this.host?" fps encoded":" fps decoded"));
+          }
+          this.videoSample={id:item.id,at,bytes,frames:count};
+        }
+        if(this.host){
+          const rate=report.get(item.mediaSourceId)?.framesPerSecond;
+          if(Number.isFinite(rate))values.push(rate.toFixed(1)+" fps captured");
+        }else{
+          if(Number.isFinite(item.freezeCount))values.push(item.freezeCount+" WebRTC freezes");
+          if(Number.isFinite(item.totalFreezesDuration))
+            values.push(Math.round(item.totalFreezesDuration*1000)+" ms frozen in total");
+        }
         const seconds=this.host?item.totalEncodeTime:item.totalDecodeTime;
         if(count>0&&Number.isFinite(seconds))values.push((1000*seconds/count).toFixed(1)+(this.host?" ms average encode":" ms average decode"));
         if (item.frameWidth && item.frameHeight)
@@ -1169,6 +1191,7 @@ export class Session {
     const sender = pc.getSenders().find(s => s.track === track);
     if (!track || !sender) return;
     let baseline: number | undefined;
+    let encodedBefore: number | undefined;
     let last = this.forwarded;
     let stalled = 0;
     const sample = async () => {
@@ -1180,13 +1203,20 @@ export class Session {
       }
       const stats = await sender.getStats();
       let frames: number | undefined;
+      let encoded: number | undefined;
       stats.forEach(s => {
         if (s.type === "media-source" && s.kind === "video") frames = s.frames;
+        if (s.type === "outbound-rtp" && s.kind === "video" && Number.isFinite(s.framesEncoded))
+          encoded=(encoded??0)+s.framesEncoded;
       });
       // A static desktop or a paused capture is not a stalled encoder.
       const moving = this.forwarded - last >= 5;
       last = this.forwarded;
-      stalled = moving && frames !== undefined && frames === baseline ? stalled + 1 : 0;
+      // A browser can leave media-source counters unchanged across reports.
+      // Never detach the approved track while its encoder is making progress.
+      const progressing=encoded!==undefined && encodedBefore!==undefined && encoded>encodedBefore;
+      encodedBefore=encoded;
+      stalled = moving && !progressing && frames !== undefined && frames === baseline ? stalled + 1 : 0;
       baseline = frames;
       if (stalled < 2 || this.closed || this.paused || this.state.recovering ||
           pc !== this.pc || pc.connectionState !== "connected") return;

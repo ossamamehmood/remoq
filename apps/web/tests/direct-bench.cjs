@@ -36,6 +36,8 @@ exports.measure=async (guest,host)=>{
     }
   });
   const before=await inspect();
+  const checkpoints=[];
+  const timer=setInterval(()=>void inspect().then(s=>checkpoints.push(s)).catch(()=>{}),3000);
   const result=await guest.evaluate(async()=>{
     const v=document.querySelector("video");
     const canvas=document.createElement("canvas");
@@ -72,7 +74,10 @@ exports.measure=async (guest,host)=>{
     return {sizes:[...sizes],invalid,unique:times.length,fps:times.length/32,
       freezes:gaps.filter(x=>x>200).length,worstGapMs:Math.max(...gaps)};
   });
+  clearInterval(timer);
   const after=await inspect();
+  if(!before || !after || result.freezes>0)console.log("Checkpoints",JSON.stringify(checkpoints));
+  assert.ok(before && after,"WebRTC outbound video disappeared during measurement");
   const encoded=after.frames-before.frames;
   console.log(JSON.stringify({...result,codec:after.codec,reason:after.reason,
     encodedFPS:encoded/32,captureFPS:(after.input-before.input)/32,
