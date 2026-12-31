@@ -325,7 +325,16 @@ let host, guest, editor;
           if(value.length>=expected.length)break;
           await wait(100);
         }
-        assert.equal(await read(),expected,label);
+        const finalValue=await read();
+        if(finalValue!==expected){
+          console.log("Editor length",finalValue.length,"expected",expected.length);
+          await diagnostics();
+          for(const page of [g,h]){
+            const status=await page.getByRole("status").allTextContents();
+            console.log("Session state",status.map(s=>s.replace(/\d{9}/g,"[ID]")));
+          }
+        }
+        assert.equal(finalValue,expected,label);
       };
       let expected=await read();
       const rows=sample.split("\n");
