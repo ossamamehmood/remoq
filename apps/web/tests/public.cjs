@@ -13,6 +13,20 @@ const assert = require("node:assert/strict");
     Element.prototype.requestFullscreen = undefined;
   });
   const mode = process.env.ROUTE;
+  const benchDir=process.env.RD_BENCH;
+  if(benchDir){
+    assert.equal(mode,"direct");
+    assert.ok(!process.env.ROOM_ORIGIN);
+    assert.equal(process.env.ROOM_RECOVERY,"direct");
+    await require("./direct-bench.cjs").mount(h,benchDir);
+    if(process.env.RD_HINT)await h.addInitScript(hint=>{
+      const add=RTCPeerConnection.prototype.addTrack;
+      RTCPeerConnection.prototype.addTrack=function(track,...streams){
+        if(track.kind==="video")track.contentHint=hint;
+        return add.call(this,track,...streams);
+      };
+    },process.env.RD_HINT);
+  }
   let relays = 0, wsBytes = 0;
   const mixed=process.env.HTTP_ONLY==="guest";
   const httpOnly=mixed || process.env.HTTP_ONLY==="1";
@@ -147,6 +161,7 @@ const assert = require("node:assert/strict");
           window.requestRate = options.video.frameRate;
           window.requestSurface = options.video.displaySurface;
           window.captures++;
+          if(window.testCapture)return window.testCapture();
           const c = document.createElement("canvas");
           c.width = bench ? 1440 : hd ? 1920 : 800;
           c.height = bench ? 810 : portrait ? 1280 : hd ? 1080 : 450;
@@ -239,6 +254,7 @@ const assert = require("node:assert/strict");
         mirror: process.env.MIRROR,
       },
     );
+    if(benchDir)await h.addInitScript({content:"window.testCapture="+require("./direct-bench.cjs").capture.toString()});
     const url = (process.env.ROOM_ORIGIN || "http://127.0.0.1:5194")+"/#connect";
     async function load(p) {
       await p.goto(url);
@@ -299,6 +315,12 @@ const assert = require("node:assert/strict");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth > 0,
       );
+      if(benchDir){
+        assert.ok(await g.evaluate(()=>window.liveChannel?.readyState==="open" && !window.roomOpened));
+        await require("./direct-bench.cjs").measure(g);
+        await click(g,"Disconnect");
+        return;
+      }
       await g.waitForFunction(() => {
         const v = document.querySelector("video");
         if (!v || (window.profile?v.videoWidth < 1:v.videoWidth!==800)) return false;
