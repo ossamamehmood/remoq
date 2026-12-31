@@ -45,6 +45,9 @@ jobs:
           node tests/delivery.mjs
           node tests/typing-latency.mjs
           xvfb-run -a python3 tests/input-readback.py ../../target/debug/remoq-input
+          xvfb-run -a python3 tests/mouse-priority.py ../../target/debug/remoq-input
+          PRIORITY_TEST=1 ROUTE=none node tests/public.cjs
+          node tests/voice.cjs
           ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
           STARTUP=editor ROUTE=none MEASURE_WS=check node tests/public.cjs
           FAIL_DECODER=1 STARTUP=scroll ROUTE=none node tests/public.cjs

@@ -167,7 +167,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         None
     };
-    let mut expected = e.location().ok();
+    let mut expected = if pointer.is_some() {
+        Some(e.location()?)
+    } else {
+        None
+    };
+    // A posted Quartz move can be observed after move_mouse returns.
+    // Match only recently dispatched destinations, never a blanket grace interval.
+    let mut pending_moves = std::collections::VecDeque::<(std::time::Instant, (i32, i32))>::new();
+    let mut releasing: Option<(std::time::Instant, u8)> = None;
     let mut local: Option<std::time::Instant> = None;
     let mut buttons = Vec::new();
     let mut keys = Vec::new();
@@ -185,7 +193,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let injected = u8::from(buttons.contains(&Button::Left))
                 | u8::from(buttons.contains(&Button::Middle)) << 1
                 | u8::from(buttons.contains(&Button::Right)) << 2;
-            if expected.is_some_and(|p| p != now) || mask & !injected != 0 {
+            let mut moved = expected.is_some_and(|p| p != now);
+            if cfg!(target_os = "macos") && moved {
+                if let Some(index) = pending_moves.iter().position(|(time, p)| {
+                    time.elapsed().as_millis() < 120
+                        && p.0.abs_diff(now.0) <= 1
+                        && p.1.abs_diff(now.1) <= 1
+                }) {
+                    pending_moves.drain(..=index);
+                    moved = false;
+                }
+            }
+            let mut extra = mask & !injected;
+            if let Some((time, bit)) = releasing {
+                if time.elapsed().as_millis() < 80 && extra & bit != 0 {
+                    extra &= !bit
+                } else {
+                    releasing = None
+                }
+            }
+            if moved || extra != 0 {
+                pending_moves.clear();
                 if local.is_none() {
                     for b in buttons.drain(..) {
                         e.button(b, Direction::Release)?
@@ -266,7 +294,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     continue;
                 };
                 e.move_mouse(x, y, Coordinate::Abs)?;
-                if pointer.is_some() {
+                if pointer.is_some() && cfg!(target_os = "macos") {
+                    if pending_moves.len() >= 32 {
+                        pending_moves.pop_front();
+                    }
+                    pending_moves.push_back((std::time::Instant::now(), (x, y)));
+                } else if pointer.is_some() {
                     expected = Some(e.location()?)
                 }
                 if v["op"] == "button" {
@@ -283,6 +316,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     } else if buttons.contains(&b) {
                         e.button(b, Direction::Release)?;
+                        if cfg!(target_os = "macos") {
+                            releasing = Some((
+                                std::time::Instant::now(),
+                                match b {
+                                    Button::Left => 1,
+                                    Button::Middle => 2,
+                                    _ => 4,
+                                },
+                            ));
+                        }
                         buttons.retain(|x| *x != b)
                     }
                 } else if v["op"] == "wheel" {

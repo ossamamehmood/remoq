@@ -26,6 +26,8 @@ export class MotionEncoder {
   private disabled = false;
   private retryAt=0;
   private misses=0;
+  private skippedSince=0;
+  skipped=false;
 
   reset() { this.key = true; }
   close() {
@@ -34,6 +36,7 @@ export class MotionEncoder {
     this.complete?.();
   }
   async encode(canvas:OffscreenCanvas, bitrate=160000, vp9=false) {
+    this.skipped=false;
     if (this.disabled || performance.now()<this.retryAt) return;
     const {width,height}=canvas;
     try {
@@ -81,7 +84,14 @@ export class MotionEncoder {
             // A realtime encoder can drop its only queued frame. Flush settles
             // even then. An older flush must never complete a later request.
             void encoder.flush().then(()=>{
-              if(this.complete===pending)pending();
+              if(this.complete===pending){
+                // The encoder intentionally dropped a delta for rate control.
+                // No output means the decoder still has the correct reference.
+                const now=performance.now();
+                this.skippedSince ||= now;
+                this.skipped=!this.key && now-this.skippedSince<160;
+                pending();
+              }
             },()=>{
               if(this.complete===pending)this.close();
             });
@@ -89,7 +99,10 @@ export class MotionEncoder {
           catch(e) {clearTimeout(timer); reject(e);}
         });
         if(result)this.misses=0;
-        this.key=!result;
+        if(!this.skipped){
+          this.skippedSince=0;
+          this.key=!result;
+        }
         return result;
       } finally { frame.close(); }
     } catch { this.close(); }

@@ -97,6 +97,11 @@ const assert = require("node:assert/strict");
       });
     }
     if(process.env.VOICE_TEST)for(const page of [h,g])await page.addInitScript(()=>{
+      const replace=RTCRtpSender.prototype.replaceTrack;
+      RTCRtpSender.prototype.replaceTrack=function(track){
+        if(track?.kind==="audio")window.testAudioSender=this;
+        return replace.call(this,track);
+      };
       const audio=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia=async config=>{
         const stream=await audio(config);
@@ -161,7 +166,7 @@ const assert = require("node:assert/strict");
           window.remoq = {
             name: "Test host",
             checkUpdate: async () => "",
-            action() {},
+            action(fn) {window.hostAction=fn;return ()=>{window.hostAction=null}},
             prepare(v) {
               window.control = v.control;
               return 144;
@@ -316,6 +321,18 @@ const assert = require("node:assert/strict");
     assert.equal(await g.getByLabel("Connection ID", { exact: true }).inputValue(), "");
     const click = (p, name) =>
       p.getByRole("button", { name, exact: true }).click();
+    async function checkHistory(){
+        await g.locator(".device-art img").waitFor();
+        await g.waitForFunction(()=>document.querySelector(".device-art img")?.naturalWidth>0);
+        await g.getByRole("button",{name:"Reconnect "+host}).waitFor();
+        await g.locator(".device-list summary").click();
+        await g.locator(".device-list select").selectOption("Laptop");
+        await g.locator(".device-frame.Laptop").waitFor();
+        await click(g,"Remove preview");
+        assert.equal(await g.locator(".device-art img").count(),0);
+        await click(g,"Forget");
+        assert.equal(await g.locator(".device-frame").count(),0);
+    }
     for (const role of ["Human", "AI Agent"]) {
       await click(g, role);
       await g
@@ -363,7 +380,11 @@ const assert = require("node:assert/strict");
         await click(g,"Decline call");
         await click(h,"Call");
         await click(g,"Accept call");
-        for(const p of [h,g])await p.getByText(/Voice connected/).waitFor();
+        for(const p of [h,g]){
+          await p.getByText(/Voice connected/).waitFor();
+          await p.waitForFunction(async()=>Array.from((await window.testAudioSender.getStats()).values())
+            .some(r=>r.type==="outbound-rtp" && r.kind==="audio" && r.packetsSent>2));
+        }
         await click(h,"Pause");
         for(const p of [h,g])await p.waitForFunction(()=>window.testMic.readyState==="ended");
         await click(h,"Resume");
@@ -377,16 +398,38 @@ const assert = require("node:assert/strict");
         await click(g,"Save preview");
         await g.getByText(/Preview saved on this device/).waitFor();
         await click(g,"Disconnect");
-        await g.locator(".device-art img").waitFor();
-        assert.ok(await g.locator(".device-art img").evaluate(img=>img.naturalWidth>0));
-        await g.locator(".device-list summary").click();
-        await g.locator(".device-list select").selectOption("Laptop");
-        await g.locator(".device-frame.Laptop").waitFor();
-        await click(g,"Remove preview");
-        assert.equal(await g.locator(".device-art img").count(),0);
-        await click(g,"Forget");
-        assert.equal(await g.locator(".device-frame").count(),0);
+        await checkHistory();
         console.log("Direct voice consent, pause teardown, chat, preview, device and forget passed");
+        return;
+      }
+      if(process.env.PRIORITY_TEST){
+        await g.getByLabel("Remote keyboard").waitFor();
+        await h.evaluate(()=>window.hostAction("local"));
+        await g.getByText(/Host is using the mouse/).waitFor();
+        const before=await h.evaluate(()=>window.actions.length);
+        await g.locator("video").click();
+        await g.keyboard.type("blocked");
+        assert.equal(await h.evaluate(()=>window.actions.length),before);
+        await click(h,"Pause");
+        await h.evaluate(()=>window.hostAction("idle"));
+        await g.getByText("Host paused sharing.").waitFor();
+        await click(h,"Resume");
+        await g.getByLabel("Remote keyboard").fill("resumed");
+        await click(g,"Send");
+        await h.waitForFunction(()=>window.received==="resumed");
+        await click(h,"Call");
+        await h.getByText(/Sharing paused · Agent voice/).waitFor();
+        await click(h,"Write a message");
+        await h.getByPlaceholder("Type or use system dictation").fill("test task");
+        await click(h,"Send message");
+        await g.getByText("test task",{exact:true}).waitFor();
+        await click(h,"Resume");
+        await g.getByLabel("Remote keyboard").waitFor();
+        await click(g,"Save preview");
+        await g.getByText(/Preview saved on this device/).waitFor();
+        await click(g,"Disconnect");
+        await checkHistory();
+        console.log("Mouse priority, manual pause, agent messaging, preview and forget passed");
         return;
       }
       if(benchDir){

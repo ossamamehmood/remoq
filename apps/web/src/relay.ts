@@ -609,6 +609,7 @@ export class Relay {
               if (this.motion && w*h > width*height*0.25) {
                 paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
                 if (paint) { this.motionFrames++; break; }
+                if (this.motionEncoder.skipped) continue capture;
               }
               if (w*h < width*height*0.75) {
                 if (crop.width!==w) crop.width=w;
