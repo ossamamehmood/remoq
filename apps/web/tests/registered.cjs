@@ -265,7 +265,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
         if (process.env.FORCE_RELAY)
           await g.getByLabel("Use compatibility relay first").check();
       }
-      if (role === "AI Agent") await click(g, "Request " + original);
+      if (role === "AI Agent") await click(g, "Reconnect " + original);
       else await click(g, "Connect");
       await h.getByText(role + " requests access").waitFor();
       if (!process.env.DIRECT && !process.env.NO_PAIR)
@@ -480,10 +480,12 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       );
     }
     await click(g, "Favorite " + original);
+    await g.locator(".device-list summary").click();
     const alias = g.getByLabel("Local alias for " + original);
     await alias.fill("My computer");
     await alias.blur();
     await g.reload();
+    await g.locator(".device-list summary").click();
     await alias.waitFor();
     assert.equal(await alias.inputValue(), "My computer");
     assert.equal(
@@ -499,7 +501,7 @@ const url = process.env.TEST_WEB || "http://127.0.0.1:5194/#connect";
       const before = await h.evaluate(() => window.captures);
       await click(h, "Start invitation");
       await h.getByText("Private invitation").waitFor();
-      await click(g, "Request " + original);
+      await click(g, "Reconnect " + original);
       await h.getByText("Human requests access").waitFor();
       await click(h, "Deny");
       await g.getByLabel("Connection ID").waitFor();
