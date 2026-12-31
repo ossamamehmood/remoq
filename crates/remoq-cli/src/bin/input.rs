@@ -60,7 +60,7 @@ fn modifiers(
     Ok(())
 }
 
-fn insert(e: &mut Enigo, text: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn validate_text(text: &str) -> Result<(), Box<dyn std::error::Error>> {
     if text.is_empty()
         || text.chars().count() > 32
         || text
@@ -69,6 +69,11 @@ fn insert(e: &mut Enigo, text: &str) -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("invalid text".into());
     }
+    Ok(())
+}
+
+fn insert(e: &mut Enigo, text: &str) -> Result<(), Box<dyn std::error::Error>> {
+    validate_text(text)?;
     for c in text.chars() {
         match c {
             '\n' => e.key(Key::Return, Direction::Click)?,
@@ -150,6 +155,113 @@ impl Pointer {
     }
 }
 
+// Remote keyboard submissions only. Never request document contents or use the
+// clipboard. A timed-out insertion may already have applied, so never retry it.
+#[cfg(windows)]
+mod notepad {
+    use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+
+    #[derive(Default)]
+    pub(super) struct Target {
+        field: HWND,
+        caret: Option<u32>,
+    }
+
+    fn class(hwnd: HWND) -> String {
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        String::from_utf16_lossy(&buf[..n as usize])
+    }
+
+    fn focus() -> Option<(HWND, HWND)> {
+        let mut info: GUITHREADINFO = unsafe { std::mem::zeroed() };
+        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        if unsafe { GetGUIThreadInfo(0, &mut info) } == 0
+            || info.hwndFocus.is_null()
+            || info.hwndActive != unsafe { GetForegroundWindow() }
+        {
+            return None;
+        }
+        Some((info.hwndActive, info.hwndFocus))
+    }
+
+    fn send(field: HWND, msg: u32, w: usize, l: isize) -> Option<()> {
+        let mut result = 0;
+        let ok = unsafe {
+            SendMessageTimeoutW(
+                field,
+                msg,
+                w,
+                l,
+                SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
+                750,
+                &mut result,
+            )
+        };
+        (ok != 0).then_some(())
+    }
+
+    fn selection(field: HWND) -> Option<(u32, u32)> {
+        let (mut start, mut end) = (u32::MAX, u32::MAX);
+        send(
+            field,
+            0xb0,
+            (&mut start as *mut u32) as usize,
+            (&mut end as *mut u32) as isize,
+        )?;
+        (start <= end && end != u32::MAX).then_some((start, end))
+    }
+
+    impl Target {
+        // Some(false) uses regular keyboard delivery in other applications.
+        // None cancels the send and requests a manual resume.
+        pub(super) fn insert(&mut self, text: &str, first: bool) -> Option<bool> {
+            let (parent, field) = focus()?;
+            if first {
+                self.field = field;
+                self.caret = None;
+            }
+            if field != self.field {
+                return None;
+            }
+            if class(parent) != "Notepad" {
+                return Some(false);
+            }
+            let classic = match class(field).as_str() {
+                "Edit" => true,
+                "RichEditD2DPT" | "RichEditD2D" => false,
+                _ => return Some(false),
+            };
+            let style = unsafe { GetWindowLongW(field, GWL_STYLE) };
+            if style & (ES_PASSWORD | ES_READONLY) != 0 || style & ES_MULTILINE == 0 {
+                return None;
+            }
+            let (start, end) = selection(field)?;
+            if self
+                .caret
+                .is_some_and(|expected| start != expected || end != expected)
+            {
+                return None;
+            }
+            let normalized = text.replace('\n', if classic { "\r\n" } else { "\r" });
+            let mut units: Vec<u16> = normalized.encode_utf16().collect();
+            let expected = start.checked_add(units.len() as u32)?;
+            units.push(0);
+            if focus()? != (parent, field) {
+                return None;
+            }
+            // EM_REPLACESEL with undo enabled. Windows marshals this system
+            // message to the focused control, preserving Unicode and newlines.
+            send(field, 0xc2, 1, units.as_ptr() as isize)?;
+            if selection(field)? != (expected, expected) || focus()? != (parent, field) {
+                return None;
+            }
+            self.caret = Some(expected);
+            Some(true)
+        }
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() != Some("--attended")
         || std::env::var_os("WAYLAND_DISPLAY").is_some()
@@ -179,6 +291,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut local: Option<std::time::Instant> = None;
     let mut buttons = Vec::new();
     let mut keys = Vec::new();
+    let mut next_offset = None;
+    #[cfg(windows)]
+    let mut destination = notepad::Target::default();
     let mut input = io::stdin().lock();
     println!("ready");
     io::stdout().flush()?;
@@ -242,6 +357,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
         }
+        // Recovery resets held keys, but a confirmed text prefix remains valid.
+        if v["op"] == "key" || v["op"] == "button" {
+            next_offset = None;
+        }
         match v["op"].as_str() {
             Some("reset") => {
                 for b in buttons.drain(..) {
@@ -253,7 +372,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Some("text") => {
                 modifiers(&mut e, &mut keys, 0)?;
-                insert(&mut e, v["text"].as_str().unwrap_or(""))?;
+                let text = v["text"].as_str().unwrap_or("");
+                validate_text(text)?;
+                if let (Some(offset), Some(id)) = (v["offset"].as_u64(), v["receipt"].as_u64()) {
+                    let count = text.chars().count() as u64;
+                    let valid =
+                        offset <= 32768 - count && (offset == 0 || next_offset == Some(offset));
+                    #[cfg(windows)]
+                    let handled = if valid {
+                        destination.insert(text, offset == 0)
+                    } else {
+                        None
+                    };
+                    #[cfg(not(windows))]
+                    let handled = valid.then_some(false);
+                    let Some(handled) = handled else {
+                        next_offset = None;
+                        println!("interrupted {id}");
+                        io::stdout().flush()?;
+                        continue;
+                    };
+                    if !handled {
+                        insert(&mut e, text)?
+                    }
+                    next_offset = Some(offset + count);
+                } else {
+                    next_offset = None;
+                    insert(&mut e, text)?;
+                }
             }
             Some("key") => {
                 let Some(k) = key(v["key"].as_str().unwrap_or("")) else {

@@ -19,7 +19,7 @@ declare global {
       dictate: () => Promise<string>;
       prepare: (value: object) => Promise<boolean | number> | void;
       sharing: () => Promise<boolean>;
-      inject?: (value:object)=>Promise<boolean|"local">;
+      inject?: (value:object)=>Promise<boolean|"local"|"interrupted">;
       input: (value: object) => void;
       guestMessage?:(message:string)=>void;
       callState?: (state:VoiceState, available:boolean)=>void;
@@ -1188,6 +1188,11 @@ export class Session {
       if(seq>this.applied){
         const result=await window.remoq?.inject?.(event);
         if(result==="local")return;
+        if(result==="interrupted"){
+          if(!this.paused && !this.closed && this.state.status==="live")this.pause();
+          this.update({message:"Text interrupted. Check the focused app and its contents before resuming."});
+          return;
+        }
         if(!result)return this.end("Host rejected keyboard input.");
         this.applied=seq;
         this.relay?.inputActivity();
@@ -1215,6 +1220,9 @@ export class Session {
       this.channel?.readyState !== "open"
     )
       return;
+    // Untracked pointer events could otherwise move the caret between chunks.
+    if(this.delivery.busy && (op==="move" || op==="wheel" ||
+        (op==="button" && (event as {down?:boolean}).down)))return;
     if (this.channel.bufferedAmount > 32768) {
       this.end("Connection too slow for live input.");
       return;

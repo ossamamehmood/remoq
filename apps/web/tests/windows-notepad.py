@@ -39,7 +39,7 @@ def check(sample):
     started = time.monotonic()
     for i in range(0,len(sample),32):
         active()
-        event = dict(op="text",text=sample[i:i+32],receipt=i+1)
+        event = dict(op="text",text=sample[i:i+32],offset=i,receipt=i+1)
         adapter.stdin.write(json.dumps(event,ensure_ascii=False)+"\n")
         adapter.stdin.flush()
         assert adapter.stdout.readline().strip() == str(i+1)
@@ -79,6 +79,23 @@ try:
         check((fixture*10)[:638])
     check(("v1.20.0 encrypted — repeated words and punctuation! 1234567890 "*20)[:638])
     check((fixture*60)[:5000])
+    def chunk(offset, text, expected):
+        active()
+        adapter.stdin.write(json.dumps(dict(op="text",text=text,offset=offset,receipt=11))+"\n")
+        adapter.stdin.flush()
+        assert adapter.stdout.readline().strip()==expected
+    check("a"*32)
+    chunk(32,"b"*32,"11")
+    chunk(32,"b"*32,"interrupted 11")
+    assert read()=="a"*32+"b"*32
+    check("abc")
+    user.SendMessageW(field, 0xb1, 0, 0)
+    chunk(3,"wrong place","interrupted 11")
+    assert read()=="abc"
+    user.SendMessageW(field, 0xb1, 1, 2)
+    chunk(0,"X","11")
+    assert read()=="aXc"
+    print("Duplicate continuation, caret shift and selection replacement passed")
 finally:
     if adapter:
         adapter.stdin.close()

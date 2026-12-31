@@ -20,7 +20,7 @@ assert.deepEqual(sent.map(x=>x.seq),[1,2,3,4,3,4]);
 queue.ack(3);
 queue.ack(3);
 queue.ack(4);
-assert.deepEqual(notice.at(-1),["Host accepted 105 / 105 characters.",false]);
+assert.deepEqual(notice.at(-1),["Host input adapter received 105 / 105 characters. Check the text in the app.",false]);
 assert.equal(queue.failure(),"");
 assert.ok(queue.text("stop on pause"));
 queue.resume(4,true);

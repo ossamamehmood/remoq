@@ -675,7 +675,7 @@ const assert = require("node:assert/strict");
             console.log("Recovery to field ms",Math.round(performance.now()-start));
           }
           await expect(expected);
-          await g.getByText("Host accepted "+Array.from(value).length+" / "+Array.from(value).length+" characters.",{exact:true}).waitFor();
+          await g.getByText("Host input adapter received "+Array.from(value).length+" / "+Array.from(value).length+" characters. Check the text in the app.",{exact:true}).waitFor();
           console.log("Exact host adapter readback",Array.from(value).length);
         }
         if(process.env.SOAK_MINUTES || process.env.CHECK_RENEW)await g.evaluate(()=>{

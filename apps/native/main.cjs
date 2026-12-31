@@ -125,6 +125,7 @@ async function inputProcess(a) {
       sendStatus(a);
       notify(line);
     }
+    if(/^interrupted [0-9]+$/.test(line))a.receipts.get(Number(line.slice(12)))?.("interrupted");
     if(/^skipped [0-9]+$/.test(line))a.receipts.get(Number(line.slice(8)))?.("local");
     if (/^[0-9]+$/.test(line)) a.receipts.get(Number(line))?.(true);
   });
@@ -315,6 +316,7 @@ function relay(e, v, tracked=false) {
   const line = JSON.stringify({
     op, receipt,
     text:op==="text"?v.text:undefined,
+    offset:op==="text" && Number.isSafeInteger(v.offset) && v.offset>=0 && v.offset<32768 ? v.offset : undefined,
     mods:op==="key"?v.mods:undefined,
     key: v.key,
     glyph: op === "key" && typeof v.glyph === "string" && Array.from(v.glyph).length === 1 ? v.glyph : undefined,

@@ -352,12 +352,12 @@ let host, guest, editor;
         await g.getByLabel("Remote keyboard").fill(value);
         await button(g,"Send");
         if(value.length===5000){
-          await g.getByText(/^Host accepted [1-9][0-9]* \/ 5000 characters/).waitFor();
+          await g.getByText(/^Sending [1-9][0-9]* \/ 5000 characters/).waitFor();
           await g.evaluate(()=>window.testRoom.close(4003));
         }
         expected+=value;
         await check(expected,"Remote keyboard");
-        await g.getByText("Host accepted "+value.length+" / "+value.length+" characters.",{exact:true}).waitFor();
+        await g.getByText("Host input adapter received "+value.length+" / "+value.length+" characters. Check the text in the app.",{exact:true}).waitFor();
       }
     }
     if (process.env.REMOQ_DURATION_TEST === "1") {
