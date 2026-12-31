@@ -1,0 +1,22 @@
+name: Windows Notepad readback
+on:
+  push:
+    branches: [typing-notepad, main]
+    paths:
+      - crates/remoq-cli/src/bin/input.rs
+      - apps/web/tests/windows-notepad.py
+      - .github/workflows/windows-typing.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notepad:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked -p remoq-cli --features enigo --bin remoq-input
+      - run: python apps/web/tests/windows-notepad.py target/debug/remoq-input.exe
