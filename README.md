@@ -1,8 +1,8 @@
 # Remoq
 
-> [Remoq Direct 1.20.0](docs/RELEASE-1.20.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
+> [Remoq Direct 1.21.0](docs/RELEASE-1.21.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
-See the [input and relay test report](docs/HARDENING-1.20.md) for work after 1.20.0, measured limits and instructions for reproducing the tests. These changes require matching development builds.
+See the [input and relay test report](docs/HARDENING-1.20.md) for work after 1.20.0, measured limits and instructions for reproducing the tests. Use matching 1.21.0 clients for these changes.
 
 See the [Muse baseline and retest plan](Remoq-Real-World-Agent-Benchmark.md) for typing, pointer takeover, motion and recovery checks.
 
@@ -16,7 +16,7 @@ See the [Muse baseline and retest plan](Remoq-Real-World-Agent-Benchmark.md) for
 
 ## Connect by ID
 
-Copy **Your ID** and keep Connect open. Paste the nine digits on the other device and click **Connect**. The host verifies and approves each request. Names and roles are self-reported. Recent devices keeps identity keys locally. Matching development builds add optional saved previews, device styles and Reconnect. See the [session controls guide](docs/sessions/README.md#session-controls-in-development-builds).
+Copy **Your ID** and keep Connect open. Paste the nine digits on the other device and click **Connect**. The host verifies and approves each request. Names and roles are self-reported. Recent devices keeps identity keys locally. Version 1.21.0 add optional saved previews, device styles and Reconnect. See the [session controls guide](docs/sessions/README.md#session-controls-in-development-builds).
 
 PeerJS Cloud handles discovery. Google and Cloudflare STUN help establish a direct WebRTC path. Direct video and input stay off Vercel. If the guest has no local ICE candidates, the updated desktop app and official viewer can use an encrypted room through Vercel. When Connect shows **Direct only**, both networks must permit direct WebRTC.
 
@@ -39,14 +39,14 @@ Open **Connection stats** during a session to check video resolution, frame rate
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.20.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.21.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
 | Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Setup-x64.exe) · [Portable](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Windows-x64.zip) | Close the old app and run Setup. For the ZIP, extract everything and launch Remoq.exe. |
 | macOS | [Apple silicon](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-arm64.tar.gz) · [Intel](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-x64.tar.gz) | Open Remoq.app and check Screen Recording and Accessibility. |
 | Linux X11 | [x64 archive](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Linux-x64.tar.gz) | Extract and run `./Remoq`. Wayland is unsupported. |
-| Native agent guest | [Desktop packages](docs/RELEASE-1.20.md) | Requires permission to launch and operate the graphical desktop app and a working network route. Select AI Agent. |
+| Native agent guest | [Desktop packages](docs/RELEASE-1.21.md) | Requires permission to launch and operate the graphical desktop app and a working network route. Select AI Agent. |
 | Browser guest | [Connect](https://remoq.vercel.app/#connect) | Use an interactive Chrome or Edge browser. |
 | Voice | [Chrome and Edge extension](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Voice.zip) | Dictate a draft for the selected chat and confirm before sending. |
 
@@ -77,7 +77,7 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.20.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.21.md) and the [security policy](SECURITY.md).
 
 ## Connect with a nine-digit ID
 
