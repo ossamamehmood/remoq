@@ -922,9 +922,23 @@ export class Session {
     };
     return pc;
   }
+  private preferAgentVideo(video?:RTCRtpTransceiver) {
+    if (!video?.setCodecPreferences || this.state.role!=="AI Agent")return;
+    try {
+      // Use the common 8-bit profile. Leave retransmission and all other
+      // compatible codecs in the offer for older browsers and native hosts.
+      const codecs=RTCRtpReceiver.getCapabilities("video")?.codecs;
+      if(!codecs)return;
+      const preferred=(c:typeof codecs[number])=>c.mimeType.toLowerCase()==="video/vp9" &&
+        (!c.sdpFmtpLine || /(?:^|;)\s*profile-id=0(?:;|$)/.test(c.sdpFmtpLine));
+      if(codecs.some(preferred))video.setCodecPreferences([
+        ...codecs.filter(preferred), ...codecs.filter(c=>!preferred(c))
+      ]);
+    }catch{this.trace.note("Using browser video codec order")}
+  }
   private async prepareOffer() {
     const pc = this.transport();
-    pc.addTransceiver("video", { direction: "recvonly" });
+    this.preferAgentVideo(pc.addTransceiver("video", { direction: "recvonly" }));
     pc.ontrack = (event) => {
       if (Reflect.has(event.receiver, "jitterBufferTarget")) {
         try { event.receiver.jitterBufferTarget = 0; } catch { /* Browser managed */ }
@@ -1401,6 +1415,7 @@ export class Session {
       pc.ondatachannel = (e) => this.bindChannel(e.channel);
       await pc.setRemoteDescription({ type: "offer", sdp: this.offer });
       const sender = pc.addTrack(outbound, new MediaStream([outbound]));
+      this.preferAgentVideo(pc.getTransceivers().find(t=>t.sender===sender));
       await pc.setLocalDescription(await pc.createAnswer());
       // Keep input responsive under load. Let WebRTC control bitrate, resolution
       // and frame pacing. Unsupported sender hints must not abort a session.

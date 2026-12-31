@@ -113,11 +113,11 @@ jobs:
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
           failed=0
-          for hint in text motion VP9 H264 H264 VP9 motion text; do
+          for hint in VP8 default default VP8; do
             echo "Testing $hint"
             case "$hint" in
-              VP9|H264) RD_CODEC=$hint node tests/public.cjs || failed=1 ;;
-              *) RD_HINT=$hint node tests/public.cjs || failed=1 ;;
+              VP8) RD_CODEC=$hint node tests/public.cjs || failed=1 ;;
+              *) node tests/public.cjs || failed=1 ;;
             esac
           done
           exit "$failed"

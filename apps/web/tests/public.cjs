@@ -19,34 +19,22 @@ const assert = require("node:assert/strict");
     assert.ok(!process.env.ROOM_ORIGIN);
     assert.equal(process.env.ROOM_RECOVERY,"direct");
     await require("./direct-bench.cjs").mount(h,benchDir);
-    if(process.env.RD_CODEC)await g.addInitScript(codec=>{
-      const add=RTCPeerConnection.prototype.addTransceiver;
-      RTCPeerConnection.prototype.addTransceiver=function(kind,...args){
-        const t=add.call(this,kind,...args);
-        if(kind==="video"){
-          const caps=RTCRtpReceiver.getCapabilities("video").codecs;
-          t.setCodecPreferences(caps.filter(c=>c.mimeType==="video/"+codec || c.mimeType==="video/rtx"));
-        }
-        return t;
-      };
-    },process.env.RD_CODEC);
-    await h.addInitScript(({hint,codec})=>{
+    for (const page of [g,h])await page.addInitScript(codec=>{
+      // Only explicit comparison runs restrict codecs. The default path
+      // exercises the application's own negotiation with no overrides.
+      if(codec){
+        const original=RTCRtpTransceiver.prototype.setCodecPreferences;
+        RTCRtpTransceiver.prototype.setCodecPreferences=function(caps){
+          return original.call(this,caps.filter(c=>c.mimeType==="video/"+codec || c.mimeType==="video/rtx"));
+        };
+      }
       const add=RTCPeerConnection.prototype.addTrack;
       RTCPeerConnection.prototype.addTrack=function(track,...streams){
-        if(hint && track.kind==="video")track.contentHint=hint;
         const sender=add.call(this,track,...streams);
-        if(track.kind==="video"){
-          window.benchSender=sender;
-          if(codec){
-            const t=this.getTransceivers().find(x=>x.sender===sender);
-            const caps=RTCRtpReceiver.getCapabilities("video").codecs;
-            const rank=c=>Number(c.mimeType==="video/"+codec);
-            t.setCodecPreferences(caps.sort((a,b)=>rank(b)-rank(a)));
-          }
-        }
+        if(track.kind==="video")window.benchSender=sender;
         return sender;
       };
-    },{hint:process.env.RD_HINT,codec:process.env.RD_CODEC});
+    },process.env.RD_CODEC);
   }
   let relays = 0, wsBytes = 0;
   const mixed=process.env.HTTP_ONLY==="guest";
