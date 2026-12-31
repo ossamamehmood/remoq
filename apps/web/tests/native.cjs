@@ -196,7 +196,15 @@ let host, guest, editor;
           await g.getByText(/^Sending [1-9][0-9]* \/ 5000 characters/).waitFor();
           await g.evaluate(()=>window.testRoom.close(4003));
         }
-        await g.getByText("Host input adapter received "+size+" / "+size+" characters. Check the text in the app.",{exact:true}).waitFor();
+        await g.getByText("Host input adapter received "+size+" / "+size+" characters. Check the text in the app.",{exact:true}).waitFor().catch(async error=>{
+          for(const page of [g,h,toolbar]){
+            const body=await page.locator("body").innerText().catch(()=>"closed");
+            console.log("Test session",body.replace(/\d{9}/g,"[id]").slice(0,850));
+          }
+          editor.stdin.write(JSON.stringify(expected+text)+"\n");
+          console.log("Editor on timeout",(await lines.next()).value);
+          throw error;
+        });
         expected+=text;
         editor.stdin.write(JSON.stringify(expected)+"\n");
         const result=(await lines.next()).value;
