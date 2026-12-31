@@ -477,11 +477,11 @@ try {
       pause(cmd === "pause");
       notify(cmd);
     }
-    if(cmd==="call" && active?.role==="Human"){
-      if(active.canCall && !active.paused)notify("call");
+    if(cmd==="call"){
+      if(active?.role==="AI Agent" || (active?.canCall && !active.paused))notify("call");
       return;
     }
-    if (cmd === "message" || cmd==="call") {
+    if (cmd === "message") {
       pause(true);
       notify(cmd);
       win.show();

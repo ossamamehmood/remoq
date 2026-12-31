@@ -437,3 +437,7 @@ html[data-panel] .connect form {
 .connect .device-list .clear-history:hover{background:#47282c}
 .connect .device-list summary{padding:5px 0}
 .connect .device-list img{display:block}
+.connect .bar .agent-call{display:flex;flex:1 0 100%;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:#222e29;border-radius:10px;border:1px solid #49604d}
+.connect .bar .agent-call>svg{color:var(--lime);width:18px}
+.connect .bar .agent-call span{line-height:1.45;flex:1 1 220px}
+.connect .bar .agent-call button:first-of-type{color:#132112;background:var(--lime)}

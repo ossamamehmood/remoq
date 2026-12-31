@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {AgentCall,type CallStatus} from "./agent-call";
 import { Voice, type VoiceState } from "./voice";
 import {canViewMotion,supportsVP9} from "./motion";
 import {Delivery} from "./delivery";
@@ -22,7 +23,7 @@ declare global {
       inject?: (value:object)=>Promise<boolean|"local"|"interrupted">;
       input: (value: object) => void;
       guestMessage?:(message:string)=>void;
-      callState?: (state:VoiceState, available:boolean)=>void;
+      callState?: (state:VoiceState|CallStatus, available:boolean)=>void;
       recovering?: (flag: boolean) => void;
       pause: (paused: boolean) => void;
       end: () => void;
@@ -59,6 +60,7 @@ export type Snapshot = {
   sending?: boolean;
   receipt?: string;
   interruption?: string;
+  agentCall?:CallStatus;
   voice?: VoiceState;
   canCall?: boolean;
   localMouse?: boolean;
@@ -191,6 +193,10 @@ export class Session {
     private forceRelay = false,
     private visible=false,
   ) {
+    this.agentCall=new AgentCall(host,packet=>this.send(packet),agentCall=>{
+      this.update({agentCall});
+      if(host)window.remoq?.callState?.(agentCall,true);
+    });
     this.voice=new Voice(host, action=>this.send({kind:"voice",action}), voice=>{
       this.update({voice});
       if(host)window.remoq?.callState?.(voice,!!this.voiceLine());
@@ -241,12 +247,21 @@ export class Session {
   private attendedSocket?: import("./transport").Connection;
   private directory?:{send:(message:string)=>void;close:()=>void};
   private ticket="";
+  private agentCall:AgentCall;
+  answerAgentCall(action:"reported"|"declined"){
+    if(!this.host && !this.closed && this.state.role==="AI Agent")this.agentCall.respond(action);
+  }
   private voice:Voice;
   private voiceLine(){
     if(this.state.role!=="Human" || this.relay || this.state.recovering || this.closed)return;
     return this.pc?.getTransceivers().find(t=>t.receiver.track.kind==="audio" && t.currentDirection==="sendrecv");
   }
   call(){
+    if(this.state.role==="AI Agent"){
+      if(!this.closed && !this.state.recovering && this.channel?.readyState==="open" &&
+         ["live","paused"].includes(this.state.status))this.agentCall.toggle();
+      return;
+    }
     const line=this.voiceLine();
     if(line && this.state.status==="live")this.voice.toggle(line);
   }
@@ -568,6 +583,7 @@ export class Session {
     if (this.state.recovering && !this.relay && this.resumeKey) this.retry();
   };
   private suspend(reason: string) {
+    this.agentCall.reset();
     this.voice.stop(false);
     this.retiring?.close(); this.retiring=undefined;
     this.cancelStandby?.();
@@ -1559,6 +1575,11 @@ export class Session {
           this.update({instruction:m.text});
           return;
         }
+        if(m.kind==="agent-call"){
+          if(this.state.role==="AI Agent" && !this.state.recovering &&
+             ["live","paused"].includes(this.state.status))this.agentCall.receive(m.id,m.action);
+          return;
+        }
         if(m.kind==="voice"){
           const line=this.voiceLine();
           if(line && this.state.status==="live")this.voice.receive(m.action,line);
@@ -1883,6 +1904,7 @@ export class Session {
     this.sync();
   }
   end(message = "Disconnected.") {
+    this.agentCall.reset();
     this.voice.stop(false);
     const failure=this.delivery.failure();
     this.cancelStandby?.();

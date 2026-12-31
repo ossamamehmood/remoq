@@ -71,6 +71,14 @@ try:
                     break
         time.sleep(.1)
     assert parent and field and read()==""
+    if sys.argv[1]=="--session":
+        print("ready",flush=True)
+        for line in sys.stdin:
+            expected=json.loads(line)
+            time.sleep(.35)
+            actual=read()
+            print(f"expected={len(expected)} read={len(actual)} exact={expected==actual}",flush=True)
+        sys.exit(0)
     adapter=subprocess.Popen([sys.argv[1],"--attended","--agent-priority"],
         stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,encoding="utf-8")
     assert adapter.stdout.readline().strip()=="ready"

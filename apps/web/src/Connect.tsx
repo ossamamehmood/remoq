@@ -193,7 +193,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   });
   const [grant, permission] = useState(false);
   const [draft, compose] = useState("");
-  const [callHelp, showCallHelp]=useState(false);
+
   const [writing, write] = useState(false);
   const [listening, listen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -346,7 +346,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     permission(false);
     showStats(false);
     display([]);
-    showCallHelp(false);
+
     write(false);
     compose("");
     setNotice("");
@@ -419,10 +419,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     () =>
       window.remoq?.action((cmd) => {
         if(cmd==="local" || cmd==="idle")session.current?.localMouse(cmd==="local");
-        if(cmd==="call"){
-          if(state?.role==="Human") session.current?.call();
-          else { if(!paused)session.current?.pause(); showCallHelp(true);write(false); }
-        }
+        if(cmd==="call")session.current?.call();
         if (cmd === "disconnect") session.current?.end();
         if (
           (cmd === "pause" && state?.recovering) ||
@@ -430,9 +427,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
           (cmd === "resume" && paused)
         )
           session.current?.pause();
-        if (cmd === "message"){showCallHelp(false);write(true)}
+        if (cmd === "message"){write(true)}
         if (cmd === "resume") {
-          showCallHelp(false);
+
           write(false);
           setNotice("");
         }
@@ -752,15 +749,15 @@ export default function Connect({ launch }: { launch?: Launch }) {
               </button>
             )}
             {linked && !state.recovering && (host || state.role==="Human") && <>
-              {host && state.role==="AI Agent" && <button onClick={()=>{
-                if(!paused)session.current?.pause();showCallHelp(!callHelp);write(false);
-              }}><Phone/>Call</button>}
+              {host && state.role==="AI Agent" && <button onClick={()=>session.current?.call()}>
+                {["sending","delivered","reported"].includes(state.agentCall||"") ? <><PhoneOff/>End request</>:<><Phone/>Call</>}
+              </button>}
               {state.role==="Human" && (host || (state.voice && state.voice!=="off" && state.voice!=="failed")) &&
                 <button disabled={!state.canCall || paused || state.relayed} title="Voice requires a live direct WebRTC session" onClick={()=>session.current?.call()}>
                   {state.voice==="incoming"?<><Phone/>Accept call</>:!state.voice || ["off","failed"].includes(state.voice)?<><Phone/>Call</>:<><PhoneOff/>Hang up</>}
                 </button>}
               {state.voice==="incoming" && <button onClick={()=>session.current?.hangup()}>Decline call</button>}
-              <button aria-expanded={writing} onClick={()=>{showCallHelp(false);write(!writing)}}><MessageSquare/>Text</button>
+              <button aria-expanded={writing} onClick={()=>{write(!writing)}}><MessageSquare/>Text</button>
             </>}
             {!host && linked && managed && state.peerId && !paused && !state.recovering &&
               <button title="Save a small screen image in local history" onClick={()=>{
@@ -782,6 +779,24 @@ export default function Connect({ launch }: { launch?: Launch }) {
               <X />
               {host && state.status === "request" ? "Decline" : "Disconnect"}
             </button>
+            {linked && state.agentCall && state.agentCall!=="idle" && <div className="agent-call"
+              role={state.agentCall==="incoming"?"alert":"status"} aria-atomic="true">
+              <Phone aria-hidden="true"/>
+              <span>{{
+                sending:"Requesting agent voice…",
+                delivered:"Delivered to the agent viewer. Waiting for the agent to start voice.",
+                incoming:"Incoming call from host. Start voice in your current agent conversation, then confirm here. If you cannot start voice, choose Unavailable.",
+                reported:host?"Agent reports voice started. Audio runs in the provider app.":"Voice reported active. Use your provider to end audio.",
+                unconfirmed:"No delivery confirmation. Check the guest version and connection.",
+                declined:"Voice unavailable or declined. Text is still available.",
+                ended:"Call request ended. Check the provider for any remaining audio."
+              }[state.agentCall]}</span>
+              {!host && state.agentCall==="incoming" && <>
+                <button onClick={()=>session.current?.answerAgentCall("reported")}>I started voice</button>
+                <button onClick={()=>session.current?.answerAgentCall("declined")}>Unavailable</button>
+              </>}
+              {!host && state.agentCall==="reported" && <button onClick={()=>session.current?.call()}>End request</button>}
+            </div>}
           </div>
           {linked && statsOpen && (
             <div className="session-stats" aria-label="Connection measurements" role="group">
@@ -897,11 +912,6 @@ export default function Connect({ launch }: { launch?: Launch }) {
             ringing:"Calling guest…",incoming:"Host requests a voice call. Accept to share your microphone.",
             talking:"Voice connected · microphone active",joining:"Connecting microphone…",failed:"Call stopped. Check microphone and speaker permissions."
           }[state.voice]}</p>}
-          {linked && host && paused && callHelp && <section className="instruction">
-            <strong>Sharing paused · Agent voice</strong>
-            <p>Open the signed-in agent conversation and choose Start voice in Remoq Voice. If the provider has no voice button, use Text and dictate a message here.</p>
-            <button onClick={()=>{showCallHelp(false);write(true)}}>Write a message</button>
-          </section>}
           {linked && !state.recovering && writing && (
             <form
               onSubmit={(e) => {
