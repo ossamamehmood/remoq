@@ -18,5 +18,5 @@ if (/<\/script/i.test(js) || /<\/style/i.test(css))
 const digest = createHash("sha256").update(js).digest("base64");
 await writeFile(
   dir + "/panel.html",
-  `<!doctype html><html lang="en" data-panel="local"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${digest}'; style-src 'unsafe-inline'; media-src blob:; connect-src ${connect}; base-uri 'none'; form-action 'none'"><title>Remoq · Connect</title><style>${css}</style><header><strong>Remoq</strong>Attended sharing</header><main id="root">Opening connection panel…</main><script>${js}</script></html>`,
+  `<!doctype html><html lang="en" data-panel="local"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${digest}'; style-src 'unsafe-inline'; media-src blob:; img-src data:; connect-src ${connect}; base-uri 'none'; form-action 'none'"><title>Remoq · Connect</title><style>${css}</style><header><strong>Remoq</strong>Attended sharing</header><main id="root">Opening connection panel…</main><script>${js}</script></html>`,
 );

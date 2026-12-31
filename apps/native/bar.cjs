@@ -3,16 +3,25 @@ window.remoq.status((s) => {
   paused = s.paused;
   document.querySelector("#identity").textContent =
     (s.role
-      ? (s.recovering ? "Reconnecting" : s.paused ? "Paused" : s.control ? "Control" : "Viewing") + " · "
+      ? (s.recovering ? "Reconnecting" : s.paused ? "Paused" : s.local ? "Your mouse" : s.control ? "Control" : "Viewing") + " · "
       : "") + s.name;
   const button = document.querySelector("#pause");
   if (button) button.disabled = s.recovering && paused;
   document.querySelector("#message").disabled = s.recovering;
-  if (button) button.textContent = paused ? "Resume" : "Pause";
+  button.classList.toggle("held",paused);
+  button.title=button.querySelector("span").textContent=paused?"Resume":"Pause";
+  const call=document.querySelector("#call"), agent=s.role==="AI Agent";
+  call.disabled=s.recovering || (!agent && (!s.canCall || paused));
+  const calling=["ringing","joining","talking"].includes(s.voice);
+  call.classList.toggle("on",calling);
+  call.querySelector("span").textContent=calling?"Hang up":s.voice==="failed"?"Retry call":"Call";
+  call.title=agent?"Pause and open agent call options":!s.canCall?"Voice requires direct WebRTC":s.voice==="failed"?"Check microphone access":s.voice || "Call";
+  const text=document.querySelector("#message");
+  text.classList.toggle("on",!!s.message);
+  text.title=s.message?"Guest · "+s.message:"Pause and write a message";
 });
-document.addEventListener("click", (e) => {
-  if (e.isTrusted && e.target.tagName === "BUTTON")
-    window.remoq.command(
-      e.target.id === "pause" && paused ? "resume" : e.target.id,
-    );
+document.addEventListener("click",e=>{
+  const button=e.target.closest("button");
+  if(e.isTrusted && button && !button.disabled)
+    window.remoq.command(button.id==="pause" && paused?"resume":button.id);
 });

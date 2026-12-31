@@ -2,6 +2,8 @@ import { service } from "./registry";
 export type Device = {
   id: string;
   key: string;
+  preview?:string;
+  shape?:"Computer"|"Laptop"|"Mobile";
   alias?: string;
   name?: string;
   last?: number;
@@ -40,6 +42,8 @@ export function remember(
       id,
       key,
       blocked,
+      preview: blocked ? undefined : known?.preview,
+      shape: blocked ? undefined : known?.shape,
       alias: known?.alias,
       name: blocked ? undefined : name?.replace(/[\p{Cc}\p{Cf}]/gu,"").trim().slice(0,32) || known?.name,
       last: blocked ? undefined : Date.now(),

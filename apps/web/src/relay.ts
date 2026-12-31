@@ -502,6 +502,7 @@ export class Relay {
     let base: Uint32Array | undefined;
     let baseWidth = 0;
     let fit = 1;
+    let unchangedSince=0, refined=false;
     let previous: Uint8Array | undefined;
     // The processor retains only the newest frame. Pace the image path alone,
     // never input, stop, authentication or feedback records.
@@ -567,6 +568,7 @@ export class Relay {
         if (light) scale = Math.min(fit, 1440 / Math.max(frame.displayWidth, frame.displayHeight));
         let blob: Blob;
         let paint: Uint8Array<ArrayBuffer> | undefined;
+        let dense=false;
         for (;;) {
           const width = Math.max(1, Math.round(frame.displayWidth * scale));
           const height = Math.max(1, Math.round(frame.displayHeight * scale));
@@ -582,9 +584,21 @@ export class Relay {
             if (base && baseWidth === width && pixels.length === base.length) {
               region = damage(base,pixels,width);
               if (!region) {
+                unchangedSince ||= now;
+                // After a dense scene the packet limit can leave the desktop
+                // permanently reduced. Probe once per still scene. Discard
+                // expensive probes locally rather than spending relay credit.
+                const full=Math.min(1,1440/Math.max(frame.displayWidth,frame.displayHeight));
+                if(light && !refined && scale<full && now-unchangedSince>=300){
+                  refined=true;
+                  scale=full;
+                  continue;
+                }
                 this.pacing.record(now,0);
                 continue capture;
               }
+              unchangedSince=0;
+              refined=false;
               if (this.compactUpdates) {
                 paint = fills(base,pixels,width,region);
                 if (paint) break;
@@ -605,7 +619,16 @@ export class Relay {
             }
           }
           blob = await encode(region ? 0.82 : light ? 0.68 : still ? 0.9 : 0.76 - 0.24*this.pressure);
+          if(light && this.patches && refined && scale>fit){
+            if(blob.size>Math.min(42000,this.pacing.motionBitrate/4)){
+              this.pacing.record(now,0);
+              continue capture;
+            }
+            fit=scale;
+            this.motionEncoder.reset();
+          }
           if(light && this.vp9 && this.patches && blob.size+(region?5:0)>42000){
+            dense=true;
             // Keep the source grid stable when a dense image narrowly
             // exceeds the wire limit. Try inter-frame coding before reducing
             // the size of all future updates.
@@ -616,9 +639,15 @@ export class Relay {
             }
             blob=await encode(0.38);
           }
-          if (blob.size + (region ? 5 : 0) <= (light ? 42000 : 180000)) break;
+          // A large independent still can use many seconds of credit on
+          // the lowest relay tier. Fit dense motion to its current budget
+          // before sending the reference, then use inter-frame prediction.
+          const constrained=dense && this.motion &&
+            this.pacing.motionBitrate<=56000 && !region;
+          const target=constrained ? this.pacing.motionBitrate/2 : light ? 42000 : 180000;
+          if (blob.size + (region ? 5 : 0) <= target) break;
           if (width <= 1 && height <= 1) throw Error("Frame too large");
-          scale *= Math.sqrt((light ? 38000 : 160000)/blob.size);
+          scale *= Math.sqrt((constrained ? target*0.9 : light ? 38000 : 160000)/blob.size);
           fit = scale;
         }
         if (!paint && !this.patches && blob!.size < (light ? 30000 : 100000)) fit = Math.min(1,fit*1.05);

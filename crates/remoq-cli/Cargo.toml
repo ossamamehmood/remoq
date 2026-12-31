@@ -25,8 +25,11 @@ windows-sys = {version="0.59", features=["Win32_Foundation","Win32_Security_Cryp
 sha2.workspace=true
 hex.workspace=true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = {version="0.13",optional=true}
+
 [features]
-enigo = ["dep:enigo"]
+enigo = ["dep:enigo","dep:x11rb"]
 
 [[bin]]
 name = "remoq-input"

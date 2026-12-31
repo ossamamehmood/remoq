@@ -2,6 +2,7 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 (async () => {
   const b = await chromium.launch({
+    args:process.env.VOICE_TEST?["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]:[],
     executablePath: process.env.CHROME || "/usr/bin/chromium",
   });
   const h = await b.newPage(),
@@ -86,6 +87,23 @@ const assert = require("node:assert/strict");
       };
     });
     if(process.env.PROFILE)await g.addInitScript(()=>{window.profile=true});
+    if(process.env.PAN_LOW_RATE){
+      assert.equal(process.env.STARTUP,"pan");
+      assert.ok(!process.env.ROOM_ORIGIN);
+      await h.routeWebSocket("ws://127.0.0.1:9080/api/attended",socket=>{
+        const server=socket.connectToServer();
+        server.onMessage(message=>socket.send(typeof message==="string" &&
+          /^pace:[0-9]+$/.test(message)?"pace:5":message));
+      });
+    }
+    if(process.env.VOICE_TEST)for(const page of [h,g])await page.addInitScript(()=>{
+      const audio=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia=async config=>{
+        const stream=await audio(config);
+        window.testMic=stream.getAudioTracks()[0];
+        return stream;
+      };
+    });
     for (const p of [h, g]) {
       p.setDefaultTimeout(35000);
       if (process.env.ROOM_RECOVERY) await p.addInitScript(()=>{
@@ -185,6 +203,18 @@ const assert = require("node:assert/strict");
               if (track) window.resets++;
               return replace.call(this, track);
             };
+          let texture;
+          if(variant==="pan"){
+            texture=document.createElement("canvas");
+            texture.width=1024;texture.height=450;
+            const t=texture.getContext("2d");
+            let seed=719;
+            const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>8)/16777216;
+            for(let i=0;i<35000;i++){
+              t.fillStyle="hsl("+Math.floor(360*random())+" 55% "+Math.floor(random()*80+10)+"%)";
+              t.fillRect(random()*1024,random()*450,2+random()*8,2+random()*8);
+            }
+          }
           window.draws = 0;
           const t = setInterval(
             () => {
@@ -225,7 +255,9 @@ const assert = require("node:assert/strict");
                 ctx.fillRect(8,8,20,20);
               }
               ctx.fillStyle = "black";
-              if (variant==="scroll") {
+              if(texture && !window.still){
+                ctx.drawImage(texture,window.draws%220,0,780,410,10,30,780,410);
+              }else if (variant==="scroll") {
                 ctx.fillStyle="#202330";
                 ctx.fillRect(30,30,740,400);
                 ctx.fillStyle="#fafafa";
@@ -239,9 +271,9 @@ const assert = require("node:assert/strict");
               else if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
               else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
             },
-            ["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
+            variant==="pan"?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
           );
-          const stream = (window.synthetic = c.captureStream(["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
+          const stream = (window.synthetic = c.captureStream(variant==="pan"?60:["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
           track.getSettings = () => (
             window.processed++,
@@ -302,7 +334,7 @@ const assert = require("node:assert/strict");
       await h.getByText(role + " requests access").waitFor();
       await h.getByText("Device " + guest, { exact: false }).waitFor();
       assert.equal(await h.evaluate(() => window.captures), 0);
-      if (role === "Human") {
+      if (role === "Human" && !process.env.VOICE_TEST) {
         await click(h, "Deny");
         await g.getByLabel("Connection ID", { exact: true }).waitFor();
         await g.waitForTimeout(1700);
@@ -324,6 +356,39 @@ const assert = require("node:assert/strict");
       await g.waitForFunction(
         () => document.querySelector("video")?.videoWidth > 0,
       );
+      if(process.env.VOICE_TEST){
+        await click(h,"Call");
+        await g.getByText(/Host requests a voice call/).waitFor();
+        for(const p of [h,g])assert.equal(await p.evaluate(()=>!!window.testMic),false);
+        await click(g,"Decline call");
+        await click(h,"Call");
+        await click(g,"Accept call");
+        for(const p of [h,g])await p.getByText(/Voice connected/).waitFor();
+        await click(h,"Pause");
+        for(const p of [h,g])await p.waitForFunction(()=>window.testMic.readyState==="ended");
+        await click(h,"Resume");
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        for(const [from,to] of [[h,g],[g,h]]){
+          await click(from,"Text");
+          await from.getByPlaceholder("Type or use system dictation").fill("hello — test");
+          await click(from,"Send message");
+          await to.getByText("hello — test",{exact:true}).waitFor();
+        }
+        await click(g,"Save preview");
+        await g.getByText(/Preview saved on this device/).waitFor();
+        await click(g,"Disconnect");
+        await g.locator(".device-art img").waitFor();
+        assert.ok(await g.locator(".device-art img").evaluate(img=>img.naturalWidth>0));
+        await g.locator(".device-list summary").click();
+        await g.locator(".device-list select").selectOption("Laptop");
+        await g.locator(".device-frame.Laptop").waitFor();
+        await click(g,"Remove preview");
+        assert.equal(await g.locator(".device-art img").count(),0);
+        await click(g,"Forget");
+        assert.equal(await g.locator(".device-frame").count(),0);
+        console.log("Direct voice consent, pause teardown, chat, preview, device and forget passed");
+        return;
+      }
       if(benchDir){
         assert.ok(await g.evaluate(()=>window.liveChannel?.readyState==="open" && !window.roomOpened));
         await require("./direct-bench.cjs").measure(g,h);
@@ -408,6 +473,14 @@ const assert = require("node:assert/strict");
           return {ages,invalid:window.invalid};
         })));
         await h.evaluate(()=>window.still=true);
+        if(process.env.STARTUP==="pan"){
+          await g.waitForTimeout(6500);
+          const final=await stats();
+          console.log("After motion",final);
+          assert.equal(final.width,1440,"Desktop remained downscaled after motion");
+          assert.equal(final.height,810);
+          return;
+        }
         const samples=[];
         await g.evaluate(()=>{
           const v=document.querySelector("video");

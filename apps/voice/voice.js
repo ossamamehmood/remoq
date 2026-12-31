@@ -11,7 +11,7 @@
  <button class="close" aria-label="Close">×</button><b>Remoq Voice</b><div></div>
  <p>Check your signed-in account and conversation. Browser dictation may send audio to your browser’s speech provider. Pause sharing before dictating.</p>
  <textarea aria-label="Message" maxlength="4000" placeholder="Speak, type or paste a draft"></textarea>
- <button class="mic">Dictate</button><button class="paste">Insert</button><button class="send">Send once</button>
+ <button class="call">Start voice</button><button class="mic">Dictate</button><button class="paste">Insert</button><button class="send">Send once</button>
  <p role="status">Only the selected chat is targeted.</p>`;
   const q = (s) => ui.querySelector(s),
     draft = q("textarea"),
@@ -23,7 +23,7 @@
   let rec = null,
     pending = false;
   function block(flag) {
-    q(".send").disabled = q(".paste").disabled = flag;
+    q(".call").disabled = q(".send").disabled = q(".paste").disabled = flag;
   }
   q(".close").onclick = () => {
     rec?.abort();
@@ -81,6 +81,18 @@
     return els.length === 1 ? els[0] : null;
   };
   const content = (el) => (el.value ?? el.innerText).trim();
+  q(".call").onclick = () => {
+    if(rec || pending)return;
+    const find=()=>location.href===address && document.visibilityState==="visible" &&
+      one(document,'button[aria-label="Start voice mode" i],button[aria-label="Start voice chat" i],button[aria-label="Start voice conversation" i],button[aria-label="Start voice call" i]');
+    const button=find();
+    if(!button || button.disabled || button.getAttribute("aria-disabled")==="true")
+      return status("No unique voice control. Use the provider’s own controls.");
+    if(!confirm("Start a voice conversation in this "+location.hostname+" tab? The provider may use your microphone."))return;
+    if(find()!==button)return status("Chat changed. No call started.");
+    button.click();
+    status("Voice requested. Check the provider for connection and microphone permission.");
+  };
   async function deliver(send) {
     if (rec || pending || !draft.value.trim()) return;
     const text = draft.value.trim(),

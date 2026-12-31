@@ -56,6 +56,7 @@ function notify(action) {
 function stopInput(a) {
   const child = a?.child;
   if (!child) return;
+  clearInterval(a.poll);
   a.child = null;
   child.stdin.end('{"op":"reset"}\n');
   setTimeout(() => {
@@ -79,7 +80,9 @@ function sendStatus(a) {
   if (!a.bar.isDestroyed())
     a.bar.webContents.send("status", {
       name: a.name,
+      local: !!a.local,
       role: a.role,
+      voice:a.voice, canCall:a.canCall, message:a.message,
       paused: a.paused,
       recovering: a.recovering,
       control: !!a.child,
@@ -107,7 +110,8 @@ async function inputProcess(a) {
       : path.resolve(__dirname, "../../target/debug"),
     process.platform === "win32" ? "remoq-input.exe" : "remoq-input",
   );
-  const child = spawn(binary, ["--attended"], {
+  const priority=a.role==="AI Agent";
+  const child = spawn(binary, priority?["--attended","--agent-priority"]:["--attended"], {
     windowsHide: true,
     stdio: ["pipe", "pipe", "ignore"],
   });
@@ -115,6 +119,13 @@ async function inputProcess(a) {
   a.receipts = new Map();
   a.serial = 0;
   require("node:readline").createInterface({input:child.stdout}).on("line",line=>{
+    if(priority && active===a && (line==="local" || line==="idle")){
+      a.local=line==="local";
+      if(a.local)a.pointer?.hide();
+      sendStatus(a);
+      notify(line);
+    }
+    if(/^skipped [0-9]+$/.test(line))a.receipts.get(Number(line.slice(8)))?.("local");
     if (/^[0-9]+$/.test(line)) a.receipts.get(Number(line))?.(true);
   });
   child.once("exit",()=>{for(const reply of a.receipts.values()) reply(false)});
@@ -129,6 +140,12 @@ async function inputProcess(a) {
     const t = setTimeout(() => resolve(false), 6000);
     child.stdout.once("data", (d) => {
       clearTimeout(t);
+      if(priority && active===a && d.toString().trim()==="ready"){
+        a.poll=setInterval(()=>{
+          if(active===a && child.stdin.writable && !child.stdin.writableLength)
+            child.stdin.write('{"op":"poll"}\n');
+        },50);
+      }
       resolve(d.toString().trim() === "ready");
     });
   });
@@ -180,9 +197,9 @@ async function approve(req, callback) {
   const { x, y, width } = display.bounds;
   const bar = secureWindow({
     title: "Remoq session controls",
-    x: x + Math.floor((width - 510) / 2),
+    x: x + Math.floor((width - Math.min(width,640)) / 2),
     y: y + 8,
-    width: 510,
+    width: Math.min(width,640),
     height: 54,
     resizable: false,
     frame: false,
@@ -258,6 +275,7 @@ function relay(e, v, tracked=false) {
     !a.bar.isVisible()
   )
     return;
+  if(a.local)return tracked?"local":undefined;
   if (a.child.stdin.writableLength > 4096)
     return finish(true);
   const { op } = v;
@@ -317,14 +335,25 @@ function relay(e, v, tracked=false) {
 }
 app.whenReady().then(() => {
   const ses = session.defaultSession;
-  ses.setPermissionRequestHandler((wc, p, cb) =>
+  ses.setPermissionRequestHandler((wc, p, cb, details) => {
+    if(p==="media"){
+      const a=active;
+      if(wc!==win?.webContents || wc.getURL()!==url("panel.html") ||
+         !details.isMainFrame || details.mediaTypes?.length!==1 || details.mediaTypes[0]!=="audio" ||
+         (a && (a.role!=="Human" || a.paused || a.recovering || !a.canCall)))return cb(false);
+      const choice=dialog.showMessageBoxSync(a?.bar || win,{
+        type:"question",buttons:["Cancel","Use microphone"],defaultId:0,cancelId:0,
+        message:"Use your microphone for this Remoq voice call?"
+      });
+      return cb(choice===1 && active===a && !a?.paused && !a?.recovering);
+    }
     cb(
       wc === win?.webContents &&
         ["display-capture", "fullscreen", "clipboard-sanitized-write"].includes(
           p,
         ),
-    ),
-  );
+    );
+  });
   ses.setDisplayMediaRequestHandler((req, cb) =>
     approve(req, cb).catch(() => {
       finish(true);
@@ -427,6 +456,17 @@ try {
   });
   ipcMain.on("input", (e,v)=>relay(e,v));
   ipcMain.handle("input-confirmed", (e,v)=>relay(e,v,true));
+  ipcMain.on("call-state",(e,state,available)=>{
+    if(!active || !sender(e,win,"panel.html"))return;
+    active.voice=state;
+    active.canCall=available===true;
+    sendStatus(active);
+  });
+  ipcMain.on("guest-message",(e,message)=>{
+    if(!active || active.role!=="Human" || !sender(e,win,"panel.html"))return;
+    active.message=String(message).slice(0,400);
+    sendStatus(active);
+  });
   ipcMain.on("command", (e, cmd) => {
     if (!sender(e, active?.bar, "toolbar.html")) return;
     if (cmd === "stop") finish(true);
@@ -435,9 +475,13 @@ try {
       pause(cmd === "pause");
       notify(cmd);
     }
-    if (cmd === "message") {
+    if(cmd==="call" && active?.role==="Human"){
+      if(active.canCall && !active.paused)notify("call");
+      return;
+    }
+    if (cmd === "message" || cmd==="call") {
       pause(true);
-      notify("message");
+      notify(cmd);
       win.show();
       win.focus();
     }

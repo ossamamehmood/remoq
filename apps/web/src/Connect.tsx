@@ -4,7 +4,7 @@ import DirectorySetup from "./DirectorySetup";
 import {publicPairing,listenPublic,resetPublicId,availability,register,service,attended,roomReady,allowRelay,selfHosted} from "./registry";
 import React, { useState, useRef, useEffect } from "react";
 import {
-  Monitor,
+  Monitor, Phone, PhoneOff, MessageSquare, Camera, RotateCw, Trash2,
   Bot,
   ArrowUpRight,
   ShieldCheck,
@@ -193,6 +193,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   });
   const [grant, permission] = useState(false);
   const [draft, compose] = useState("");
+  const [callHelp, showCallHelp]=useState(false);
   const [writing, write] = useState(false);
   const [listening, listen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -345,6 +346,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     permission(false);
     showStats(false);
     display([]);
+    showCallHelp(false);
     write(false);
     compose("");
     setNotice("");
@@ -416,6 +418,11 @@ export default function Connect({ launch }: { launch?: Launch }) {
   useEffect(
     () =>
       window.remoq?.action((cmd) => {
+        if(cmd==="local" || cmd==="idle")session.current?.localMouse(cmd==="local");
+        if(cmd==="call"){
+          if(state?.role==="Human") session.current?.call();
+          else { if(!paused)session.current?.pause(); showCallHelp(true);write(false); }
+        }
         if (cmd === "disconnect") session.current?.end();
         if (
           (cmd === "pause" && state?.recovering) ||
@@ -423,13 +430,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
           (cmd === "resume" && paused)
         )
           session.current?.pause();
-        if (cmd === "message") write(true);
+        if (cmd === "message"){showCallHelp(false);write(true)}
         if (cmd === "resume") {
+          showCallHelp(false);
           write(false);
           setNotice("");
         }
       }),
-    [paused,state?.recovering],
+    [paused,state?.recovering,state?.role],
   );
   function detail(label: string, value: string) {
     return (
@@ -616,12 +624,17 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   : "For agents that can operate this browser. The host sees your role and approves the session."}
               </p>
               {managed && devices.length>0 && <section className="device-list">
-                <h4>Recent desktops</h4>
-                <small>Names are self-reported. Every request needs approval. No screen previews are saved.</small>
+                <h4>Recent devices</h4>
+                <small>Names are self-reported. Every request needs approval. Previews are saved only when you choose Save preview on this device.</small>
                 {!auto && devices.some(d=>!d.blocked) && <button type="button" onClick={refreshDevices} disabled={checkingDevices || !mine.id}>
                   {checkingDevices ? "Checking…" : "Check availability"}
                 </button>}
                 {devices.map(d=><div key={d.key}>
+                  {!d.blocked && <div className="device-art">
+                    <div className={"device-frame "+(d.shape||"Computer")}>
+                      {d.preview && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(d.preview) && <img src={d.preview} alt="Locally saved screen preview"/>}
+                    </div>
+                  </div>}
                   {!d.blocked && <strong>{d.alias || d.name || "Remote desktop"}</strong>}
                   {d.last && <small>{d.role} session · {new Date(d.last).toLocaleString()}</small>}
                   {!d.blocked && checkedDevices && (available.get(d.id)===d.key?<span className="present">● Available at last check</span>:<span>Status private or offline</span>)}
@@ -629,15 +642,20 @@ export default function Connect({ launch }: { launch?: Launch }) {
                     setAddress(d.id);
                     if(!name.trim()){setNotice("Enter your display name to join."); displayNameField.current?.focus(); return;}
                     start(false,undefined,d.id);
-                  }}>{d.blocked?"Blocked":"Request"} {d.id}</button>
+                  }}>{!d.blocked && <RotateCw size={15}/>}{d.blocked?"Blocked":"Reconnect"} {d.id}</button>
                   {!d.blocked && <button type="button" aria-pressed={!!d.favorite} aria-label={"Favorite "+d.id} onClick={()=>save(contacts().map(item=>item.key===d.key?{...item,favorite:!item.favorite}:item))}>{d.favorite?"★":"☆"}</button>}
-                  <button type="button" onClick={()=>save(contacts().filter(item=>item.key!==d.key))}>{d.blocked?"Unblock":"Forget"}</button>
-                  {!d.blocked && <label>Local alias
+                  <button type="button" onClick={()=>save(contacts().filter(item=>item.key!==d.key))}><Trash2 size={15}/>{d.blocked?"Unblock":"Forget"}</button>
+                  {!d.blocked && <details><summary>Device details</summary>
+                    <label>Device style<select value={d.shape||"Computer"} onChange={e=>save(contacts().map(item=>item.key===d.key?{...item,shape:e.target.value as Device["shape"]}:item))}>
+                      {["Computer","Laptop","Mobile"].map(style=><option key={style}>{style}</option>)}
+                    </select></label>
+                    {d.preview && <button type="button" onClick={()=>save(contacts().map(item=>item.key===d.key?{...item,preview:undefined}:item))}>Remove preview</button>}
+                  <label>Local alias
                     <input aria-label={"Local alias for "+d.id} defaultValue={d.alias || ""} placeholder="Add a label" maxLength={32} onBlur={e=>{
                       const alias=e.target.value.trim().replace(/[\p{Cc}\p{Cf}]/gu,"");
                       if(alias!==(d.alias||""))save(contacts().map(item=>item.key===d.key?{...item,alias}:item))
                     }}/>
-                  </label>}
+                  </label></details>}
                 </div>)}
                 <button type="button" onClick={()=>save(contacts().filter(item=>item.blocked))}>Clear history and saved keys</button>
               </section>}
@@ -731,6 +749,24 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 {full || expanded ? "Exit full screen" : "Full screen"}
               </button>
             )}
+            {linked && !state.recovering && (host || state.role==="Human") && <>
+              {host && state.role==="AI Agent" && <button onClick={()=>{
+                if(!paused)session.current?.pause();showCallHelp(!callHelp);write(false);
+              }}><Phone/>Call</button>}
+              {state.role==="Human" && (host || (state.voice && state.voice!=="off" && state.voice!=="failed")) &&
+                <button disabled={!state.canCall || paused || state.relayed} title="Voice requires a live direct WebRTC session" onClick={()=>session.current?.call()}>
+                  {state.voice==="incoming"?<><Phone/>Accept call</>:!state.voice || ["off","failed"].includes(state.voice)?<><Phone/>Call</>:<><PhoneOff/>Hang up</>}
+                </button>}
+              {state.voice==="incoming" && <button onClick={()=>session.current?.hangup()}>Decline call</button>}
+              <button aria-expanded={writing} onClick={()=>{showCallHelp(false);write(!writing)}}><MessageSquare/>Text</button>
+            </>}
+            {!host && linked && managed && state.peerId && !paused && !state.recovering &&
+              <button title="Save a small screen image in local history" onClick={()=>{
+                try{if(video.current && session.current?.savePreview(video.current)){
+                  setNotice("Preview saved on this device. Remove it in Recent devices.");return}
+                }catch{ /* local storage unavailable */ }
+                setNotice("Could not save a preview. Check local storage and wait for a live frame.");
+              }}><Camera/>Save preview</button>}
             {host && linked && state.recovering && (
               <button onClick={() => session.current?.pause()}>Keep paused</button>
             )}
@@ -855,10 +891,16 @@ export default function Connect({ launch }: { launch?: Launch }) {
               </div>
             </dialog>
           )}
-          {linked && host && (
-            <button onClick={() => write(!writing)}>Message guest</button>
-          )}
-          {linked && host && writing && (
+          {linked && state.voice && state.voice!=="off" && <p role="status" className="instruction">{{
+            ringing:"Calling guest…",incoming:"Host requests a voice call. Accept to share your microphone.",
+            talking:"Voice connected · microphone active",joining:"Connecting microphone…",failed:"Call stopped. Check microphone and speaker permissions."
+          }[state.voice]}</p>}
+          {linked && host && paused && callHelp && <section className="instruction">
+            <strong>Sharing paused · Agent voice</strong>
+            <p>Open the signed-in agent conversation and choose Start voice in Remoq Voice. If the provider has no voice button, use Text and dictate a message here.</p>
+            <button onClick={()=>{showCallHelp(false);write(true)}}>Write a message</button>
+          </section>}
+          {linked && !state.recovering && writing && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -868,7 +910,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               }}
             >
               <label>
-                Send to the guest viewer
+                Send to the {host?"guest viewer":"host"}
                 <input
                   autoFocus
                   value={draft}
@@ -936,9 +978,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
               </div>
             </form>
           )}
-          {!host && state.instruction && (
+          {linked && state.instruction && (
             <p role="status" className="instruction">
-              Host message · {state.instruction}
+              {host?"Guest":"Host"} message · <bdi>{state.instruction}</bdi>
             </p>
           )}
           {!host && state.liveInput && !paused && !full && (

@@ -34,6 +34,14 @@ const path = require("node:path");
     });
     const click = (s) =>
       page.evaluate((s) => window.ui.querySelector(s).click(), s);
+    await page.evaluate(()=>document.querySelector("form").insertAdjacentHTML("afterend",
+      '<button aria-label="Start voice mode" onclick="window.calls=(window.calls||0)+1">Voice</button>'));
+    page.once("dialog",d=>d.accept());
+    await click(".call");
+    assert.equal(await page.evaluate(()=>window.calls),1);
+    await page.evaluate(()=>document.body.append(document.querySelector('[aria-label="Start voice mode"]').cloneNode(true)));
+    await click(".call");
+    assert.equal(await page.evaluate(()=>window.calls),1);
     await click(".mic");
     await click(".mic");
     assert.equal(

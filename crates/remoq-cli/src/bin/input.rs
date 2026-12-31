@@ -99,6 +99,57 @@ fn insert(e: &mut Enigo, text: &str) -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+// Poll only while an approved agent controls this desktop. A held local
+// button keeps the agent out even when the host is stationary during a drag.
+#[cfg(target_os = "linux")]
+struct Pointer(x11rb::rust_connection::RustConnection, u32);
+#[cfg(target_os = "linux")]
+impl Pointer {
+    fn open() -> Result<Self, Box<dyn std::error::Error>> {
+        use x11rb::connection::Connection;
+        let (conn, n) = x11rb::connect(None)?;
+        let root = conn.setup().roots[n].root;
+        Ok(Self(conn, root))
+    }
+    fn read(&self, _: &Enigo) -> Result<((i32, i32), u8), Box<dyn std::error::Error>> {
+        use x11rb::protocol::xproto::ConnectionExt;
+        let point = self.0.query_pointer(self.1)?.reply()?;
+        Ok((
+            (point.root_x.into(), point.root_y.into()),
+            ((u16::from(point.mask) >> 8) & 7) as u8,
+        ))
+    }
+}
+#[cfg(not(target_os = "linux"))]
+struct Pointer;
+#[cfg(not(target_os = "linux"))]
+impl Pointer {
+    fn open() -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self)
+    }
+    fn read(&self, e: &Enigo) -> Result<((i32, i32), u8), Box<dyn std::error::Error>> {
+        #[cfg(target_os = "windows")]
+        let down = |n: i32| unsafe {
+            windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState([1, 4, 2][n as usize])
+                < 0
+        };
+        #[cfg(target_os = "macos")]
+        let down = |n: i32| {
+            #[link(name = "CoreGraphics", kind = "framework")]
+            unsafe extern "C" {
+                fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+            }
+            unsafe { CGEventSourceButtonState(0, [0, 2, 1][n as usize]) }
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let down = |_: i32| false;
+        Ok((
+            e.location()?,
+            u8::from(down(0)) | u8::from(down(1)) << 1 | u8::from(down(2)) << 2,
+        ))
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() != Some("--attended")
         || std::env::var_os("WAYLAND_DISPLAY").is_some()
@@ -111,6 +162,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     })?;
     let size = e.main_display()?;
+    let pointer = if std::env::args().nth(2).as_deref() == Some("--agent-priority") {
+        Some(Pointer::open()?)
+    } else {
+        None
+    };
+    let mut expected = e.location().ok();
+    let mut local: Option<std::time::Instant> = None;
     let mut buttons = Vec::new();
     let mut keys = Vec::new();
     let mut input = io::stdin().lock();
@@ -122,6 +180,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             break;
         }
         let v: Value = serde_json::from_str(&line)?;
+        if let Some(pointer) = &pointer {
+            let (now, mask) = pointer.read(&e)?;
+            let injected = u8::from(buttons.contains(&Button::Left))
+                | u8::from(buttons.contains(&Button::Middle)) << 1
+                | u8::from(buttons.contains(&Button::Right)) << 2;
+            if expected.is_some_and(|p| p != now) || mask & !injected != 0 {
+                if local.is_none() {
+                    for b in buttons.drain(..) {
+                        e.button(b, Direction::Release)?
+                    }
+                    for k in keys.drain(..) {
+                        e.key(k, Direction::Release)?
+                    }
+                    println!("local");
+                    io::stdout().flush()?;
+                }
+                local = Some(std::time::Instant::now());
+            }
+            expected = Some(now);
+            if let Some(last) = local {
+                if v["op"] == "poll" && last.elapsed() >= std::time::Duration::from_millis(1250) {
+                    println!("idle");
+                    local = None;
+                }
+                if let Some(id) = v["receipt"].as_u64() {
+                    println!("skipped {id}")
+                }
+                io::stdout().flush()?;
+                continue;
+            }
+            if v["op"] == "poll" {
+                continue;
+            }
+        }
         match v["op"].as_str() {
             Some("reset") => {
                 for b in buttons.drain(..) {
@@ -174,6 +266,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     continue;
                 };
                 e.move_mouse(x, y, Coordinate::Abs)?;
+                if pointer.is_some() {
+                    expected = Some(e.location()?)
+                }
                 if v["op"] == "button" {
                     let b = match v["button"].as_u64() {
                         Some(0) => Button::Left,

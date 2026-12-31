@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
+import { Voice, type VoiceState } from "./voice";
 import {canViewMotion,supportsVP9} from "./motion";
 import {Delivery} from "./delivery";
 import {typeGlyph} from "./remote-key";
-import {contacts,remember} from "./devices";
+import {contacts,remember,save} from "./devices";
 import {roomAge,reopenRoom,coordinate,attended,compatibility,publicPairing,allowRelay} from "./registry";
 import { Relay, type Link } from "./relay";
 import { RouteTrace } from "./routes";
@@ -18,8 +19,10 @@ declare global {
       dictate: () => Promise<string>;
       prepare: (value: object) => Promise<boolean | number> | void;
       sharing: () => Promise<boolean>;
-      inject?: (value:object)=>Promise<boolean>;
+      inject?: (value:object)=>Promise<boolean|"local">;
       input: (value: object) => void;
+      guestMessage?:(message:string)=>void;
+      callState?: (state:VoiceState, available:boolean)=>void;
       recovering?: (flag: boolean) => void;
       pause: (paused: boolean) => void;
       end: () => void;
@@ -56,6 +59,9 @@ export type Snapshot = {
   sending?: boolean;
   receipt?: string;
   interruption?: string;
+  voice?: VoiceState;
+  canCall?: boolean;
+  localMouse?: boolean;
   instruction?: string;
 };
 export type Action =
@@ -185,6 +191,10 @@ export class Session {
     private forceRelay = false,
     private visible=false,
   ) {
+    this.voice=new Voice(host, action=>this.send({kind:"voice",action}), voice=>{
+      this.update({voice});
+      if(host)window.remoq?.callState?.(voice,!!this.voiceLine());
+    });
     this.directOnly = !secret && !allowRelay;
     this.config = network(this.directOnly ? undefined : relay);
     if (this.directOnly) this.forceRelay = false;
@@ -231,6 +241,33 @@ export class Session {
   private attendedSocket?: import("./transport").Connection;
   private directory?:{send:(message:string)=>void;close:()=>void};
   private ticket="";
+  private voice:Voice;
+  private voiceLine(){
+    if(this.state.role!=="Human" || this.relay || this.state.recovering || this.closed)return;
+    return this.pc?.getTransceivers().find(t=>t.receiver.track.kind==="audio" && t.currentDirection==="sendrecv");
+  }
+  call(){
+    const line=this.voiceLine();
+    if(line && this.state.status==="live")this.voice.toggle(line);
+  }
+  hangup(){this.voice.stop()}
+  savePreview(video:HTMLVideoElement){
+    if(this.host || this.closed || this.state.status!=="live" || this.state.recovering ||
+       !this.identity || !video.videoWidth || !video.videoHeight || video.readyState<2 ||
+       video.srcObject!==this.state.stream)return false;
+    const list=contacts();
+    const device=list.find(d=>d.key===this.identity && d.id===this.state.peerId && !d.blocked);
+    if(!device)return false;
+    const canvas=document.createElement("canvas");
+    const scale=Math.min(256/video.videoWidth,180/video.videoHeight,1);
+    canvas.width=Math.round(video.videoWidth*scale);
+    canvas.height=Math.round(video.videoHeight*scale);
+    canvas.getContext("2d")!.drawImage(video,0,0,canvas.width,canvas.height);
+    device.shape??=canvas.width<canvas.height?"Mobile":"Computer";
+    device.preview=canvas.toDataURL("image/jpeg",.76);
+    save(list);
+    return true;
+  }
   private identity="";
   private room="";
   block(){
@@ -531,6 +568,7 @@ export class Session {
     if (this.state.recovering && !this.relay && this.resumeKey) this.retry();
   };
   private suspend(reason: string) {
+    this.voice.stop(false);
     this.retiring?.close(); this.retiring=undefined;
     this.cancelStandby?.();
     this.delivery.suspend();
@@ -939,7 +977,9 @@ export class Session {
   private async prepareOffer() {
     const pc = this.transport();
     this.preferAgentVideo(pc.addTransceiver("video", { direction: "recvonly" }));
+    if(this.state.role==="Human")pc.addTransceiver("audio",{direction:"sendrecv"});
     pc.ontrack = (event) => {
+      if(event.track.kind!=="video")return;
       if (Reflect.has(event.receiver, "jitterBufferTarget")) {
         try { event.receiver.jitterBufferTarget = 0; } catch { /* Browser managed */ }
       } else if ("playoutDelayHint" in event.receiver) {
@@ -1140,13 +1180,15 @@ export class Session {
   private receive(seq:number,event:any,epoch:number){
     const channel=this.channel;
     this.injecting=this.injecting.then(async()=>{
-      if(this.closed || this.paused || this.state.recovering || this.epoch!==epoch ||
+      if(this.closed || this.paused || this.state.localMouse || this.state.recovering || this.epoch!==epoch ||
          this.state.status!=="live" || this.channel!==channel || !this.direct)return;
       if(!Number.isSafeInteger(seq)||seq<1||seq>this.applied+1||
          !["key","text","reset"].includes(event.op))return this.end("Invalid keyboard sequence.");
       const begin=performance.now();
       if(seq>this.applied){
-        if(!await window.remoq?.inject?.(event))return this.end("Host rejected keyboard input.");
+        const result=await window.remoq?.inject?.(event);
+        if(result==="local")return;
+        if(!result)return this.end("Host rejected keyboard input.");
         this.applied=seq;
         this.relay?.inputActivity();
       }
@@ -1182,16 +1224,27 @@ export class Session {
   }
   instruct(message: string) {
     if (
-      this.host &&
+      (this.host || this.state.role==="Human") && !this.state.recovering &&
       !this.expired() &&
       this.channel?.readyState === "open" &&
       message.trim()
     )
       this.send({ kind: "instruction", text: message.trim().slice(0, 400) });
   }
+  localMouse(held:boolean){
+    if(!this.host || this.closed || this.state.role!=="AI Agent" || !!this.state.localMouse===held)return;
+    this.update({localMouse:held});
+    if(!this.direct || this.state.recovering || this.state.status!=="live")return;
+    // Retire in-flight events. Sync only after the last injection has settled.
+    this.epoch++;
+    void this.injecting.then(()=>{
+      if(!this.closed && !this.state.recovering && this.state.status==="live")this.sync();
+    });
+  }
   private sync() {
     this.send({
       kind: "state",
+      localMouse:this.state.localMouse,
       applied:this.direct && window.remoq?.inject ? this.applied : undefined,
       control: !!this.token,
       paused: this.paused,
@@ -1414,6 +1467,8 @@ export class Session {
       const pc = this.transport();
       pc.ondatachannel = (e) => this.bindChannel(e.channel);
       await pc.setRemoteDescription({ type: "offer", sdp: this.offer });
+      const audio=pc.getTransceivers().find(t=>t.receiver.track.kind==="audio");
+      if(audio && !agent)audio.direction="sendrecv";
       const sender = pc.addTrack(outbound, new MediaStream([outbound]));
       this.preferAgentVideo(pc.getTransceivers().find(t=>t.sender===sender));
       await pc.setLocalDescription(await pc.createAnswer());
@@ -1457,7 +1512,8 @@ export class Session {
         try{remember(this.state.peerId,this.identity,false,this.state.role,this.state.peerName)}
         catch{return this.end("Device trust could not be saved. Check site storage.")}
       }
-      this.update({started:Date.now()});
+      this.update({started:Date.now(),canCall:!!this.voiceLine()});
+      if(this.host)window.remoq?.callState?.("off",!!this.voiceLine());
       this.update({
         secret: "",
         status: "live",
@@ -1489,6 +1545,17 @@ export class Session {
       try {
         if (channel !== this.channel) return;
         const m = JSON.parse(e.data);
+        if(m.kind==="instruction" && (!this.host || this.state.role==="Human") &&
+           typeof m.text==="string" && m.text.length<=400 && ["live","paused"].includes(this.state.status)){
+          if(this.host)window.remoq?.guestMessage?.(m.text);
+          this.update({instruction:m.text});
+          return;
+        }
+        if(m.kind==="voice"){
+          const line=this.voiceLine();
+          if(line && this.state.status==="live")this.voice.receive(m.action,line);
+          return;
+        }
         if(!this.host && m.kind==="prepare" && typeof m.slot==="string"){
           this.prepareRoom(m.slot);
           return;
@@ -1543,12 +1610,6 @@ export class Session {
         }
         if (!this.host) {
           if (
-            m.kind === "instruction" &&
-            typeof m.text === "string" &&
-            m.text.length <= 400
-          )
-            this.update({ instruction: m.text });
-          if (
             m.kind === "state" &&
             typeof m.paused === "boolean" &&
             typeof m.control === "boolean"
@@ -1567,17 +1628,19 @@ export class Session {
             this.epoch = m.epoch;
             const confirmed=m.direct===true && Number.isSafeInteger(m.applied);
             if(this.state.confirmed && !confirmed)return this.end("Keyboard confirmation unavailable.");
-            if(confirmed && (resuming || m.paused)){
+            if(m.paused)this.voice.stop(false);
+            const localMouse=m.localMouse===true && this.state.role==="AI Agent";
+            if(confirmed && (resuming || m.paused || localMouse || this.state.localMouse)){
               this.receipts.clear();
-              this.delivery.resume(m.applied,m.paused);
+              this.delivery.resume(m.applied,m.paused || localMouse);
             }
             this.update({
-              confirmed,liveInput: m.direct === true,
+              confirmed,localMouse,liveInput: m.direct === true && !localMouse,
               control: m.control,
               status: m.paused ? "paused" : "live",
               message: m.paused
                 ? "Host paused sharing."
-                : m.direct
+                : localMouse ? "Host is using the mouse. Input will resume automatically." : m.direct
                   ? "Live · mouse and keyboard enabled"
                   : m.control
                     ? "Live · input requires approval"
@@ -1596,7 +1659,7 @@ export class Session {
         }
         if (this.direct && m.kind === "input") {
           if (
-            !this.paused &&
+            !this.paused && !this.state.localMouse &&
             this.state.status === "live" &&
             this.epoch === m.epoch &&
             m.event &&
@@ -1780,6 +1843,7 @@ export class Session {
       return;
     }
     this.cancelStandby?.();
+    this.voice.stop();
     this.paused = !this.paused;
     if(!this.paused)this.scheduleRoom();
     this.epoch++;
@@ -1811,6 +1875,7 @@ export class Session {
     this.sync();
   }
   end(message = "Disconnected.") {
+    this.voice.stop(false);
     const failure=this.delivery.failure();
     this.cancelStandby?.();
     clearTimeout(this.refreshRoom);

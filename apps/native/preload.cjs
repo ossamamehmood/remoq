@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld("remoq", {
   recovering: (v) => ipcRenderer.send("recovering", v),
   pause: (v) => ipcRenderer.send("pause", v),
   end: () => ipcRenderer.send("end"),
+  guestMessage: (message)=>ipcRenderer.send("guest-message",message),
+  callState: (state,available)=>ipcRenderer.send("call-state",state,available),
   action: (fn) => event("action", fn),
   status: (fn) => event("status", fn),
   command: (v) => ipcRenderer.send("command", v),
