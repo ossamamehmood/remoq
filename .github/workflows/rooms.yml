@@ -112,7 +112,10 @@ jobs:
           node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 >/dev/null &
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
-          for hint in text motion motion text; do
+          for hint in text motion VP9 H264 H264 VP9 motion text; do
             echo "Testing $hint"
-            RD_HINT=$hint node tests/public.cjs
+            case "$hint" in
+              VP9|H264) RD_CODEC=$hint node tests/public.cjs ;;
+              *) RD_HINT=$hint node tests/public.cjs ;;
+            esac
           done

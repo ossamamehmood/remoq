@@ -19,13 +19,23 @@ const assert = require("node:assert/strict");
     assert.ok(!process.env.ROOM_ORIGIN);
     assert.equal(process.env.ROOM_RECOVERY,"direct");
     await require("./direct-bench.cjs").mount(h,benchDir);
-    if(process.env.RD_HINT)await h.addInitScript(hint=>{
+    await h.addInitScript(({hint,codec})=>{
       const add=RTCPeerConnection.prototype.addTrack;
       RTCPeerConnection.prototype.addTrack=function(track,...streams){
-        if(track.kind==="video")track.contentHint=hint;
-        return add.call(this,track,...streams);
+        if(hint && track.kind==="video")track.contentHint=hint;
+        const sender=add.call(this,track,...streams);
+        if(track.kind==="video"){
+          window.benchSender=sender;
+          if(codec){
+            const t=this.getTransceivers().find(x=>x.sender===sender);
+            const caps=RTCRtpReceiver.getCapabilities("video").codecs;
+            const rank=c=>Number(c.mimeType==="video/"+codec);
+            t.setCodecPreferences(caps.sort((a,b)=>rank(b)-rank(a)));
+          }
+        }
+        return sender;
       };
-    },process.env.RD_HINT);
+    },{hint:process.env.RD_HINT,codec:process.env.RD_CODEC});
   }
   let relays = 0, wsBytes = 0;
   const mixed=process.env.HTTP_ONLY==="guest";
@@ -317,7 +327,7 @@ const assert = require("node:assert/strict");
       );
       if(benchDir){
         assert.ok(await g.evaluate(()=>window.liveChannel?.readyState==="open" && !window.roomOpened));
-        await require("./direct-bench.cjs").measure(g);
+        await require("./direct-bench.cjs").measure(g,h);
         await click(g,"Disconnect");
         return;
       }

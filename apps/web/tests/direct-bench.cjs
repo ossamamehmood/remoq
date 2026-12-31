@@ -11,13 +11,14 @@ exports.mount=async (host,dir)=>{
 
 exports.capture=async ()=>{
   const frame=document.createElement("iframe");
-  frame.style.cssText="position:fixed;top:0;left:0;width:1280px;height:720px;pointer-events:none;border:0";
+  frame.style.cssText="position:fixed;top:0;left:0;width:1280px;max-width:none;height:720px;pointer-events:none;border:0";
   frame.src="/workload/index.html?mode=code_scroll&fps=60&ui=0";
   await new Promise(resolve=>{
     frame.onload=resolve;
     document.body.append(frame);
   });
   const canvas=frame.contentDocument.querySelector("#stage");
+  if(canvas.width!==1280 || canvas.height!==720)throw Error("Unexpected source dimensions");
   const stream=canvas.captureStream(60);
   const [track]=stream.getVideoTracks();
   const settings=track.getSettings.bind(track);
@@ -25,7 +26,16 @@ exports.capture=async ()=>{
   return stream;
 };
 
-exports.measure=async guest=>{
+exports.measure=async (guest,host)=>{
+  const inspect=()=>host.evaluate(async()=>{
+    const stats=await window.benchSender.getStats();
+    for(const row of stats.values())if(row.type==="outbound-rtp" && row.kind==="video"){
+      return {codec:stats.get(row.codecId)?.mimeType,frames:row.framesEncoded,
+        seconds:row.totalEncodeTime,bytes:row.bytesSent,reason:row.qualityLimitationReason,
+        input:stats.get(row.mediaSourceId)?.frames,scale:row.frameWidth};
+    }
+  });
+  const before=await inspect();
   const result=await guest.evaluate(async()=>{
     const v=document.querySelector("video");
     const canvas=document.createElement("canvas");
@@ -62,6 +72,10 @@ exports.measure=async guest=>{
     return {sizes:[...sizes],invalid,unique:times.length,fps:times.length/32,
       freezes:gaps.filter(x=>x>200).length,worstGapMs:Math.max(...gaps)};
   });
-  console.log(JSON.stringify(result));
+  const after=await inspect();
+  const encoded=after.frames-before.frames;
+  console.log(JSON.stringify({...result,codec:after.codec,reason:after.reason,
+    encodedFPS:encoded/32,captureFPS:(after.input-before.input)/32,
+    encodeMs:1000*(after.seconds-before.seconds)/encoded,kbps:(after.bytes-before.bytes)/4000}));
   assert.ok(result.unique>0);
 };
