@@ -33,7 +33,7 @@ PeerJS Cloud handles discovery. Google and Cloudflare STUN help establish a dire
 
 **Desktop updates** · Remoq checks for updates at startup. Choose **Update and restart** or use **Check for updates** on the idle desktop panel. [Upgrade instructions](docs/RELEASE-1.7.md#getting-170)
 
-Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings.
+Open **Connection stats** during a session to check video resolution, frame rate and round-trip time when available. [Performance and testing](docs/sessions/PERFORMANCE.md) explains the readings. See the [direct WebRTC benchmark](docs/DIRECT-BENCHMARK.md) for development results and limitations.
 
 ## Get started
 
