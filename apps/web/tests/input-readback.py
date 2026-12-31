@@ -34,7 +34,7 @@ def read(expected=None):
         if expected and len(field.get('1.0','end-1c'))>=len(expected): break
     return field.get('1.0','end-1c')
 try:
-    for name,text in [('normal',sample),('shift','AaZz'+upper+'aA'*40),('remote',sample),('unicode','café Δ 東京 🚀'),('long',(sample+'\n')*30)]:
+    for name,text in [('normal',sample),('shift','AaZz'+upper+'aA'*40),('remote',sample),('unicode','v1.20.0 encrypted — café Δ 東京 🚀'),('long',(sample+'\n')*30)]:
         text=text[:5000]
         field.delete('1.0','end')
         if name=='unicode' and '--legacy' in sys.argv:continue

@@ -344,7 +344,11 @@ let host, guest, editor;
       }
       expected+=sample;
       await check(expected,"Physical keyboard");
-      for(const value of [sample,...(room?[sample.repeat(30).slice(0,5000)]:[])]){
+      const report="v1.20.0 encrypted";
+      await g.keyboard.type(report);
+      expected+=report;
+      await check(expected,"Version and word");
+      for(const value of [sample,"v1.20.0 encrypted —",...(room?[sample.repeat(30).slice(0,5000)]:[])]){
         await g.getByLabel("Remote keyboard").fill(value);
         await button(g,"Send");
         if(value.length===5000){

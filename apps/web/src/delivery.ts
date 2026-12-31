@@ -1,5 +1,5 @@
 // Only in memory, owned by the approved session (not the keyboard widget).
-type Entry = { seq:number; event:object; count:number };
+type Entry = { seq:number; event:object; count:number; sealed?:boolean; typed?:string };
 export class Delivery {
   private entries:Entry[]=[];
   private last=0;
@@ -38,6 +38,27 @@ export class Delivery {
     return true;
   }
   key(event:object){
+    // Only combine complete printable taps still waiting for transmission.
+    // Never mutate a sent sequence, even when replaying it after recovery.
+    const up=event as {op?:string;down?:boolean;key?:string;mods?:number};
+    const tail=this.entries.at(-1);
+    const press=tail?.event as (typeof up & {glyph?:string})|undefined;
+    if(tail && !tail.sealed && up.op==="key" && up.down===false && up.mods===0 &&
+       press?.op==="key" && press.down===true && press.mods===0 && press.key===up.key &&
+       press.glyph && /^[^\p{Cc}\p{Cs}]$/u.test(press.glyph)){
+      const previous=this.entries.at(-2);
+      if(previous?.typed && !previous.sealed && Array.from(previous.typed).length<32){
+        previous.typed+=press.glyph;
+        previous.event={op:"text",text:previous.typed};
+        this.entries.pop();
+        this.last--;
+      }else{
+        tail.typed=press.glyph;
+        tail.event={op:"text",text:tail.typed};
+      }
+      this.pump();
+      return;
+    }
     if(this.entries.length>=2048)return this.fail('Keyboard queue full. Input stopped.');
     this.entries.push({seq:++this.last,event,count:0});
     this.pump();
@@ -51,6 +72,7 @@ export class Delivery {
     }
     const entry=this.entries[this.sent-this.acknowledged];
     this.next=performance.now()+10;
+    entry.sealed=true;
     this.sent=entry.seq;
     this.deadline??=setTimeout(()=>this.fail('Host did not confirm keyboard input.'),15000);
     this.write(entry.seq,entry.event);
