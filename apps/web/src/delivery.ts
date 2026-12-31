@@ -27,7 +27,8 @@ export class Delivery {
     this.notify(this.total ? notice : "",this.busy);
   }
   text(value:string){
-    const chars=Array.from(value.replace(/\r\n/g,'\n'));
+    value=value.replace(/\r\n/g,"\n");
+    const chars=Array.from(value);
     if(this.busy || !this.online || !chars.length || chars.length>32768 ||
         /[\x00-\x08\x0b-\x1f\x7f-\x9f]|[\ud800-\udfff]/u.test(value))return false;
     this.total=chars.length;

@@ -5,6 +5,12 @@ on:
     paths:
       - crates/remoq-cli/src/bin/input.rs
       - apps/web/tests/windows-notepad.py
+      - apps/web/tests/native.cjs
+      - apps/web/src/agent-call.ts
+      - apps/web/src/session.ts
+      - apps/web/src/delivery.ts
+      - apps/native/main.cjs
+      - apps/native/bar.cjs
       - .github/workflows/windows-typing.yml
   workflow_dispatch:
 permissions:

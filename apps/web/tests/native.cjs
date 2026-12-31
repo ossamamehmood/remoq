@@ -182,7 +182,7 @@ let host, guest, editor;
       // Simulate the agent's acknowledgment only. No external audio provider.
       await button(g,"I started voice");
       await toolbar.getByText("End call",{exact:true}).waitFor();
-      editor=spawn("python",["-u",path.join(__dirname,"windows-notepad.py"),"--session"],
+      editor=spawn("python",["-X","utf8","-u",path.join(__dirname,"windows-notepad.py"),"--session"],
         {stdio:["pipe","pipe","inherit"]});
       const lines=require("node:readline").createInterface({input:editor.stdout})[Symbol.asyncIterator]();
       assert.equal((await lines.next()).value,"ready");
