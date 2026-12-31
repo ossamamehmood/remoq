@@ -43,6 +43,7 @@ jobs:
           node tests/room-security.mjs
           node tests/image-pacing.mjs
           node tests/delivery.mjs
+          node tests/agent-call.mjs
           node tests/typing-latency.mjs
           xvfb-run -a python3 tests/input-readback.py ../../target/debug/remoq-input
           xvfb-run -a python3 tests/mouse-priority.py ../../target/debug/remoq-input

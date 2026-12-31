@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { AgentCall } from "../src/agent-call.ts";
+
+const events = globalThis.window = new EventTarget();
+let timeout;
+events.setTimeout = (fn, delay) => {
+  assert.equal(delay, 10000);
+  timeout = fn;
+};
+const sent = [], replies = [], requests = [];
+let hostState, guestState;
+const host = new AgentCall(true, p => sent.push(p), s => hostState = s);
+const guest = new AgentCall(false, p => replies.push(p), s => guestState = s);
+events.addEventListener("remoq:agent-call", e => requests.push(e.detail));
+
+host.toggle();
+const stale = sent[0].id;
+timeout();
+assert.equal(hostState, "unconfirmed");
+assert.equal(sent.at(-1).action, "end");
+host.toggle();
+const id = sent.at(-1).id;
+host.receive(stale, "delivered");
+host.receive(id, "reported");
+assert.equal(hostState, "sending");
+guest.receive(id, "request");
+guest.receive(id, "request");
+assert.equal(requests.length, 1);
+assert.equal(replies[0].action, "delivered");
+host.receive(id, "delivered");
+requests[0].started();
+host.receive(id, replies.at(-1).action);
+assert.equal(hostState, "reported");
+guest.reset();
+host.reset();
+assert.ok(requests[0].signal.aborted);
+host.toggle();
+const next = sent.at(-1).id;
+guest.receive(next, "request");
+requests[0].ended();
+requests[0].decline();
+assert.equal(guestState, "incoming");
+requests[1].decline();
+assert.equal(guestState, "declined");
+assert.ok(requests[1].signal.aborted);
+console.log("Call timeout, stale messages, duplicate requests and callback cancellation passed");

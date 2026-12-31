@@ -6,7 +6,14 @@ export class AgentCall {
   private state:CallStatus="idle";
   private timer?:number;
   private abort?:AbortController;
-  constructor(private host:boolean,private send:(data:object)=>void,private update:(state:CallStatus)=>void){}
+  private readonly host:boolean;
+  private readonly send:(data:object)=>void;
+  private readonly update:(state:CallStatus)=>void;
+  constructor(host:boolean,send:AgentCall["send"],update:AgentCall["update"]){
+    this.host=host;
+    this.send=send;
+    this.update=update;
+  }
   private set(status:CallStatus){
     this.state=status;
     this.update(status);
