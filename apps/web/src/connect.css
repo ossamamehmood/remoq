@@ -441,3 +441,11 @@ html[data-panel] .connect form {
 .connect .bar .agent-call>svg{color:var(--lime);width:18px}
 .connect .bar .agent-call span{line-height:1.45;flex:1 1 220px}
 .connect .bar .agent-call button:first-of-type{color:#132112;background:var(--lime)}
+.connect .bar .display-scale{display:flex;gap:8px;align-items:center;font-size:12px;color:#c4d1ce;font-variant-numeric:tabular-nums;margin:0}
+.connect .bar .display-scale select{width:auto;background:#20292b;color:#eff6f1;border:1px solid #41504d;border-radius:7px;padding:7px;font:inherit}
+.connect .zoom-view video{display:block;width:200%;max-width:none!important;height:auto;max-height:none!important;margin:0}
+.connect:is(:fullscreen,.expanded) .bar{flex:none;gap:6px;padding:5px 10px;font-size:13px}
+.connect:is(:fullscreen,.expanded) .bar button{min-height:34px;padding:6px 9px;font-size:13px}
+.connect:is(:fullscreen,.expanded) .video-view{min-height:36dvh}
+.connect:is(:fullscreen,.expanded) .video-view video{margin:0}
+.connect.expanded .touch-controls{margin:0}

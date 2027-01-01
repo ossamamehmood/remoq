@@ -202,7 +202,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const touch = navigator.maxTouchPoints > 0;
   const [expanded, expand] = useState(false);
   const [full, setFull] = useState(false);
-  const [zoom, setZoom]=useState(false);
+  const [zoom, setZoom]=useState<"fit"|"actual"|"double">("fit");
+  const [received,setReceived]=useState({width:0,height:0});
+  const openedViewer=useRef(false);
   const [portrait, setPortrait] = useState(false);
   const [offset, movePanel] = useState(0);
   const dragOrigin = useRef(0);
@@ -392,7 +394,11 @@ export default function Connect({ launch }: { launch?: Launch }) {
     };
   }, []);
   useEffect(() => {
-    if (!state?.stream) { expand(false); setZoom(false); setPortrait(false); }
+    if(!active) {
+      openedViewer.current=false;
+      expand(false); setZoom("fit"); setPortrait(false);
+      setReceived({width:0,height:0});
+    }
     if (video.current) video.current.srcObject = state?.stream ?? null;
     if (
       !state?.stream &&
@@ -400,7 +406,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
       document.fullscreenElement
     )
       void document.exitFullscreen().catch(() => {});
-  }, [state?.stream]);
+  }, [state?.stream,active]);
+  useEffect(()=>{
+    if(linked && !host && state?.stream && !openedViewer.current){
+      openedViewer.current=true;
+      expand(true);
+    }
+  },[linked,host,state?.stream]);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [state?.status]);
@@ -730,9 +742,21 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 showStats(!statsOpen);
               }}>Connection stats</button>
             )}
-            {!host && linked && !portrait && state.liveInput && (
-              <button aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?"Fit display":"Zoom 2×"}</button>
+            {!host && linked && !portrait && received.width>0 && (
+              <label className="display-scale">
+                <span title="Captured screen and received video">{state.sourceSize && state.sourceSize!==received.width+"×"+received.height ? "Host "+state.sourceSize+" → " : ""}{received.width}×{received.height}</span>
+                <select aria-label="Display scale" value={zoom} onChange={e=>setZoom(e.target.value as typeof zoom)}>
+                  <option value="fit">Fit display</option>
+                  <option value="actual">Actual pixels · 1:1</option>
+                  <option value="double">Zoom 2×</option>
+                </select>
+              </label>
             )}
+            {!host && linked && expanded && document.fullscreenEnabled &&
+              <button onClick={async()=>{
+                try {await viewer.current!.requestFullscreen();expand(false)}
+                catch {setNotice("Browser full screen blocked. The desktop still fills this window.")}
+              }}>Full screen</button>}
             {!host && linked && (
               <button
                 onClick={async () => {
@@ -745,7 +769,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   }
                 }}
               >
-                {full || expanded ? "Exit full screen" : "Full screen"}
+                {full ? "Exit full screen" : expanded ? "Windowed" : "Full screen"}
               </button>
             )}
             {linked && !state.recovering && (host || state.role==="Human") && <>
@@ -806,7 +830,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           )}
           {notice && <p role="status">{notice}</p>}
-          {linked && !full && (
+          {linked && !full && !expanded && (
             <p>
               Ctrl + Shift + X disconnects while this page has focus. {state.relayed ? "Encrypted relay" : "WebRTC"}{started && " · " + Math.floor(elapsed/60) + ":" + String(elapsed%60).padStart(2,"0")}
             </p>
@@ -1031,7 +1055,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           )}
           {state.stream && (
-            <div className={portrait ? "phone-view" : zoom ? "zoom-view" : "video-view"}>
+            <div className={portrait ? "phone-view" : zoom!=="fit" ? "zoom-view" : "video-view"}>
             {portrait && <button className="phone-grip" aria-label="Move portrait screen"
               style={{transform: `translateX(${offset}px)`}}
               onPointerDown={e => {
@@ -1050,7 +1074,11 @@ export default function Connect({ launch }: { launch?: Launch }) {
               }}
               onDoubleClick={() => movePanel(0)}>↔</button>}
             <video
-              onResize={e => setPortrait(!host && e.currentTarget.videoHeight > e.currentTarget.videoWidth)}
+              onResize={e => {
+                const {videoWidth:width,videoHeight:height}=e.currentTarget;
+                setPortrait(!host && height>width);
+                setReceived({width,height});
+              }}
               aria-label="Shared desktop"
               className={state.liveInput && !host ? "interactive" : undefined}
               tabIndex={state.liveInput && !host ? 0 : undefined}
@@ -1058,7 +1086,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               muted
               playsInline
               autoPlay
-              style={{ visibility: paused ? "hidden" : "visible", transform: portrait ? `translateX(${offset}px)` : undefined }}
+              style={{ width: !portrait && zoom==="actual" && received.width ? received.width : undefined, visibility: paused ? "hidden" : "visible", transform: portrait ? `translateX(${offset}px)` : undefined }}
               onClick={(e) => {
                 if (!state.control || host || paused) return;
                 const v = e.currentTarget,

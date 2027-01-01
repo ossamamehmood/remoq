@@ -242,7 +242,7 @@ const assert = require("node:assert/strict");
                   ctx.fillRect(10+bit*20,4,20,18);
                 }
               }
-              if (hd) {
+              if (hd && !window.still) {
                 const x = Math.floor(performance.now() / 3) % c.width;
                 ctx.fillStyle = "#3a52ff";
                 ctx.fillRect(x, 100, 250, 900);
@@ -296,7 +296,7 @@ const assert = require("node:assert/strict");
         variant: process.env.STARTUP, bench:!!process.env.PROFILE, watermark:!!process.env.FRAME_AGE,
         portrait: !!process.env.PORTRAIT,
         unavailable: !!process.env.NO_CAPTURE,
-        hd: !!process.env.SOAK_SECONDS,
+        hd: !!process.env.SOAK_SECONDS || !!process.env.HD_DETAIL,
         browserOnly: !!process.env.BROWSER_HOST,
         mirror: process.env.MIRROR,
       },
@@ -401,6 +401,43 @@ const assert = require("node:assert/strict");
         await click(g,"Disconnect");
         await checkHistory();
         console.log("Direct voice consent, pause teardown, chat, preview, device and forget passed");
+        return;
+      }
+      if(process.env.HD_DETAIL){
+        await g.locator(".connect.expanded").waitFor();
+        const video=g.locator("video");
+        await g.waitForFunction(()=>document.querySelector("video")?.videoWidth>0);
+        console.log("Motion preview",await video.evaluate(v=>[v.videoWidth,v.videoHeight]));
+        await h.evaluate(()=>window.still=true);
+        await g.waitForFunction(()=>document.querySelector("video")?.videoWidth===1920);
+        await g.locator(".display-scale").filter({hasText:"1920×1080"}).waitFor();
+        await g.getByLabel("Display scale").selectOption("actual");
+        assert.equal(await video.evaluate(v=>v.getBoundingClientRect().width),1920);
+        await g.getByLabel("Display scale").selectOption("fit");
+        await g.waitForTimeout(4500);
+        const error=await g.evaluate(async reference=>{
+          const v=document.querySelector("video");
+          const c=document.createElement("canvas");
+          c.width=1920;c.height=1080;
+          const ctx=c.getContext("2d");
+          ctx.drawImage(v,0,0);
+          const pixels=ctx.getImageData(45,52,650,360).data;
+          return reference.reduce((sum,[i,value])=>sum+Math.abs(pixels[i]-value),0)/reference.length;
+        },await h.evaluate(()=>{
+          const pixels=window.scrollFixture.getContext("2d").getImageData(45,52,650,360).data;
+          const bright=[];
+          for(let i=0;i<pixels.length;i+=4)if(pixels[i]>215)bright.push([i,pixels[i]]);
+          return bright;
+        }));
+        console.log("1080p still text error",error);
+        assert.ok(error<30);
+        await click(g,"Windowed");
+        await click(g,"Full screen");
+        await click(g,"Exit full screen");
+        await h.evaluate(()=>window.changed=true);
+        await g.waitForFunction(()=>document.querySelector("video")?.videoWidth<=1440);
+        await click(g,"Disconnect");
+        console.log("Auto expand, 1:1, restored detail and return to motion passed");
         return;
       }
       if(process.env.PRIORITY_TEST){
@@ -809,7 +846,7 @@ const assert = require("node:assert/strict");
         console.log("Same approval, video and shifted keyboard input after recovery passed");
       }
       if (process.env.TOUCH) {
-        await click(g,"Full screen");
+        await g.getByRole("button",{name:"Windowed",exact:true}).waitFor();
         await g.locator(".connect.expanded").waitFor();
         const buttons = await h.evaluate(()=>window.actions.filter(e=>e.op==="button").length);
         await g.locator("video").tap();
@@ -820,7 +857,7 @@ const assert = require("node:assert/strict");
           .map(e=>e.glyph).join("").endsWith("Hi2!"));
         await click(g,"Remote Enter");
         await h.waitForFunction(()=>window.actions.some(e=>e.key==="Enter" && !e.down));
-        await click(g,"Exit full screen");
+        await click(g,"Windowed");
         console.log("Touch click, remote text, Enter and expanded viewer passed");
       }
       await g.keyboard.press("Control+Shift+x");

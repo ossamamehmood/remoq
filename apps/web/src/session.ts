@@ -60,6 +60,7 @@ export type Snapshot = {
   sending?: boolean;
   receipt?: string;
   interruption?: string;
+  sourceSize?:string;
   agentCall?:CallStatus;
   voice?: VoiceState;
   canCall?: boolean;
@@ -724,6 +725,7 @@ export class Session {
         if(!valid() || request.renew!==(this.host?"guest":"host"))return cancel();
         next.telemetry=next.adaptive=next.patches=next.compactUpdates=next.roomRecovery=next.economical=true;
         next.webp=prior.webp;
+        next.detail=prior.detail;
         next.motion=prior.motion && request.motion===true;
         next.vp9=next.motion && prior.vp9 && request.vp9===true;
         if(this.host){
@@ -785,11 +787,11 @@ export class Session {
       link.economical = !!this.attendedSocket || this.state.role === "AI Agent";
       if (resume) {
         if(this.attendedSocket && this.host) return; // Authenticate the returning guest first.
-        link.send(JSON.stringify({adaptive:true,webp:true,vp9:this.vp9,motion:this.motion,lowData:link.economical,resume:this.host ? "host" : "guest"}));
+        link.send(JSON.stringify({detail:true,adaptive:true,webp:true,vp9:this.vp9,motion:this.motion,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, vp9:this.vp9,motion:this.motion, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({detail:true,recovery:true, vp9:this.vp9,motion:this.motion, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -802,8 +804,9 @@ export class Session {
           link.motion = m.motion===true && (this.host ? typeof VideoEncoder!=="undefined" : this.motion);
           link.vp9 = link.motion && this.vp9 && m.vp9===true;
           link.patches = link.compactUpdates = true;
+          link.detail=m.detail===true;
           if (this.host) {
-            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,vp9:link.vp9,motion:link.motion,resume:"host"}));
+            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,detail:link.detail,vp9:link.vp9,motion:link.motion,resume:"host"}));
             link.confirmRecovery();
           }
         }
@@ -836,6 +839,7 @@ export class Session {
         link.webp = m.webp === true;
         link.patches = !!this.attendedSocket && link.adaptive && m.patches === true;
         link.compactUpdates = link.patches && m.compactUpdates === true;
+        link.detail=link.compactUpdates && m.detail===true;
         link.motion = link.compactUpdates && m.motion===true && typeof VideoEncoder!=="undefined";
         link.vp9 = link.motion && this.vp9 && m.vp9===true;
         link.roomRecovery = link.compactUpdates && m.roomRecovery === true;
@@ -861,6 +865,7 @@ export class Session {
           link.telemetry = true;
           link.patches = m.patches === true && m.adaptive === true;
           link.compactUpdates = link.patches && m.compactUpdates === true;
+          link.detail=link.compactUpdates && m.detail===true;
           link.motion = link.compactUpdates && this.motion && m.motion===true;
           link.vp9 = link.motion && this.vp9 && m.vp9===true;
           if (link.compactUpdates && /^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
@@ -1266,8 +1271,10 @@ export class Session {
     });
   }
   private sync() {
+    const capture=this.state.stream?.getVideoTracks()[0]?.getSettings();
     this.send({
       kind: "state",
+      sourceWidth:capture?.width,sourceHeight:capture?.height,
       localMouse:this.state.localMouse,
       applied:this.direct && window.remoq?.inject ? this.applied : undefined,
       control: !!this.token,
@@ -1476,7 +1483,7 @@ export class Session {
         }
         else if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = link.roomRecovery ? random(32) : this.room || random(32);
-        link.send(JSON.stringify({accepted:true,vp9:link.vp9,motion:link.motion,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,detail:link.detail,vp9:link.vp9,motion:link.motion,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);
@@ -1664,6 +1671,8 @@ export class Session {
               this.delivery.resume(m.applied,m.paused || localMouse);
             }
             this.update({
+              sourceSize:[m.sourceWidth,m.sourceHeight].every(n=>Number.isInteger(n)&&n>0&&n<=32768)
+                ? m.sourceWidth+"×"+m.sourceHeight : undefined,
               confirmed,localMouse,liveInput: m.direct === true && !localMouse,
               control: m.control,
               status: m.paused ? "paused" : "live",

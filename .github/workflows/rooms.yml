@@ -55,6 +55,7 @@ jobs:
           ROOM_RECOVERY=direct ROUTE=direct node tests/public.cjs
           VOICE_TEST=1 ROOM_RECOVERY=direct ROUTE=direct node tests/public.cjs
           CHECK_MOTION=1 ROOM_RECOVERY=offline STARTUP=scroll ROUTE=none MEASURE_WS=check node tests/public.cjs
+          HD_DETAIL=1 STARTUP=scroll ROUTE=none node tests/public.cjs
           ROOM_RECOVERY=drop STARTUP=caret ROUTE=none MEASURE_WS=check node tests/public.cjs
           ROUTE=none MEASURE_WS=check node tests/public.cjs
           xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
