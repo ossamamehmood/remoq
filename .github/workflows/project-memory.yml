@@ -1,0 +1,13 @@
+name: Project memory
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 tools/memory.py --check
+      - run: python3 -B tools/test_memory.py

@@ -1,5 +1,27 @@
 # Changelog
 
+## Release history since 1.4
+
+See [field results](docs/memory/BENCHMARKS.md) for reported behavior. Release notes describe intended features.
+
+- [1.21](docs/RELEASE-1.21.md) — Host priority, input receipts and session controls
+- [1.20](docs/RELEASE-1.20.md) — Feedback on constrained links
+- [1.19](docs/RELEASE-1.19.md) — Approved connection recovery
+- [1.18](docs/RELEASE-1.18.md) including 1.18.1 — Room continuity and input changes
+- [1.17](docs/RELEASE-1.17.md) including 1.17.1 — Encrypted rooms and changed regions
+- [1.16](docs/RELEASE-1.16.md) — Restricted network diagnostics
+- [1.15](docs/RELEASE-1.15.md) — Optional relay support
+- [1.14](docs/RELEASE-1.14.md) — Short-lived invitations
+- [1.13](docs/RELEASE-1.13.md) — Native P2P connector
+- [1.12](docs/RELEASE-1.12.md) — Nine-digit ID pairing
+- [1.11](docs/RELEASE-1.11.md) — Self-hosted Direct edition
+- [1.10](docs/RELEASE-1.10.md) — Adaptive streaming and input
+- [1.9](docs/RELEASE-1.9.md) — Attended session recovery
+- [1.8](docs/RELEASE-1.8.md) — Encrypted compatibility relay
+- [1.7](docs/RELEASE-1.7.md) and [1.7.1](docs/RELEASE-1.7.1.md) — Startup updates and invitation recovery
+- [1.6](docs/RELEASE-1.6.md) — Invitation and route diagnostics
+- [1.5](docs/RELEASE-1.5.md) — Attended input on native hosts
+
 ## 1.4.0
 
 - Added Mac and Linux connection panels, optional display names, host-approved whole-screen sharing and a full-screen viewer.

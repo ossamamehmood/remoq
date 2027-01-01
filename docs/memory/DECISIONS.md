@@ -1,0 +1,8 @@
+# Decisions and reasons
+
+- Retain ID-only requests and fresh host approval. Display names and agent roles are self-reported. Never turn previous connections into standing permission.
+- Keep direct WebRTC first and the encrypted compatibility relay available to approved restricted guests. Muse repeatedly gathered no ICE candidates. Changing the invitation format did not create a network route.
+- Keep GitHub and Vercel as the chosen operator services. Earlier high-motion streaming coincided with 16.95 GB of project Fast Origin Transfer in the owner’s dashboard. That figure covers a reporting period, not one measured session. Relay traffic consumes bandwidth. Preserve abuse and spending controls, measure bytes and never promise zero cost.
+- Preserve the last working editor output and input priority. Stop on uncertain focus or position. Avoid replaying unconfirmed text blindly. Production code should not collect private document contents.
+- Keep provider voice separate from session signaling. A viewer event cannot establish microphone consent or control a different website. Report provider support per agent.
+- Require matching workloads before claiming a speed improvement. Document slower results, unknowns and tradeoffs. Keep unsupported devices visible in the backlog.

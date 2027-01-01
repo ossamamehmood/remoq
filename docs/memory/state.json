@@ -1,0 +1,14 @@
+{
+  "as_of": "2027-01-01",
+  "field": {"version":"1.21.0","guest":"0a3efec","host":null,"route":"encrypted WebSocket relay","report":"2027-01-01.md"},
+  "candidate": {"pr":4,"revision":"272169a","field_verified":false},
+  "issues": [
+    {"id":"INPUT","priority":0,"status":"candidate","evidence":"255→153, 638→612 and 2000→890 despite full receipts. Normal 255 exact.","next":"Use matching clients. Verify actual Notepad contents after each send and again after idle, focus change and forced recovery. Check for continuing edits after controls return."},
+    {"id":"CALL","priority":0,"status":"partial","evidence":"Production paused and never alerted the guest. Synthetic viewer alert only on candidate.","next":"Time the alert from the native toolbar, type during and after it, and verify provider audio separately. Record unavailable if the provider cannot start voice."},
+    {"id":"DETAIL","priority":1,"status":"candidate","evidence":"557×313 persisted after resume. Fullscreen shrank to about 750 px.","next":"Check real 1080p capture after pause, movement and idle. Measure time to readable text, compare actual pixels, fit and fullscreen."},
+    {"id":"LATENCY","priority":1,"status":"open","evidence":"Typical active 3.5–17 FPS, 384–485 ms RTT, roughly 2–3 s input to display.","next":"Trace injection, encode, budget wait, transport, decode and presentation with the same scrolling workload and byte budget."},
+    {"id":"PRIORITY","priority":1,"status":"partial","evidence":"Host interference and no clear warning on latest run. Earlier takeover banner observed.","next":"Hold and drag locally during a bulk send. Check prompt blocking, visible banner, no stale input, idle resume and manual pause."},
+    {"id":"RECOVERY","priority":1,"status":"candidate","evidence":"23:07 uninterrupted after initial host-ended attempt. Event 726 unconfirmed at guest exit. Recovery not induced.","next":"Force transport loss during text. Confirm exact output and preserve deliberate disconnect codes. Investigate the final unconfirmed event separately."},
+    {"id":"STATS","priority":2,"status":"partial","evidence":"No visible export. Host FPS, jitter and freeze count unavailable.","next":"Verify visible export and copy on restricted guest. Record unavailable metrics explicitly. Exclude identifiers and screen contents."}
+  ]
+}
