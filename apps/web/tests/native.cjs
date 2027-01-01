@@ -224,6 +224,20 @@ let host, guest, editor;
           await g.getByText("Live · mouse and keyboard enabled").waitFor();
         }
       }
+      await button(toolbar,"Pause");
+      await toolbar.getByText("Resume",{exact:true}).waitFor();
+      await g.getByText("Host paused sharing.").waitFor();
+      await g.evaluate(()=>{window.pausedRoom=window.testRoom;window.testRoom.close(4003)});
+      await g.waitForFunction(()=>window.testRoom!==window.pausedRoom && window.testRoom.readyState===1);
+      await g.getByText("Host paused sharing.").waitFor();
+      assert.equal(await g.getByLabel("Remote keyboard").count(),0);
+      await g.keyboard.type("should stay blocked");
+      await button(toolbar,"Resume");
+      await g.getByLabel("Remote keyboard").waitFor();
+      await wait(800);
+      editor.stdin.write(JSON.stringify(expected)+"\n");
+      assert.equal((await lines.next()).value,"expected="+expected.length+" read="+expected.length+" exact=True");
+      console.log("Host and viewer agreed on pause across relay loss. Editor unchanged after resume.");
       const exited=new Promise(resolve=>editor.once("exit",resolve));
       editor.stdin.end();
       assert.equal(await exited,0);
