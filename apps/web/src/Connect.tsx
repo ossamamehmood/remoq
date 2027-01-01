@@ -808,10 +808,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 setNotice("Could not save a preview. Check local storage and wait for a live frame.");
               }}><Camera/>Save preview</button>}
             {host && linked && state.recovering && (
-              <button onClick={() => session.current?.pause()}>Keep paused</button>
+              <button onClick={() => session.current?.pause(true)}>Keep paused</button>
             )}
             {host && linked && !state.recovering && (
-              <button onClick={() => session.current?.pause()}>
+              <button onClick={() => session.current?.pause(!paused)}>
                 {paused ? <Play /> : <Pause />}
                 {paused ? "Resume" : "Pause"}
               </button>
