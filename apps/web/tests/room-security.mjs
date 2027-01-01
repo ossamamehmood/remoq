@@ -76,6 +76,18 @@ try {
     }
     assert.equal((await rejected)[0],scenario==="burst"?4002:1008);
   }
+  // An image or keyboard acknowledgment can already be in flight when
+  // the other socket starts closing. Preserve its close reason.
+  for(const code of [4003,4101,4003,4101]){
+    const {host,guest}=await pair();
+    send(host,{action:"approve"});
+    host.send(Buffer.alloc(64));
+    await once(guest,"message");
+    const closed=once(host,"close");
+    guest.close(code);
+    host.send(Buffer.alloc(64));
+    assert.equal((await closed)[0],code);
+  }
   if (process.env.ROOM_SOAK) {
     const {host,guest}=await pair();
     send(host,{action:"approve"});

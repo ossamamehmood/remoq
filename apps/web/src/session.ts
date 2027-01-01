@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {AgentCall,type CallStatus} from "./agent-call";
 import { Voice, type VoiceState } from "./voice";
 import {canViewMotion,supportsVP9} from "./motion";
 import {Delivery} from "./delivery";
@@ -19,10 +20,10 @@ declare global {
       dictate: () => Promise<string>;
       prepare: (value: object) => Promise<boolean | number> | void;
       sharing: () => Promise<boolean>;
-      inject?: (value:object)=>Promise<boolean|"local">;
+      inject?: (value:object)=>Promise<boolean|"local"|"interrupted">;
       input: (value: object) => void;
       guestMessage?:(message:string)=>void;
-      callState?: (state:VoiceState, available:boolean)=>void;
+      callState?: (state:VoiceState|CallStatus, available:boolean)=>void;
       recovering?: (flag: boolean) => void;
       pause: (paused: boolean) => void;
       end: () => void;
@@ -59,6 +60,9 @@ export type Snapshot = {
   sending?: boolean;
   receipt?: string;
   interruption?: string;
+  sourceSize?:string;
+  hostBuild?:string;
+  agentCall?:CallStatus;
   voice?: VoiceState;
   canCall?: boolean;
   localMouse?: boolean;
@@ -191,6 +195,10 @@ export class Session {
     private forceRelay = false,
     private visible=false,
   ) {
+    this.agentCall=new AgentCall(host,packet=>this.send(packet),agentCall=>{
+      this.update({agentCall});
+      if(host)window.remoq?.callState?.(agentCall,true);
+    });
     this.voice=new Voice(host, action=>this.send({kind:"voice",action}), voice=>{
       this.update({voice});
       if(host)window.remoq?.callState?.(voice,!!this.voiceLine());
@@ -241,12 +249,21 @@ export class Session {
   private attendedSocket?: import("./transport").Connection;
   private directory?:{send:(message:string)=>void;close:()=>void};
   private ticket="";
+  private agentCall:AgentCall;
+  answerAgentCall(action:"reported"|"declined"){
+    if(!this.host && !this.closed && this.state.role==="AI Agent")this.agentCall.respond(action);
+  }
   private voice:Voice;
   private voiceLine(){
     if(this.state.role!=="Human" || this.relay || this.state.recovering || this.closed)return;
     return this.pc?.getTransceivers().find(t=>t.receiver.track.kind==="audio" && t.currentDirection==="sendrecv");
   }
   call(){
+    if(this.state.role==="AI Agent"){
+      if(!this.closed && !this.state.recovering && this.channel?.readyState==="open" &&
+         ["live","paused"].includes(this.state.status))this.agentCall.toggle();
+      return;
+    }
     const line=this.voiceLine();
     if(line && this.state.status==="live")this.voice.toggle(line);
   }
@@ -568,6 +585,7 @@ export class Session {
     if (this.state.recovering && !this.relay && this.resumeKey) this.retry();
   };
   private suspend(reason: string) {
+    this.agentCall.reset();
     this.voice.stop(false);
     this.retiring?.close(); this.retiring=undefined;
     this.cancelStandby?.();
@@ -708,6 +726,7 @@ export class Session {
         if(!valid() || request.renew!==(this.host?"guest":"host"))return cancel();
         next.telemetry=next.adaptive=next.patches=next.compactUpdates=next.roomRecovery=next.economical=true;
         next.webp=prior.webp;
+        next.detail=prior.detail;
         next.motion=prior.motion && request.motion===true;
         next.vp9=next.motion && prior.vp9 && request.vp9===true;
         if(this.host){
@@ -769,11 +788,11 @@ export class Session {
       link.economical = !!this.attendedSocket || this.state.role === "AI Agent";
       if (resume) {
         if(this.attendedSocket && this.host) return; // Authenticate the returning guest first.
-        link.send(JSON.stringify({adaptive:true,webp:true,vp9:this.vp9,motion:this.motion,lowData:link.economical,resume:this.host ? "host" : "guest"}));
+        link.send(JSON.stringify({detail:true,adaptive:true,webp:true,vp9:this.vp9,motion:this.motion,lowData:link.economical,resume:this.host ? "host" : "guest"}));
         return;
       }
       if (!this.host && !this.expired()) {
-        link.send(JSON.stringify({recovery:true, vp9:this.vp9,motion:this.motion, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
+        link.send(JSON.stringify({detail:true,recovery:true, vp9:this.vp9,motion:this.motion, roomRecovery:!!this.attendedSocket, adaptive:true, compactUpdates:true, patches:!!this.attendedSocket, webp:true, lowData:link.economical, role:this.state.role, name:this.displayName.trim().slice(0,32)}));
       }
     }, value => {
       if (this.expired() || this.relay !== link) return;
@@ -786,8 +805,9 @@ export class Session {
           link.motion = m.motion===true && (this.host ? typeof VideoEncoder!=="undefined" : this.motion);
           link.vp9 = link.motion && this.vp9 && m.vp9===true;
           link.patches = link.compactUpdates = true;
+          link.detail=m.detail===true;
           if (this.host) {
-            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,vp9:link.vp9,motion:link.motion,resume:"host"}));
+            link.send(JSON.stringify({adaptive:true,webp:true,lowData:true,detail:link.detail,vp9:link.vp9,motion:link.motion,resume:"host"}));
             link.confirmRecovery();
           }
         }
@@ -820,6 +840,7 @@ export class Session {
         link.webp = m.webp === true;
         link.patches = !!this.attendedSocket && link.adaptive && m.patches === true;
         link.compactUpdates = link.patches && m.compactUpdates === true;
+        link.detail=link.compactUpdates && m.detail===true;
         link.motion = link.compactUpdates && m.motion===true && typeof VideoEncoder!=="undefined";
         link.vp9 = link.motion && this.vp9 && m.vp9===true;
         link.roomRecovery = link.compactUpdates && m.roomRecovery === true;
@@ -845,6 +866,7 @@ export class Session {
           link.telemetry = true;
           link.patches = m.patches === true && m.adaptive === true;
           link.compactUpdates = link.patches && m.compactUpdates === true;
+          link.detail=link.compactUpdates && m.detail===true;
           link.motion = link.compactUpdates && this.motion && m.motion===true;
           link.vp9 = link.motion && this.vp9 && m.vp9===true;
           if (link.compactUpdates && /^[a-f0-9]{64}$/.test(m.resumeKey) && /^[a-f0-9]{64}$/.test(m.room)) {
@@ -1188,6 +1210,11 @@ export class Session {
       if(seq>this.applied){
         const result=await window.remoq?.inject?.(event);
         if(result==="local")return;
+        if(result==="interrupted"){
+          if(!this.paused && !this.closed && this.state.status==="live")this.pause();
+          this.update({message:"Text interrupted. Check the focused app and its contents before resuming."});
+          return;
+        }
         if(!result)return this.end("Host rejected keyboard input.");
         this.applied=seq;
         this.relay?.inputActivity();
@@ -1215,6 +1242,9 @@ export class Session {
       this.channel?.readyState !== "open"
     )
       return;
+    // Untracked pointer events could otherwise move the caret between chunks.
+    if(this.delivery.busy && (op==="move" || op==="wheel" ||
+        (op==="button" && (event as {down?:boolean}).down)))return;
     if (this.channel.bufferedAmount > 32768) {
       this.end("Connection too slow for live input.");
       return;
@@ -1242,8 +1272,11 @@ export class Session {
     });
   }
   private sync() {
+    const capture=this.state.stream?.getVideoTracks()[0]?.getSettings();
     this.send({
       kind: "state",
+      hostBuild:import.meta.env.REMOQ_VERSION+" · "+(import.meta.env.REMOQ_REVISION||"local"),
+      sourceWidth:capture?.width,sourceHeight:capture?.height,
       localMouse:this.state.localMouse,
       applied:this.direct && window.remoq?.inject ? this.applied : undefined,
       control: !!this.token,
@@ -1452,7 +1485,7 @@ export class Session {
         }
         else if (link.telemetry) this.resumeKey = random(32);
         this.resumeRoom = link.roomRecovery ? random(32) : this.room || random(32);
-        link.send(JSON.stringify({accepted:true,vp9:link.vp9,motion:link.motion,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
+        link.send(JSON.stringify({accepted:true,detail:link.detail,vp9:link.vp9,motion:link.motion,compactUpdates:link.compactUpdates,patches:link.patches,webp:link.webp,lowData:link.economical,adaptive:link.adaptive,resumeKey:this.resumeKey,room:this.resumeRoom}));
         link.open();
         this.bindChannel(link);
         this.startVideo(link);
@@ -1551,6 +1584,11 @@ export class Session {
           this.update({instruction:m.text});
           return;
         }
+        if(m.kind==="agent-call"){
+          if(this.state.role==="AI Agent" && !this.state.recovering &&
+             ["live","paused"].includes(this.state.status))this.agentCall.receive(m.id,m.action);
+          return;
+        }
         if(m.kind==="voice"){
           const line=this.voiceLine();
           if(line && this.state.status==="live")this.voice.receive(m.action,line);
@@ -1635,6 +1673,9 @@ export class Session {
               this.delivery.resume(m.applied,m.paused || localMouse);
             }
             this.update({
+              hostBuild:typeof m.hostBuild==="string" && /^\d+\.\d+\.\d+ · (?:[0-9a-f]{7,40}|local)$/i.test(m.hostBuild) ? m.hostBuild : undefined,
+              sourceSize:[m.sourceWidth,m.sourceHeight].every(n=>Number.isInteger(n)&&n>0&&n<=32768)
+                ? m.sourceWidth+"×"+m.sourceHeight : undefined,
               confirmed,localMouse,liveInput: m.direct === true && !localMouse,
               control: m.control,
               status: m.paused ? "paused" : "live",
@@ -1875,6 +1916,7 @@ export class Session {
     this.sync();
   }
   end(message = "Disconnected.") {
+    this.agentCall.reset();
     this.voice.stop(false);
     const failure=this.delivery.failure();
     this.cancelStandby?.();

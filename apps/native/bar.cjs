@@ -12,10 +12,11 @@ window.remoq.status((s) => {
   button.title=button.querySelector("span").textContent=paused?"Resume":"Pause";
   const call=document.querySelector("#call"), agent=s.role==="AI Agent";
   call.disabled=s.recovering || (!agent && (!s.canCall || paused));
-  const calling=["ringing","joining","talking"].includes(s.voice);
+  const agentLabel={sending:"Sending…",delivered:"Ringing",reported:"End call",unconfirmed:"No reply",declined:"Declined"};
+  const calling=["ringing","joining","talking","sending","delivered","reported"].includes(s.voice);
   call.classList.toggle("on",calling);
-  call.querySelector("span").textContent=calling?"Hang up":s.voice==="failed"?"Retry call":"Call";
-  call.title=agent?"Pause and open agent call options":!s.canCall?"Voice requires direct WebRTC":s.voice==="failed"?"Check microphone access":s.voice || "Call";
+  call.querySelector("span").textContent=agent?(agentLabel[s.voice]||"Call"):calling?"Hang up":s.voice==="failed"?"Retry call":"Call";
+  call.title=agent?(calling?"End the request. Provider audio is controlled separately.":"Request voice from the connected agent"):!s.canCall?"Voice requires direct WebRTC":s.voice==="failed"?"Check microphone access":s.voice || "Call";
   const text=document.querySelector("#message");
   text.classList.toggle("on",!!s.message);
   text.title=s.message?"Guest · "+s.message:"Pause and write a message";

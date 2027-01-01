@@ -169,6 +169,60 @@ let host, guest, editor;
       assert.equal(stats.includes("Low data"),!nativeID);
       await button(g,"Connection stats");
     }
+    if(process.env.REMOQ_NOTEPAD_TEST==="1"){
+      assert.ok(room && process.platform==="win32");
+      const toolbar=a.windows().find(w=>w.url().endsWith("toolbar.html"));
+      const start=Date.now();
+      await button(toolbar,"Call");
+      await g.getByRole("alert").filter({hasText:"Incoming call from host"}).waitFor({timeout:2000});
+      const elapsed=Date.now()-start;
+      console.log("Native Call to agent alert ms",elapsed);
+      assert.ok(elapsed<2000);
+      await toolbar.getByText("Ringing",{exact:true}).waitFor();
+      // Simulate the agent's acknowledgment only. No external audio provider.
+      await button(g,"I started voice");
+      await toolbar.getByText("End call",{exact:true}).waitFor();
+      editor=spawn("python",["-X","utf8","-u",path.join(__dirname,"windows-notepad.py"),"--session"],
+        {stdio:["pipe","pipe","inherit"]});
+      const lines=require("node:readline").createInterface({input:editor.stdout})[Symbol.asyncIterator]();
+      assert.equal((await lines.next()).value,"ready");
+      const sample="Remoq v1.21.0 — encrypted! ABC xyz 123 @#$%\nRepeat: 111222333 aaa BBB. café naïve résumé € £ ✓\n";
+      let expected="";
+      for(const size of [255,638,2000,5000]){
+        const text=sample.repeat(60).slice(0,size);
+        await g.getByLabel("Remote keyboard").fill(text);
+        await button(g,"Send");
+        if(size===5000){
+          await g.getByText(/^Sending [1-9][0-9]* \/ 5000 characters/).waitFor();
+          await g.evaluate(()=>window.testRoom.close(4003));
+        }
+        await g.getByText("Host input adapter received "+size+" / "+size+" characters. Check the text in the app.",{exact:true}).waitFor().catch(async error=>{
+          for(const page of [g,h,toolbar]){
+            const body=await page.locator("body").innerText().catch(()=>"closed");
+            console.log("Test session",body.replace(/\d{9}/g,"[id]").slice(0,850));
+          }
+          editor.stdin.write(JSON.stringify(expected+text)+"\n");
+          console.log("Editor on timeout",(await lines.next()).value);
+          throw error;
+        });
+        expected+=text;
+        editor.stdin.write(JSON.stringify(expected)+"\n");
+        const result=(await lines.next()).value;
+        console.log("Relay Notepad",result);
+        assert.equal(result,"expected="+expected.length+" read="+expected.length+" exact=True");
+        if(size===638){
+          await button(g,"End request");
+          await toolbar.getByText("Call",{exact:true}).waitFor();
+          await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        }
+      }
+      const exited=new Promise(resolve=>editor.once("exit",resolve));
+      editor.stdin.end();
+      assert.equal(await exited,0);
+      await button(toolbar,"Disconnect");
+      await g.getByLabel("Connection ID").waitFor();
+      return;
+    }
     await a.evaluate(({ screen }) => {
       screen.emit("display-metrics-changed", {}, screen.getPrimaryDisplay(), [
         "workArea",
@@ -352,12 +406,12 @@ let host, guest, editor;
         await g.getByLabel("Remote keyboard").fill(value);
         await button(g,"Send");
         if(value.length===5000){
-          await g.getByText(/^Host accepted [1-9][0-9]* \/ 5000 characters/).waitFor();
+          await g.getByText(/^Sending [1-9][0-9]* \/ 5000 characters/).waitFor();
           await g.evaluate(()=>window.testRoom.close(4003));
         }
         expected+=value;
         await check(expected,"Remote keyboard");
-        await g.getByText("Host accepted "+value.length+" / "+value.length+" characters.",{exact:true}).waitFor();
+        await g.getByText("Host input adapter received "+value.length+" / "+value.length+" characters. Check the text in the app.",{exact:true}).waitFor();
       }
     }
     if (process.env.REMOQ_DURATION_TEST === "1") {

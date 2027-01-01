@@ -1,0 +1,53 @@
+name: Windows Notepad readback
+on:
+  push:
+    branches: [typing-notepad, main]
+    paths:
+      - crates/remoq-cli/src/bin/input.rs
+      - apps/web/tests/windows-notepad.py
+      - apps/web/tests/native.cjs
+      - apps/web/src/agent-call.ts
+      - apps/web/src/session.ts
+      - apps/web/src/delivery.ts
+      - apps/web/api/attended.js
+      - apps/web/src/relay.ts
+      - apps/native/main.cjs
+      - apps/native/bar.cjs
+      - .github/workflows/windows-typing.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notepad:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked -p remoq-cli --features enigo --bin remoq-input
+      - run: python apps/web/tests/windows-notepad.py target/debug/remoq-input.exe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify agent call request and exact typing through a restricted guest
+        working-directory: apps/web
+        shell: bash
+        env:
+          VITE_REMOQ_TEST_PEER: '1'
+          VITE_REMOQ_ROOM_TEST: '1'
+          REMOQ_RESTRICTED_BROWSER: '1'
+          REMOQ_NOTEPAD_TEST: '1'
+        run: |
+          npm ci
+          (cd ../native && npm ci && node -e 'require("electron")')
+          npm run build
+          VITE_REMOQ_SELF_HOST=1 npm run build:desktop
+          VITE_REMOQ_SELF_HOST=1 node panel.mjs
+          sed '1s|connect-src |connect-src ws://127.0.0.1:* http://127.0.0.1:* |' build/panel.html > ../native/panel.html
+          REMOQ_TEST=1 node -e 'import("./api/attended.js").then(x=>x.default.listen(9080,"127.0.0.1"))' &
+          node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
+          sleep 3
+          node tests/native.cjs

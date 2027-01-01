@@ -21,9 +21,13 @@ export class Delivery {
   }
   get busy(){return this.total>this.accepted}
   private progress() {
-    this.notify(this.total ? 'Host accepted '+this.accepted+' / '+this.total+' characters.' : '',this.busy);
+    const count = this.accepted+" / "+this.total;
+    const notice = this.busy ? "Sending "+count+" characters…" :
+      "Host input adapter received "+count+" characters. Check the text in the app.";
+    this.notify(this.total ? notice : "",this.busy);
   }
   text(value:string){
+    value=value.replace(/\r\n/g,"\n");
     const chars=Array.from(value);
     if(this.busy || !this.online || !chars.length || chars.length>32768 ||
         /[\x00-\x08\x0b-\x1f\x7f-\x9f]|[\ud800-\udfff]/u.test(value))return false;
@@ -31,7 +35,7 @@ export class Delivery {
     this.accepted=0;
     for(let i=0;i<chars.length;i+=32){
       const part=chars.slice(i,i+32);
-      this.entries.push({seq:++this.last,event:{op:'text',text:part.join('')},count:part.length});
+      this.entries.push({seq:++this.last,event:{op:'text',text:part.join(''),offset:i},count:part.length});
     }
     this.progress();
     this.pump();

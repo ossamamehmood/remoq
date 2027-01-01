@@ -193,7 +193,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
   });
   const [grant, permission] = useState(false);
   const [draft, compose] = useState("");
-  const [callHelp, showCallHelp]=useState(false);
+
   const [writing, write] = useState(false);
   const [listening, listen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -202,7 +202,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
   const touch = navigator.maxTouchPoints > 0;
   const [expanded, expand] = useState(false);
   const [full, setFull] = useState(false);
-  const [zoom, setZoom]=useState(false);
+  const [zoom, setZoom]=useState<"fit"|"actual"|"double">("fit");
+  const [received,setReceived]=useState({width:0,height:0});
+  const openedViewer=useRef(false);
   const [portrait, setPortrait] = useState(false);
   const [offset, movePanel] = useState(0);
   const dragOrigin = useRef(0);
@@ -278,12 +280,30 @@ export default function Connect({ launch }: { launch?: Launch }) {
     const interval=setInterval(tick,1000);
     return ()=>clearInterval(interval);
   },[state?.sent,linked]);
+  const [snapshot,showSnapshot]=useState<string>();
+  const [exportNotice,reportExport]=useState("");
   const exportStats=()=>{
-    const url=URL.createObjectURL(new Blob([history.current.join("\n")],{type:"application/x-ndjson"}));
+    const data=history.current.join("\n");
+    showSnapshot(data);
+    reportExport(data?"Download requested. If blocked, copy the report here.":"No samples yet. Try again after the next update.");
+    if(!data)return;
+    const url=URL.createObjectURL(new Blob([data],{type:"application/x-ndjson"}));
     const a=document.createElement("a");
-    a.href=url;a.download="remoq-stats.ndjson";a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    a.href=url;a.download="remoq-stats.ndjson";
+    document.body.appendChild(a);
+    try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
   };
+  const reportPanel=snapshot!==undefined && <div className="stats-export">
+    <span role="status">{exportNotice}</span>
+    {snapshot && <>
+      <textarea aria-label="Session stats report" readOnly rows={3} value={snapshot} onFocus={e=>e.currentTarget.select()}/>
+      <button onClick={async()=>{
+        try{await navigator.clipboard.writeText(snapshot);reportExport("Report copied.")}
+        catch{reportExport("Select the report and copy it manually.")}
+      }}>Copy report</button>
+    </>}
+    <button onClick={()=>showSnapshot(undefined)}>Close report</button>
+  </div>;
   useEffect(() => {
     const current = session.current;
     if (!linked || !current) return;
@@ -306,7 +326,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
         }
         last=now;
         if(current===session.current){
-          history.current.push(JSON.stringify({at:new Date().toISOString(),build:buildLabel,transport:current.generation(),values}));
+          history.current.push(JSON.stringify({at:new Date().toISOString(),build:buildLabel,hostBuild:host?buildLabel:state?.hostBuild,transport:current.generation(),values}));
           if(history.current.length>24000)history.current.splice(0,1000);
           display(values);
         }
@@ -346,7 +366,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     permission(false);
     showStats(false);
     display([]);
-    showCallHelp(false);
+
     write(false);
     compose("");
     setNotice("");
@@ -364,7 +384,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       host && visible,
     );
     publish(false);
-    history.current=[];
+    history.current=[];showSnapshot(undefined);
     display([]);
     session.current = instance;
     setPassword("");
@@ -392,7 +412,11 @@ export default function Connect({ launch }: { launch?: Launch }) {
     };
   }, []);
   useEffect(() => {
-    if (!state?.stream) { expand(false); setZoom(false); setPortrait(false); }
+    if(!active) {
+      openedViewer.current=false;
+      expand(false); setZoom("fit"); setPortrait(false);
+      setReceived({width:0,height:0});
+    }
     if (video.current) video.current.srcObject = state?.stream ?? null;
     if (
       !state?.stream &&
@@ -400,7 +424,13 @@ export default function Connect({ launch }: { launch?: Launch }) {
       document.fullscreenElement
     )
       void document.exitFullscreen().catch(() => {});
-  }, [state?.stream]);
+  }, [state?.stream,active]);
+  useEffect(()=>{
+    if(linked && !host && state?.stream && !openedViewer.current){
+      openedViewer.current=true;
+      expand(true);
+    }
+  },[linked,host,state?.stream]);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [state?.status]);
@@ -419,10 +449,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     () =>
       window.remoq?.action((cmd) => {
         if(cmd==="local" || cmd==="idle")session.current?.localMouse(cmd==="local");
-        if(cmd==="call"){
-          if(state?.role==="Human") session.current?.call();
-          else { if(!paused)session.current?.pause(); showCallHelp(true);write(false); }
-        }
+        if(cmd==="call")session.current?.call();
         if (cmd === "disconnect") session.current?.end();
         if (
           (cmd === "pause" && state?.recovering) ||
@@ -430,9 +457,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
           (cmd === "resume" && paused)
         )
           session.current?.pause();
-        if (cmd === "message"){showCallHelp(false);write(true)}
+        if (cmd === "message"){write(true)}
         if (cmd === "resume") {
-          showCallHelp(false);
+
           write(false);
           setNotice("");
         }
@@ -516,6 +543,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           {!managed && <p>Legacy pairing · use only with a matching older client.</p>}
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
           {state?.status === "closed" && history.current.length>0 && <button onClick={exportStats}>Export stats</button>}
+          {state?.status === "closed" && reportPanel}
           {state?.status === "closed" && session.current && <Diagnostics session={session.current} />}
           <div className="session-hint">
             <ShieldCheck aria-hidden="true" />
@@ -727,15 +755,27 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 : (host ? "Host / " : "Guest / ") + state.role}{" "}
               {state.peerName && <bdi> · {state.peerName}</bdi>}
             </b>
-            <span role="status">{state.message}{state.recovering && state.interruption && " · "+state.interruption}</span>
+            <span role="status" className={state.localMouse?"host-priority":undefined}>{state.message}{state.recovering && state.interruption && " · "+state.interruption}</span>
             {linked && (
               <button aria-expanded={statsOpen} onClick={() => {
                 showStats(!statsOpen);
               }}>Connection stats</button>
             )}
-            {!host && linked && !portrait && state.liveInput && (
-              <button aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?"Fit display":"Zoom 2×"}</button>
+            {!host && linked && !portrait && received.width>0 && (
+              <label className="display-scale">
+                <span title="Captured screen and received video">{state.sourceSize && state.sourceSize!==received.width+"×"+received.height ? "Host "+state.sourceSize+" → " : ""}{received.width}×{received.height}</span>
+                <select aria-label="Display scale" value={zoom} onChange={e=>setZoom(e.target.value as typeof zoom)}>
+                  <option value="fit">Fit display</option>
+                  <option value="actual">Actual pixels · 1:1</option>
+                  <option value="double">Zoom 2×</option>
+                </select>
+              </label>
             )}
+            {!host && linked && expanded && document.fullscreenEnabled &&
+              <button onClick={async()=>{
+                try {await viewer.current!.requestFullscreen();expand(false)}
+                catch {setNotice("Browser full screen blocked. The desktop still fills this window.")}
+              }}>Full screen</button>}
             {!host && linked && (
               <button
                 onClick={async () => {
@@ -748,19 +788,19 @@ export default function Connect({ launch }: { launch?: Launch }) {
                   }
                 }}
               >
-                {full || expanded ? "Exit full screen" : "Full screen"}
+                {full ? "Exit full screen" : expanded ? "Windowed" : "Full screen"}
               </button>
             )}
             {linked && !state.recovering && (host || state.role==="Human") && <>
-              {host && state.role==="AI Agent" && <button onClick={()=>{
-                if(!paused)session.current?.pause();showCallHelp(!callHelp);write(false);
-              }}><Phone/>Call</button>}
+              {host && state.role==="AI Agent" && <button onClick={()=>session.current?.call()}>
+                {["sending","delivered","reported"].includes(state.agentCall||"") ? <><PhoneOff/>End request</>:<><Phone/>Call</>}
+              </button>}
               {state.role==="Human" && (host || (state.voice && state.voice!=="off" && state.voice!=="failed")) &&
                 <button disabled={!state.canCall || paused || state.relayed} title="Voice requires a live direct WebRTC session" onClick={()=>session.current?.call()}>
                   {state.voice==="incoming"?<><Phone/>Accept call</>:!state.voice || ["off","failed"].includes(state.voice)?<><Phone/>Call</>:<><PhoneOff/>Hang up</>}
                 </button>}
               {state.voice==="incoming" && <button onClick={()=>session.current?.hangup()}>Decline call</button>}
-              <button aria-expanded={writing} onClick={()=>{showCallHelp(false);write(!writing)}}><MessageSquare/>Text</button>
+              <button aria-expanded={writing} onClick={()=>{write(!writing)}}><MessageSquare/>Text</button>
             </>}
             {!host && linked && managed && state.peerId && !paused && !state.recovering &&
               <button title="Save a small screen image in local history" onClick={()=>{
@@ -782,16 +822,37 @@ export default function Connect({ launch }: { launch?: Launch }) {
               <X />
               {host && state.status === "request" ? "Decline" : "Disconnect"}
             </button>
+            {linked && state.agentCall && state.agentCall!=="idle" && <div className="agent-call"
+              role={state.agentCall==="incoming"?"alert":"status"} aria-atomic="true">
+              <Phone aria-hidden="true"/>
+              <span>{{
+                sending:"Requesting agent voice…",
+                delivered:"Delivered to the agent viewer. Waiting for the agent to start voice.",
+                incoming:"Incoming call from host. Start voice in your current agent conversation, then confirm here. If you cannot start voice, choose Unavailable.",
+                reported:host?"Agent reports voice started. Audio runs in the provider app.":"Voice reported active. Use your provider to end audio.",
+                unconfirmed:"No delivery confirmation. Check the guest version and connection.",
+                declined:"Voice unavailable or declined. Text is still available.",
+                ended:"Call request ended. Check the provider for any remaining audio."
+              }[state.agentCall]}</span>
+              {!host && state.agentCall==="incoming" && <>
+                <button onClick={()=>session.current?.answerAgentCall("reported")}>I started voice</button>
+                <button onClick={()=>session.current?.answerAgentCall("declined")}>Unavailable</button>
+              </>}
+              {!host && state.agentCall==="reported" && <button onClick={()=>session.current?.call()}>End request</button>}
+            </div>}
           </div>
           {linked && statsOpen && (
             <div className="session-stats" aria-label="Connection measurements" role="group">
+              <span>{buildLabel}</span>
+              {!host && <span>Host build {state.hostBuild || "unknown"}</span>}
               <button onClick={exportStats}>Export stats</button>
+              {reportPanel}
               {paused ? "Paused" : metrics.length ? metrics.map(value => <span key={value}>{value}</span>)
                 : "Waiting for browser measurements…"}
             </div>
           )}
           {notice && <p role="status">{notice}</p>}
-          {linked && !full && (
+          {linked && !full && !expanded && (
             <p>
               Ctrl + Shift + X disconnects while this page has focus. {state.relayed ? "Encrypted relay" : "WebRTC"}{started && " · " + Math.floor(elapsed/60) + ":" + String(elapsed%60).padStart(2,"0")}
             </p>
@@ -897,11 +958,6 @@ export default function Connect({ launch }: { launch?: Launch }) {
             ringing:"Calling guest…",incoming:"Host requests a voice call. Accept to share your microphone.",
             talking:"Voice connected · microphone active",joining:"Connecting microphone…",failed:"Call stopped. Check microphone and speaker permissions."
           }[state.voice]}</p>}
-          {linked && host && paused && callHelp && <section className="instruction">
-            <strong>Sharing paused · Agent voice</strong>
-            <p>Open the signed-in agent conversation and choose Start voice in Remoq Voice. If the provider has no voice button, use Text and dictate a message here.</p>
-            <button onClick={()=>{showCallHelp(false);write(true)}}>Write a message</button>
-          </section>}
           {linked && !state.recovering && writing && (
             <form
               onSubmit={(e) => {
@@ -1021,7 +1077,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
             </div>
           )}
           {state.stream && (
-            <div className={portrait ? "phone-view" : zoom ? "zoom-view" : "video-view"}>
+            <div className={portrait ? "phone-view" : zoom!=="fit" ? "zoom-view" : "video-view"}>
             {portrait && <button className="phone-grip" aria-label="Move portrait screen"
               style={{transform: `translateX(${offset}px)`}}
               onPointerDown={e => {
@@ -1040,7 +1096,11 @@ export default function Connect({ launch }: { launch?: Launch }) {
               }}
               onDoubleClick={() => movePanel(0)}>↔</button>}
             <video
-              onResize={e => setPortrait(!host && e.currentTarget.videoHeight > e.currentTarget.videoWidth)}
+              onResize={e => {
+                const {videoWidth:width,videoHeight:height}=e.currentTarget;
+                setPortrait(!host && height>width);
+                setReceived({width,height});
+              }}
               aria-label="Shared desktop"
               className={state.liveInput && !host ? "interactive" : undefined}
               tabIndex={state.liveInput && !host ? 0 : undefined}
@@ -1048,7 +1108,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               muted
               playsInline
               autoPlay
-              style={{ visibility: paused ? "hidden" : "visible", transform: portrait ? `translateX(${offset}px)` : undefined }}
+              style={{ width: !portrait && zoom==="actual" && received.width ? received.width : undefined, visibility: paused ? "hidden" : "visible", transform: portrait ? `translateX(${offset}px)` : undefined }}
               onClick={(e) => {
                 if (!state.control || host || paused) return;
                 const v = e.currentTarget,

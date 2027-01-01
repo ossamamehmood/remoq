@@ -437,3 +437,18 @@ html[data-panel] .connect form {
 .connect .device-list .clear-history:hover{background:#47282c}
 .connect .device-list summary{padding:5px 0}
 .connect .device-list img{display:block}
+.connect .bar .agent-call{display:flex;flex:1 0 100%;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:#222e29;border-radius:10px;border:1px solid #49604d}
+.connect .bar .agent-call>svg{color:var(--lime);width:18px}
+.connect .bar .agent-call span{line-height:1.45;flex:1 1 220px}
+.connect .bar .agent-call button:first-of-type{color:#132112;background:var(--lime)}
+.connect .bar .display-scale{display:flex;gap:8px;align-items:center;font-size:12px;color:#c4d1ce;font-variant-numeric:tabular-nums;margin:0}
+.connect .bar .display-scale select{width:auto;background:#20292b;color:#eff6f1;border:1px solid #41504d;border-radius:7px;padding:7px;font:inherit}
+.connect .zoom-view video{display:block;width:200%;max-width:none!important;height:auto;max-height:none!important;margin:0}
+.connect:is(:fullscreen,.expanded) .bar{flex:none;gap:6px;padding:5px 10px;font-size:13px}
+.connect:is(:fullscreen,.expanded) .bar button{min-height:34px;padding:6px 9px;font-size:13px}
+.connect:is(:fullscreen,.expanded) .video-view{min-height:36dvh}
+.connect:is(:fullscreen,.expanded) .video-view video{margin:0}
+.connect.expanded .touch-controls{margin:0}
+.connect .bar .host-priority{padding:6px 10px;border-radius:6px;background:#ffdc88;color:#241805;font-weight:650}
+.connect .stats-export{flex:1 0 100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%}
+.connect .stats-export textarea{flex:1 0 100%;max-width:100%;padding:6px;font:12px monospace;background:#101414;color:#e7eeeb}

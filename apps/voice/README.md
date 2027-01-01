@@ -12,3 +12,16 @@ A domain being supported for opening the panel does not certify the provider’s
 ### Start voice in the development extension
 
 Pause the session, open the intended conversation and click the Remoq Voice extension. **Start voice** asks for confirmation before clicking one visible, explicitly labelled provider voice control. If there is no unique match, use the provider's own UI. Check the account, microphone indicator and call state there. End the call with the provider. Resuming or disconnecting Remoq does not stop a separate provider call.
+
+### Incoming requests in the agent viewer
+
+The host can press **Call** during an approved AI Agent session. This does not require the extension. Remoq displays a request in the guest viewer. It cannot start another website’s microphone or access a signed-in conversation by itself. No automated Muse or Dots audio adapter ships with this change.
+
+A provider that embeds its own integration in the guest viewer can listen on that window for `remoq:agent-call`. The event supplies these methods on `event.detail`.
+
+- Call `started()` only after the provider confirms audio is active.
+- Call `decline()` if voice is unavailable or permission is denied.
+- Call `ended()` when the provider ends voice.
+- Observe `signal` for cancellation. Cancel pending startup and stop only audio created for this request. Handle an abort during asynchronous startup too.
+
+Treat this event as a UI request. Require provider authorization and microphone consent. Do not send credentials, session IDs or conversation contents to Remoq. The host sees the guest's report and cannot independently verify audio. The automated tests simulate these callbacks and check desktop input separately.

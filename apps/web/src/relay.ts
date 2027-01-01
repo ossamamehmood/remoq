@@ -41,6 +41,7 @@ export class Relay {
   webp = false;
   patches = false;
   compactUpdates = false;
+  detail = false;
   roomRecovery = false;
   motion = false;
   vp9 = false;
@@ -321,7 +322,8 @@ export class Relay {
       const count = this.ackCount;
       this.ackCount = this.pendingImage ? 1 : 0;
       const started=performance.now();
-      const region = this.patches && plain[1] === 0;
+      const resize=this.detail && this.compactUpdates && plain[1]===4;
+      const region = this.patches && (plain[1] === 0 || resize);
       if (region && (!this.hasBase || plain.length < 8)) throw Error("Missing base");
       const paint = this.compactUpdates && plain[1] === 1;
       if (paint && !this.hasBase) throw Error("Missing reference");
@@ -357,15 +359,28 @@ export class Relay {
           if (this.patches) {
             const x = region ? (plain[2]<<8)|plain[3] : 0;
             const y = region ? (plain[4]<<8)|plain[5] : 0;
-            if (width > 1440 || height > 1440) throw Error("Invalid image");
+            const bound=this.detail?1920:1440;
+            if(width>bound || height>bound || width*height>2073600)throw Error("Invalid image");
+            if(resize){
+              // The first strip carries the output dimensions instead of x/y.
+              if(!x || !y || x>1920 || y>1920 || x*y>2073600 || width!==x || height>y)
+                throw Error("Invalid detail grid");
+              const prior=document.createElement("canvas");
+              prior.width=this.canvas.width;
+              prior.height=this.canvas.height;
+              prior.getContext("2d")!.drawImage(this.canvas,0,0);
+              this.canvas.width=x;
+              this.canvas.height=y;
+              this.canvas.getContext("2d")!.drawImage(prior,0,0,x,y);
+            }
             if (!region) {
               if (this.canvas.width !== width) this.canvas.width = width;
               if (this.canvas.height !== height) this.canvas.height = height;
               this.hasBase = true;
             }
-            if (x+width > this.canvas.width || y+height > this.canvas.height)
+            if (!resize && (x+width > this.canvas.width || y+height > this.canvas.height))
               throw Error("Update outside display");
-            this.canvas.getContext("2d")!.drawImage(bitmap,x,y);
+            this.canvas.getContext("2d")!.drawImage(bitmap,resize?0:x,resize?0:y);
           }
           this.dimensions=this.patches ? this.canvas.width+" × "+this.canvas.height : width+" × "+height;
         }
@@ -502,7 +517,8 @@ export class Relay {
     let base: Uint32Array | undefined;
     let baseWidth = 0;
     let fit = 1;
-    let unchangedSince=0, refined=false;
+    let unchangedSince=0, refined=false, motionDirty=false;
+    let detailScale=0, nextRow=-1;
     let previous: Uint8Array | undefined;
     // The processor retains only the newest frame. Pace the image path alone,
     // never input, stop, authentication or feedback records.
@@ -564,17 +580,31 @@ export class Relay {
           }
           return source.convertToBlob({type:"image/jpeg",quality});
         };
+        // Pause invalidates the reference frame. A fresh image should not
+        // inherit the downscale chosen for a busy scene before the pause.
+        if(!base && this.patches)fit=1;
         let scale = still ? 1 : Math.min(fit, 1 - Math.round(this.pressure*4)*0.1);
         if (light) scale = Math.min(fit, 1440 / Math.max(frame.displayWidth, frame.displayHeight));
+        const normal=scale;
+        if(!base){detailScale=0;nextRow=-1;refined=false;unchangedSince=0;motionDirty=false}
+        if(detailScale)scale=detailScale;
         let blob: Blob;
         let paint: Uint8Array<ArrayBuffer> | undefined;
         let dense=false;
+        let restoring=false;
         for (;;) {
-          const width = Math.max(1, Math.round(frame.displayWidth * scale));
-          const height = Math.max(1, Math.round(frame.displayHeight * scale));
+          // Round down on the detail grid so odd aspect ratios stay
+          // inside the negotiated pixel budget after scaling.
+          const round=restoring || detailScale ? Math.floor : Math.round;
+          const width = Math.max(1, round(frame.displayWidth * scale));
+          const height = Math.max(1, round(frame.displayHeight * scale));
           if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
+          }
+          if(detailScale && (width!==baseWidth || width*height!==base?.length)){
+            detailScale=0;nextRow=-1;refined=false;scale=normal;
+            continue;
           }
           context.drawImage(frame,0,0,width,height);
           source = canvas;
@@ -585,39 +615,89 @@ export class Relay {
               region = damage(base,pixels,width);
               if (!region) {
                 unchangedSince ||= now;
-                // After a dense scene the packet limit can leave the desktop
-                // permanently reduced. Probe once per still scene. Discard
-                // expensive probes locally rather than spending relay credit.
-                const full=Math.min(1,1440/Math.max(frame.displayWidth,frame.displayHeight));
+                const full=Math.min(1,(this.detail?1920:1440)/Math.max(frame.displayWidth,frame.displayHeight),
+                  Math.sqrt(2073600/(frame.displayWidth*frame.displayHeight)));
                 if(light && !refined && scale<full && now-unchangedSince>=300){
                   refined=true;
+                  restoring=this.detail;
                   scale=full;
                   continue;
                 }
-                this.pacing.record(now,0);
-                continue capture;
+                if(nextRow>=0)restoring=true;
+                if(!restoring){
+                  // Even a full-size motion frame may have lost text detail.
+                  // Replace it once with a still, within the same byte budget.
+                  if(light && scale>=full && motionDirty && !refined && now-unchangedSince>=300){
+                    refined=true;
+                    const limit=Math.min(42000,this.pacing.motionBitrate/4);
+                    blob=await encode(0.88);
+                    if(blob.size>limit && compact)blob=await encode(0.68);
+                    if(blob.size<=limit){
+                      this.motionEncoder.reset();
+                      break;
+                    }
+                  }
+                  this.pacing.record(now,0);
+                  continue capture;
+                }
+              }else{
+                // A large scene change returns to motion coding immediately.
+                // Keep the larger grid for caret, pointer and typing updates.
+                if(detailScale && region.w*region.h>width*height/5){
+                  detailScale=0;nextRow=-1;refined=false;scale=normal;
+                  unchangedSince=0;
+                  continue;
+                }
+                unchangedSince=0;
+                refined=false;
+                if (this.compactUpdates) {
+                  paint = fills(base,pixels,width,region);
+                  if (paint) break;
+                }
+                const {x,y,w,h} = region;
+                // Large moving areas benefit from inter-frame prediction. Tiny
+                // edits still use exact fills or sharp cropped images.
+                if (this.motion && w*h > width*height*0.25) {
+                  paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
+                  if (paint) { this.motionFrames++; break; }
+                  if (this.motionEncoder.skipped) continue capture;
+                }
+                if (w*h < width*height*0.75) {
+                  if (crop.width!==w) crop.width=w;
+                  if (crop.height!==h) crop.height=h;
+                  crop.getContext("2d")!.drawImage(canvas,x,y,w,h,0,0,w,h);
+                  source=crop;
+                } else region=undefined;
               }
-              unchangedSince=0;
-              refined=false;
-              if (this.compactUpdates) {
-                paint = fills(base,pixels,width,region);
-                if (paint) break;
-              }
-              const {x,y,w,h} = region;
-              // Large moving areas benefit from inter-frame prediction. Tiny
-              // edits still use exact fills or sharp cropped images.
-              if (this.motion && w*h > width*height*0.25) {
-                paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
-                if (paint) { this.motionFrames++; break; }
-                if (this.motionEncoder.skipped) continue capture;
-              }
-              if (w*h < width*height*0.75) {
-                if (crop.width!==w) crop.width=w;
-                if (crop.height!==h) crop.height=h;
-                crop.getContext("2d")!.drawImage(canvas,x,y,w,h,0,0,w,h);
-                source=crop;
-              } else region=undefined;
             }
+          }
+          if(restoring){
+            // Send only one current strip per pacing opportunity. No queued
+            // whole-screen burst and no stale tile replay after input.
+            const row=Math.max(0,nextRow);
+            let rows=Math.min(256,height-row);
+            const budget=Math.min(16000,this.pacing.motionBitrate/8);
+
+            for(;;){
+              crop.width=width;crop.height=rows;
+              crop.getContext("2d")!.drawImage(canvas,0,row,width,rows,0,0,width,rows);
+              source=crop;
+              blob=await encode(0.86);
+              if(blob.size<=budget || rows===1)break;
+              rows=Math.max(1,Math.floor(rows/2));
+            }
+            if(blob.size>41995){this.pacing.record(now,0);continue capture}
+            const bytes=new Uint8Array(await blob.arrayBuffer());
+            paint=new Uint8Array(bytes.length+5);
+            if(nextRow<0){
+              paint.set([4,width>>8,width&255,height>>8,height&255]);
+              this.motionEncoder.reset();
+            }else paint.set([0,0,0,row>>8,row&255]);
+            paint.set(bytes,5);
+            detailScale=scale;
+            nextRow=row+rows<height?row+rows:-1;
+            motionDirty=false;
+            break;
           }
           blob = await encode(region ? 0.82 : light ? 0.68 : still ? 0.9 : 0.76 - 0.24*this.pressure);
           if(light && this.patches && refined && scale>fit){
@@ -648,6 +728,7 @@ export class Relay {
           const target=constrained ? this.pacing.motionBitrate/2 : light ? 42000 : 180000;
           if (blob.size + (region ? 5 : 0) <= target) break;
           if (width <= 1 && height <= 1) throw Error("Frame too large");
+          detailScale=0;nextRow=-1;
           scale *= Math.sqrt((constrained ? target*0.9 : light ? 38000 : 160000)/blob.size);
           fit = scale;
         }
@@ -676,6 +757,8 @@ export class Relay {
         }
         if (same) continue;
         if (permitted() && generation === epoch() && this.readyState === "open") {
+          if(paint && (paint[0]===2 || paint[0]===3))motionDirty=true;
+          else if(!paint && !region)motionDirty=false;
           base = pixels;
           baseWidth = canvas.width;
           previous = data;
