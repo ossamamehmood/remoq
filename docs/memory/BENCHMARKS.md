@@ -23,3 +23,18 @@ Earlier entries summarize owner-provided Muse reports. Each row reflects its own
 For each run append the date, host and viewer builds, OS, agent, route, workload, viewport, resolution, duration, samples, failed attempts and missing measurements. Separate active and idle, RTT and visible delay, source and delivered FPS, and requested and delivered resolution. Compare repeated matching workloads. A peak cannot establish a sustained result.
 
 [Windows 272169a](https://github.com/ossamamehmood/remoq/actions/runs/53154573838) used synthetic text matching the three reported lengths. Notepad matched at 255, 893, 2,893 and 7,893 cumulative characters after sends of 255, 638, 2,000 and 5,000. The last send included a forced transport interruption. The guest alert arrived in 79 ms. A local Chromium fixture checked the visible stats report, automatic expansion, 1:1 mode and restoration to 1920×1080 after pause. These are development results. The original Muse documents and Windows desktop environment were unavailable.
+
+## 1 January 2027 · Dot regression work
+
+[Field baseline](2027-01-01-dot.md). Local Chromium, 800×450, simulated zero ICE, encrypted loopback relay, 12 seconds after 2.5 seconds of warm-up. Count distinct frame markers read from the displayed video. Bytes are WebSocket payload received by the guest, excluding transport overhead, upstream traffic and hosting costs. These are short synthetic trials.
+
+| Local conditions | 1.21.1 distinct frames | Candidate distinct frames | 1.21.1 bytes | Candidate bytes |
+|---|---:|---:|---:|---:|
+| Default rate | 13 | 278 | 480687 | 275373 |
+| 8 KB/s hint, run 1 | 3 | 113 | 111351 | 96069 |
+| 8 KB/s hint, run 2 | 3 | 105 | 110879 | 96516 |
+| 8 KB/s hint, 318 ms added each way | 3 | 110 | 111175 | 105013 |
+
+Use the Attended rooms loopback setup and `MEASURE_WS=1 STARTUP=strip ROUTE=none node tests/public.cjs` on each build with the same fixture. For constrained runs a disposable local copy of the room server fixed the pace hint to 8 bytes/ms and delayed binary forwarding by 318 ms each way for the last row. No jitter or packet loss was simulated. The hint allows burst credit. The candidate repeated at 303 distinct frames and 284144 bytes at default rate. No measured improvement to WAN RTT is implied.
+
+[Baseline Windows](https://github.com/ossamamehmood/remoq/actions/runs/53176205759) and [candidate Windows](https://github.com/ossamamehmood/remoq/actions/runs/53176759323) both read the exact 43-character ordinary typing fixture and all 7936 cumulative characters from Notepad. Dot's ordinary digit failure did not reproduce. The local viewer stayed paused across socket replacement, rejected input and accepted text after explicit resume. A local call request appeared in 90 ms. Voice activation was not tested.

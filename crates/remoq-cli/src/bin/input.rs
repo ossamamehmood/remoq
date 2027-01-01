@@ -173,6 +173,10 @@ mod notepad {
         String::from_utf16_lossy(&buf[..n as usize])
     }
 
+    pub(super) fn foreground() -> bool {
+        class(unsafe { GetForegroundWindow() }) == "Notepad"
+    }
+
     fn focus() -> Option<(HWND, HWND)> {
         let mut info: GUITHREADINFO = unsafe { std::mem::zeroed() };
         info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
@@ -260,6 +264,34 @@ mod notepad {
             Some(true)
         }
     }
+}
+
+// Keep ordinary printable keys on the same synchronous path as bulk text
+// in Notepad. Never retry an uncertain write via the keyboard.
+fn printable(
+    e: &mut Enigo,
+    text: &str,
+    event: &serde_json::Value,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    if notepad::foreground() {
+        match notepad::Target::default().insert(text, true) {
+            Some(true) => return Ok(true),
+            Some(false) => (),
+            None => {
+                if let Some(id) = event["receipt"].as_u64() {
+                    println!("interrupted {id}");
+                    io::stdout().flush()?;
+                    return Ok(false);
+                }
+                return Err("unconfirmed printable input".into());
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = event;
+    insert(e, text)?;
+    Ok(true)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -398,7 +430,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     next_offset = Some(offset + count);
                 } else {
                     next_offset = None;
-                    insert(&mut e, text)?;
+                    if !printable(&mut e, text, &v)? {
+                        continue;
+                    }
                 }
             }
             Some("key") => {
@@ -418,7 +452,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     let shift = keys.contains(&Key::Shift);
                     modifiers(&mut e, &mut keys, 0)?;
-                    insert(&mut e, v["glyph"].as_str().unwrap())?;
+                    if !printable(&mut e, v["glyph"].as_str().unwrap(), &v)? {
+                        continue;
+                    }
                     if shift {
                         modifiers(&mut e, &mut keys, 1)?;
                     }

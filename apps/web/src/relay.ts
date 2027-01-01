@@ -518,7 +518,7 @@ export class Relay {
     let baseWidth = 0;
     let fit = 1;
     let unchangedSince=0, refined=false, motionDirty=false;
-    let detailScale=0, nextRow=-1;
+    let detailScale=0, nextRow=-1, costlyUntil=0;
     let previous: Uint8Array | undefined;
     // The processor retains only the newest frame. Pace the image path alone,
     // never input, stop, authentication or feedback records.
@@ -643,7 +643,7 @@ export class Relay {
               }else{
                 // A large scene change returns to motion coding immediately.
                 // Keep the larger grid for caret, pointer and typing updates.
-                if(detailScale && region.w*region.h>width*height/5){
+                if(detailScale && (region.w*region.h>width*height/5 || (now<costlyUntil && region.w*region.h>width*height/32))){
                   detailScale=0;nextRow=-1;refined=false;scale=normal;
                   unchangedSince=0;
                   continue;
@@ -657,7 +657,8 @@ export class Relay {
                 const {x,y,w,h} = region;
                 // Large moving areas benefit from inter-frame prediction. Tiny
                 // edits still use exact fills or sharp cropped images.
-                if (this.motion && w*h > width*height*0.25) {
+                if (this.motion && (w*h > width*height*0.25 ||
+                    (!detailScale && now<costlyUntil && w*h>width*height/32))) {
                   paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
                   if (paint) { this.motionFrames++; break; }
                   if (this.motionEncoder.skipped) continue capture;
@@ -700,6 +701,18 @@ export class Relay {
             break;
           }
           blob = await encode(region ? 0.82 : light ? 0.68 : still ? 0.9 : 0.76 - 0.24*this.pressure);
+          // A narrow moving band can consume seconds of relay credit even
+          // though it covers less than a quarter of the screen. Switch on
+          // measured cost, then avoid encoding the same crop twice per frame.
+          if(now>=costlyUntil && light && this.motion && region && region.w*region.h>width*height/32 &&
+              region.w*region.h<=width*height/4 && blob.size>this.pacing.motionBitrate/64){
+            costlyUntil=now+2000;
+            if(!detailScale){
+              paint=await this.motionEncoder.encode(canvas,this.pacing.motionBitrate,this.vp9);
+              if(paint){this.motionFrames++;break}
+              if(this.motionEncoder.skipped)continue capture;
+            }
+          }
           if(light && this.patches && refined && scale>fit){
             if(blob.size>Math.min(42000,this.pacing.motionBitrate/4)){
               this.pacing.record(now,0);
