@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.1
+
+- [Typing, relay recovery, agent call requests and desktop clarity](docs/RELEASE-1.21.1.md). Live provider audio remains unverified.
+
 ## Release history since 1.4
 
 See [field results](docs/memory/BENCHMARKS.md) for reported behavior. Release notes describe intended features.
