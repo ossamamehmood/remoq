@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.2
+
+Explicit pause and confirmation across recovery, cost-aware motion video for low-data sessions, direct ICE preparation and guarded ordinary input in Windows Notepad. See [release notes](docs/RELEASE-1.21.2.md) and [measurements](docs/memory/BENCHMARKS.md).
+
 ## 1.21.1
 
 - [Typing, relay recovery, agent call requests and desktop clarity](docs/RELEASE-1.21.1.md). Live provider audio remains unverified.
