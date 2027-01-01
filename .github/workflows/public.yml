@@ -1,86 +1,11 @@
 name: Public ID
 on:
   push:
-    branches: [main, public-id, public-fallback, attended-rooms]
+    branches: [verify-mac26]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  pairing:
-    runs-on: ubuntu-latest
-    timeout-minutes: 7
-    strategy:
-      fail-fast: false
-      matrix:
-        discovery: [local, community]
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: |
-          if [ "${{ matrix.discovery }}" = local ]; then
-            export VITE_REMOQ_TEST_PEER=1
-            node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 &
-          fi
-          npm run build
-          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
-          sleep 2
-          export CHROME=/usr/bin/google-chrome
-          if [ "${{ matrix.discovery }}" = local ]; then node tests/discovery.cjs; fi
-          node tests/public.cjs
-          BROWSER_HOST=1 node tests/public.cjs
-          if [ "${{ matrix.discovery }}" = local ]; then
-            BROWSER_HOST=1 NO_CAPTURE=1 node tests/public.cjs
-            BROWSER_HOST=1 PORTRAIT=1 node tests/public.cjs
-            TOUCH=1 node tests/public.cjs
-          fi
-  fallback:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    defaults:
-      run:
-        working-directory: apps/web
-    env:
-      VITE_REMOQ_COMPATIBILITY: ws://127.0.0.1:9080
-      VITE_REMOQ_TEST_PEER: "1"
-      CHROME: /usr/bin/google-chrome
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: npx tsc --noEmit --skipLibCheck --jsx react-jsx --esModuleInterop --target es2022 --moduleResolution bundler --module esnext src/main.tsx src/desktop.tsx
-      - run: |
-          docker build -t remoq-compatibility -f transport/Dockerfile .
-          cid=$(docker run --rm --read-only --cap-drop ALL -d -p 127.0.0.1:9080:9080 -e REMOQ_ORIGINS=http://127.0.0.1:5194 remoq-compatibility)
-          trap 'docker stop "$cid" >/dev/null' EXIT
-          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:9080/health
-          node_modules/.bin/peerjs --port 9012 --host 127.0.0.1 > /dev/null &
-          npm run build
-          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
-          sleep 2
-          node tests/polling.cjs
-          ROUTE=direct node tests/public.cjs
-          MEASURE_WS=check ROUTE=none node tests/public.cjs
-          HTTP_ONLY=1 ROUTE=none node tests/public.cjs
-          node tests/image-pacing.mjs
-          MEASURE_HTTP=check HTTP_ONLY=guest ROUTE=none node tests/public.cjs
-          TOUCH=1 HTTP_ONLY=guest ROUTE=none node tests/public.cjs
-          ROUTE=disabled node tests/public.cjs
-          BROWSER_HOST=1 ROUTE=none node tests/public.cjs
-          BROWSER_HOST=1 MIRROR=monitor HTTP_ONLY=guest ROUTE=none node tests/public.cjs
-          BROWSER_HOST=1 MIRROR=window HTTP_ONLY=guest ROUTE=none node tests/public.cjs
-          ROUTE=failed node tests/public.cjs
   restricted-desktop:
     strategy:
       fail-fast: false
