@@ -474,7 +474,8 @@ try {
     if (cmd === "stop") finish(true);
     if (active?.recovering && cmd !== "pause") return;
     if (cmd === "pause" || cmd === "resume") {
-      pause(cmd === "pause");
+      // Revoke input immediately. Only the session can confirm a resume.
+      if(cmd==="pause")pause(true);
       notify(cmd);
     }
     if(cmd==="call"){

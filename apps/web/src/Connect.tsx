@@ -451,12 +451,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
         if(cmd==="local" || cmd==="idle")session.current?.localMouse(cmd==="local");
         if(cmd==="call")session.current?.call();
         if (cmd === "disconnect") session.current?.end();
-        if (
-          (cmd === "pause" && state?.recovering) ||
-          ((cmd === "pause" || cmd === "message") && !paused) ||
-          (cmd === "resume" && paused)
-        )
-          session.current?.pause();
+        // Toolbar commands express the intended state, even if React has
+        // not committed the preceding pause or recovery render yet.
+        if(cmd==="pause" || cmd==="message")session.current?.pause(true);
+        if(cmd==="resume")session.current?.pause(false);
         if (cmd === "message"){write(true)}
         if (cmd === "resume") {
 
@@ -464,7 +462,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           setNotice("");
         }
       }),
-    [paused,state?.recovering,state?.role],
+    [],
   );
   function detail(label: string, value: string) {
     return (

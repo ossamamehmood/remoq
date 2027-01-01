@@ -210,7 +210,7 @@ const assert = require("node:assert/strict");
               return replace.call(this, track);
             };
           let texture;
-          if(variant==="pan"){
+          if(variant==="pan" || variant==="strip"){
             texture=document.createElement("canvas");
             texture.width=1024;texture.height=450;
             const t=texture.getContext("2d");
@@ -262,7 +262,14 @@ const assert = require("node:assert/strict");
               }
               ctx.fillStyle = "black";
               if(texture && !window.still){
-                ctx.drawImage(texture,window.draws%220,0,780,410,10,30,780,410);
+                if(variant==="strip"){
+                  ctx.drawImage(texture,window.draws%220,0,680,112,40,100,680,112);
+                  ctx.fillStyle="#131313";
+                  ctx.fillRect(40,100,320,18);
+                  ctx.fillStyle="#fff";
+                  const id=window.draws%65536;
+                  for(let i=0;i<16;i++)if(id&(1<<i))ctx.fillRect(40+i*20,100,20,18);
+                }else ctx.drawImage(texture,window.draws%220,0,780,410,10,30,780,410);
               }else if (variant==="scroll") {
                 ctx.fillStyle="#202330";
                 ctx.fillRect(30,30,740,400);
@@ -277,9 +284,9 @@ const assert = require("node:assert/strict");
               else if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
               else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
             },
-            variant==="pan"?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
+            ["pan","strip"].includes(variant)?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
           );
-          const stream = (window.synthetic = c.captureStream(variant==="pan"?60:["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
+          const stream = (window.synthetic = c.captureStream(["pan","strip"].includes(variant)?60:["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
           track.getSettings = () => (
             window.processed++,
@@ -403,6 +410,33 @@ const assert = require("node:assert/strict");
         console.log("Direct voice consent, pause teardown, chat, preview, device and forget passed");
         return;
       }
+      if(process.env.STARTUP==="strip"){
+        await g.waitForTimeout(2500);
+        wsBytes=0;
+        const result=await g.evaluate(async()=>{
+          const v=document.querySelector("video"),ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+          ctx.canvas.width=800;ctx.canvas.height=450;
+          const ids=new Set();
+          let frames=0;
+          function sample(){
+            ctx.drawImage(v,0,0,800,450);
+            const bytes=ctx.getImageData(50,109,301,1).data;
+            let id=0;
+            for(let i=0;i<16;i++)if(bytes[i*80]>127)id|=1<<i;
+            ids.add(id);frames++;
+            callback=v.requestVideoFrameCallback(sample);
+          }
+          let callback=v.requestVideoFrameCallback(sample);
+          const start=performance.now();
+          await new Promise(r=>setTimeout(r,12000));
+          v.cancelVideoFrameCallback(callback);
+          return {unique:ids.size,frames,ms:performance.now()-start,width:v.videoWidth,height:v.videoHeight};
+        });
+        console.log("strip",JSON.stringify({...result,bytes:wsBytes}));
+        assert.ok(result.unique>24,"moving strip stalled");
+        await click(g,"Disconnect");
+        return;
+      }
       if(process.env.HD_DETAIL){
         await g.locator(".connect.expanded").waitFor();
         const video=g.locator("video");
@@ -455,6 +489,20 @@ const assert = require("node:assert/strict");
         assert.ok(report.split("\n").every(line=>JSON.parse(line).build.includes("Remoq")));
         await click(g,"Close report");
         await click(g,"Connection stats");
+        await h.evaluate(()=>{window.hostAction("pause");window.hostAction("pause")});
+        await g.getByText("Host paused sharing.").waitFor();
+        const pausedCount=await h.evaluate(()=>window.actions.length);
+        if(process.env.ROOM_RECOVERY==="pause"){
+          const opened=await g.evaluate(()=>{window.roomSocket.close(4003);return window.roomOpened});
+          await g.waitForFunction(n=>window.roomOpened>n,opened);
+          await g.getByText("Host paused sharing.").waitFor();
+        }
+        assert.equal(await g.getByLabel("Remote keyboard").count(),0);
+        await g.keyboard.type("blocked");
+        await g.evaluate(()=>document.querySelector("video")?.dispatchEvent(new PointerEvent("pointerdown")));
+        await h.evaluate(()=>{window.hostAction("resume");window.hostAction("resume")});
+        await g.getByLabel("Remote keyboard").waitFor();
+        assert.equal(await h.evaluate(()=>window.actions.length),pausedCount);
         await h.evaluate(()=>window.hostAction("local"));
         await g.getByText(/Host is using the mouse/).waitFor();
         const before=await h.evaluate(()=>window.actions.length);

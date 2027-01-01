@@ -965,7 +965,10 @@ export class Session {
     void sample().catch(this.fail);
   }
   private transport() {
-    const pc = (this.pc = new RTCPeerConnection(this.config));
+    // Overlap ICE gathering with transceiver setup on direct STUN routes.
+    // Do not preallocate TURN resources or change the discovery connection.
+    const pool=this.config.iceServers?.every(s=>String(s.urls).startsWith("stun:"));
+    const pc = (this.pc = new RTCPeerConnection(pool ? {...this.config,iceCandidatePoolSize:1} : this.config));
     this.trace.watch(pc, "media");
     pc.onconnectionstatechange = () => {
       if (this.closed || pc !== this.pc) return;
@@ -1271,10 +1274,16 @@ export class Session {
       if(!this.closed && !this.state.recovering && this.state.status==="live")this.sync();
     });
   }
-  private sync() {
+  private pauseRetry?:number;
+  private sync(attempt=0) {
+    clearTimeout(this.pauseRetry);
+    if(this.host && this.paused && !this.closed && !this.state.recovering && attempt<4){
+      this.pauseRetry=window.setTimeout(()=>this.sync(attempt+1),1000*(attempt+1));
+    }
     const capture=this.state.stream?.getVideoTracks()[0]?.getSettings();
     this.send({
       kind: "state",
+      confirmPause:this.paused,
       hostBuild:import.meta.env.REMOQ_VERSION+" · "+(import.meta.env.REMOQ_REVISION||"local"),
       sourceWidth:capture?.width,sourceHeight:capture?.height,
       localMouse:this.state.localMouse,
@@ -1578,6 +1587,10 @@ export class Session {
       try {
         if (channel !== this.channel) return;
         const m = JSON.parse(e.data);
+        if(this.host && m.kind==="pause-ack" && this.paused && m.epoch===this.epoch){
+          clearTimeout(this.pauseRetry);
+          return;
+        }
         if(m.kind==="instruction" && (!this.host || this.state.role==="Human") &&
            typeof m.text==="string" && m.text.length<=400 && ["live","paused"].includes(this.state.status)){
           if(this.host)window.remoq?.guestMessage?.(m.text);
@@ -1662,6 +1675,7 @@ export class Session {
             this.retiring?.close(); this.retiring=undefined;
             const resuming=this.awaitingSync || this.state.recovering || this.state.status==="paused" || !this.state.confirmed;
             this.awaitingSync=false;
+            this.paused=m.paused;
             if (this.state.recovering) this.restored();
             this.epoch = m.epoch;
             const confirmed=m.direct===true && Number.isSafeInteger(m.applied);
@@ -1676,7 +1690,7 @@ export class Session {
               hostBuild:typeof m.hostBuild==="string" && /^\d+\.\d+\.\d+ · (?:[0-9a-f]{7,40}|local)$/i.test(m.hostBuild) ? m.hostBuild : undefined,
               sourceSize:[m.sourceWidth,m.sourceHeight].every(n=>Number.isInteger(n)&&n>0&&n<=32768)
                 ? m.sourceWidth+"×"+m.sourceHeight : undefined,
-              confirmed,localMouse,liveInput: m.direct === true && !localMouse,
+              confirmed,localMouse,liveInput: !m.paused && m.direct === true && !localMouse,
               control: m.control,
               status: m.paused ? "paused" : "live",
               message: m.paused
@@ -1687,6 +1701,7 @@ export class Session {
                     ? "Live · input requires approval"
                     : "Live · view only",
             });
+            if(m.paused && m.confirmPause===true)this.send({kind:"pause-ack",epoch:m.epoch});
           }
           if (
             this.state.status === "live" &&
@@ -1870,7 +1885,7 @@ export class Session {
       this.pending = false;
     }
   }
-  pause() {
+  pause(desired=!this.paused) {
     if (
       !this.host ||
       !["live", "paused"].includes(this.state.status) ||
@@ -1878,14 +1893,19 @@ export class Session {
     )
       return;
     if (this.state.recovering) {
+      if(!desired)return;
       this.paused = true;
       window.remoq?.pause(true);
       this.update({message:"Paused · will stay paused after reconnection."});
       return;
     }
+    if(desired===this.paused){
+      this.sync();
+      return;
+    }
     this.cancelStandby?.();
     this.voice.stop();
-    this.paused = !this.paused;
+    this.paused = desired;
     if(!this.paused)this.scheduleRoom();
     this.epoch++;
     window.remoq?.pause(this.paused);
@@ -1916,6 +1936,7 @@ export class Session {
     this.sync();
   }
   end(message = "Disconnected.") {
+    clearTimeout(this.pauseRetry);
     this.agentCall.reset();
     this.voice.stop(false);
     const failure=this.delivery.failure();
