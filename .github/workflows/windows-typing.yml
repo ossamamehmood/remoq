@@ -1,7 +1,7 @@
 name: Windows Notepad readback
 on:
   push:
-    branches: [typing-notepad, main]
+    branches: [typing-notepad, dot-recovery, main]
     paths:
       - crates/remoq-cli/src/bin/input.rs
       - apps/web/tests/windows-notepad.py

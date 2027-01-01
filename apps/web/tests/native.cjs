@@ -187,7 +187,15 @@ let host, guest, editor;
       const lines=require("node:readline").createInterface({input:editor.stdout})[Symbol.asyncIterator]();
       assert.equal((await lines.next()).value,"ready");
       const sample="Remoq v1.21.0 — encrypted! ABC xyz 123 @#$%\nRepeat: 111222333 aaa BBB. café naïve résumé € £ ✓\n";
-      let expected="";
+      const ordinary="Remoq ABC 123! 0123456789 123123 9876543210";
+      await g.locator("video").focus();
+      await g.keyboard.type(ordinary);
+      await wait(1500);
+      editor.stdin.write(JSON.stringify(ordinary)+"\n");
+      const typed=(await lines.next()).value;
+      console.log("Ordinary digits",typed);
+      assert.equal(typed,"expected="+ordinary.length+" read="+ordinary.length+" exact=True");
+      let expected=ordinary;
       for(const size of [255,638,2000,5000]){
         const text=sample.repeat(60).slice(0,size);
         await g.getByLabel("Remote keyboard").fill(text);
