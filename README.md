@@ -1,5 +1,7 @@
 # Remoq
 
+[Project memory](PROJECT_MEMORY.md) · [Latest field report](docs/memory/2027-01-01.md) · Run `python3 tools/memory.py` before development.
+
 > [Remoq Direct 1.21.0](docs/RELEASE-1.21.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 See the [input and relay test report](docs/HARDENING-1.20.md) for work after 1.20.0, measured limits and instructions for reproducing the tests. Use matching 1.21.0 clients for these changes.
