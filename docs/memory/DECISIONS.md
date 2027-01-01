@@ -10,3 +10,5 @@
 ## Dot regression work · 1 January 2027
 
 Keep the existing direct-first route and the Vercel relay for restricted guests. No new hosting service, higher transfer budget or paid feature. Switch expensive medium-sized crops to negotiated motion video based on encoded cost. Preserve precise small edits. Use explicit host pause state, revoke native input before signaling and retry unconfirmed pause with a bounded timer. Never let a retry grant control. The exact provider conversation must opt into the call request. Never infer the target from a provider name or an open browser tab.
+
+A signed private reconnect can wait up to two seconds for host policy on the same instance. Public dialing still fails immediately for an offline ID. No media, input or permissions are queued. Matching still requires the host policy, identity checks and existing rate limits.

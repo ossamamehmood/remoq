@@ -7,7 +7,7 @@ import { WebSocketServer } from "ws";
 export const config = {maxDuration:300};
 const server = http.createServer((_,res)=>res.writeHead(426,{"Cache-Control":"no-store"}).end());
 const hub = new WebSocketServer({noServer:true,perMessageDeflate:false,maxPayload:42032});
-const hosts = new Map(), limits = new Map();
+const hosts = new Map(), limits = new Map(), pendingRecovery = new Map();
 const origins = new Set(["file://","https://remoq.vercel.app"]);
 if(process.env.VERCEL_ENV==="preview") origins.add("https://"+process.env.VERCEL_URL);
 if(!process.env.VERCEL && process.env.REMOQ_TEST==="1") origins.add("http://127.0.0.1:5194");
@@ -63,12 +63,17 @@ hub.on("connection",s=>{
     s.close(code);
     s.partner?.close(code);
   };
-  let timer;
+  let timer, pending;
+  function clearPending(){
+    if(pending && pendingRecovery.get(s.slot)===pending)pendingRecovery.delete(s.slot);
+    pending=undefined;
+  }
   function expire(ms){clearTimeout(timer);s.timer=timer=setTimeout(()=>end(4001),ms)}
   expire(12000);
   s.on("error",()=>s.terminate());
   s.once("close",code=>{
     clearTimeout(timer);
+    clearPending();
     if(hosts.get(s.slot)===s)hosts.delete(s.slot);
     s.partner?.close([4100,4101,4102].includes(code) ? code : 4003);
   });
@@ -92,16 +97,32 @@ hub.on("connection",s=>{
         // Private recovery slots never compete with the public nine-digit listener.
         s.slot=rejoin || (s.host?s.id:target);
         if(s.host)return send(s,{policy:true});
-        const h=hosts.get(s.slot);
-        if(!h||h.id!==target||h.readyState!==1||h.partner||s.id===target||
-           h.blocked.has(hash(h.identity.challenge+pub).toString("hex"))||
-           !budget("calls/"+target,6,60000)||!budget("guest/"+s.id,8,60000))return end(4404);
-        const room=nonce();
-        s.partner=h; h.partner=s;
-        s.session=h.session={phase:"joining"};
-        clearTimeout(h.timer); // The standby lease no longer applies after pairing.
-        expire(20000);
-        for(const user of [h,s])send(user,{...user.partner.identity,own:user.id,peer:user.partner.id,room,ticket:nonce()});
+        const match=()=>{
+          clearPending();
+          if(s.readyState!==1)return;
+          const h=hosts.get(s.slot);
+          if(!h||h.id!==target||h.readyState!==1||h.partner||s.id===target||
+             h.blocked.has(hash(h.identity.challenge+pub).toString("hex"))||
+             !budget("calls/"+target,6,60000)||!budget("guest/"+s.id,8,60000))return end(4404);
+          const room=nonce();
+          s.partner=h; h.partner=s;
+          s.session=h.session={phase:"joining"};
+          clearTimeout(h.timer); // The standby lease no longer applies after pairing.
+          expire(20000);
+          for(const user of [h,s])send(user,{...user.partner.identity,own:user.id,peer:user.partner.id,room,ticket:nonce()});
+        };
+        // A guest needs one signed exchange, but the host must also send
+        // its block policy. Wait only on a signed, private recovery slot.
+        // Keep one waiter per slot and never buffer media or input.
+        if(rejoin && !hosts.has(rejoin)){
+          if(pendingRecovery.has(rejoin))return end(4404);
+          pending=match;
+          pendingRecovery.set(rejoin,match);
+          clearTimeout(timer);
+          s.timer=timer=setTimeout(()=>{clearPending();end(4404)},2000);
+          return;
+        }
+        match();
         return;
       }
       if(s.host&&!s.blocked){
@@ -110,7 +131,9 @@ hub.on("connection",s=>{
         if(!Array.isArray(blocked)||blocked.length>256||blocked.some(k=>typeof k!=="string"||!/^[a-f0-9]{64}$/.test(k)))return end();
         s.blocked=new Set(blocked); hosts.set(s.slot,s);
         expire(275000);
-        return send(s,{listening:s.id});
+        send(s,{listening:s.id});
+        pendingRecovery.get(s.slot)?.();
+        return;
       }
       const peer=s.partner, session=s.session;
       if(!peer||!session)return end();
