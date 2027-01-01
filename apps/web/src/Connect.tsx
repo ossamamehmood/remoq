@@ -280,12 +280,30 @@ export default function Connect({ launch }: { launch?: Launch }) {
     const interval=setInterval(tick,1000);
     return ()=>clearInterval(interval);
   },[state?.sent,linked]);
+  const [snapshot,showSnapshot]=useState<string>();
+  const [exportNotice,reportExport]=useState("");
   const exportStats=()=>{
-    const url=URL.createObjectURL(new Blob([history.current.join("\n")],{type:"application/x-ndjson"}));
+    const data=history.current.join("\n");
+    showSnapshot(data);
+    reportExport(data?"Download requested. If blocked, copy the report here.":"No samples yet. Try again after the next update.");
+    if(!data)return;
+    const url=URL.createObjectURL(new Blob([data],{type:"application/x-ndjson"}));
     const a=document.createElement("a");
-    a.href=url;a.download="remoq-stats.ndjson";a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    a.href=url;a.download="remoq-stats.ndjson";
+    document.body.appendChild(a);
+    try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
   };
+  const reportPanel=snapshot!==undefined && <div className="stats-export">
+    <span role="status">{exportNotice}</span>
+    {snapshot && <>
+      <textarea aria-label="Session stats report" readOnly rows={3} value={snapshot} onFocus={e=>e.currentTarget.select()}/>
+      <button onClick={async()=>{
+        try{await navigator.clipboard.writeText(snapshot);reportExport("Report copied.")}
+        catch{reportExport("Select the report and copy it manually.")}
+      }}>Copy report</button>
+    </>}
+    <button onClick={()=>showSnapshot(undefined)}>Close report</button>
+  </div>;
   useEffect(() => {
     const current = session.current;
     if (!linked || !current) return;
@@ -308,7 +326,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
         }
         last=now;
         if(current===session.current){
-          history.current.push(JSON.stringify({at:new Date().toISOString(),build:buildLabel,transport:current.generation(),values}));
+          history.current.push(JSON.stringify({at:new Date().toISOString(),build:buildLabel,hostBuild:host?buildLabel:state?.hostBuild,transport:current.generation(),values}));
           if(history.current.length>24000)history.current.splice(0,1000);
           display(values);
         }
@@ -366,7 +384,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
       host && visible,
     );
     publish(false);
-    history.current=[];
+    history.current=[];showSnapshot(undefined);
     display([]);
     session.current = instance;
     setPassword("");
@@ -525,6 +543,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
           {!managed && <p>Legacy pairing · use only with a matching older client.</p>}
           {(notice || state) && <p role="status">{notice || state?.message}</p>}
           {state?.status === "closed" && history.current.length>0 && <button onClick={exportStats}>Export stats</button>}
+          {state?.status === "closed" && reportPanel}
           {state?.status === "closed" && session.current && <Diagnostics session={session.current} />}
           <div className="session-hint">
             <ShieldCheck aria-hidden="true" />
@@ -736,7 +755,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 : (host ? "Host / " : "Guest / ") + state.role}{" "}
               {state.peerName && <bdi> · {state.peerName}</bdi>}
             </b>
-            <span role="status">{state.message}{state.recovering && state.interruption && " · "+state.interruption}</span>
+            <span role="status" className={state.localMouse?"host-priority":undefined}>{state.message}{state.recovering && state.interruption && " · "+state.interruption}</span>
             {linked && (
               <button aria-expanded={statsOpen} onClick={() => {
                 showStats(!statsOpen);
@@ -824,7 +843,10 @@ export default function Connect({ launch }: { launch?: Launch }) {
           </div>
           {linked && statsOpen && (
             <div className="session-stats" aria-label="Connection measurements" role="group">
+              <span>{buildLabel}</span>
+              {!host && <span>Host build {state.hostBuild || "unknown"}</span>}
               <button onClick={exportStats}>Export stats</button>
+              {reportPanel}
               {paused ? "Paused" : metrics.length ? metrics.map(value => <span key={value}>{value}</span>)
                 : "Waiting for browser measurements…"}
             </div>

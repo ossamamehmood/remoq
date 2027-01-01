@@ -188,7 +188,7 @@ let host, guest, editor;
       assert.equal((await lines.next()).value,"ready");
       const sample="Remoq v1.21.0 — encrypted! ABC xyz 123 @#$%\nRepeat: 111222333 aaa BBB. café naïve résumé € £ ✓\n";
       let expected="";
-      for(const size of [638,5000]){
+      for(const size of [255,638,2000,5000]){
         const text=sample.repeat(60).slice(0,size);
         await g.getByLabel("Remote keyboard").fill(text);
         await button(g,"Send");

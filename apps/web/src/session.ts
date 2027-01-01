@@ -61,6 +61,7 @@ export type Snapshot = {
   receipt?: string;
   interruption?: string;
   sourceSize?:string;
+  hostBuild?:string;
   agentCall?:CallStatus;
   voice?: VoiceState;
   canCall?: boolean;
@@ -1274,6 +1275,7 @@ export class Session {
     const capture=this.state.stream?.getVideoTracks()[0]?.getSettings();
     this.send({
       kind: "state",
+      hostBuild:import.meta.env.REMOQ_VERSION+" · "+(import.meta.env.REMOQ_REVISION||"local"),
       sourceWidth:capture?.width,sourceHeight:capture?.height,
       localMouse:this.state.localMouse,
       applied:this.direct && window.remoq?.inject ? this.applied : undefined,
@@ -1671,6 +1673,7 @@ export class Session {
               this.delivery.resume(m.applied,m.paused || localMouse);
             }
             this.update({
+              hostBuild:typeof m.hostBuild==="string" && /^\d+\.\d+\.\d+ · (?:[0-9a-f]{7,40}|local)$/i.test(m.hostBuild) ? m.hostBuild : undefined,
               sourceSize:[m.sourceWidth,m.sourceHeight].every(n=>Number.isInteger(n)&&n>0&&n<=32768)
                 ? m.sourceWidth+"×"+m.sourceHeight : undefined,
               confirmed,localMouse,liveInput: m.direct === true && !localMouse,

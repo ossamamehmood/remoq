@@ -431,6 +431,11 @@ const assert = require("node:assert/strict");
         }));
         console.log("1080p still text error",error);
         assert.ok(error<30);
+        await click(h,"Pause");
+        await g.getByText("Host paused sharing.").waitFor();
+        await click(h,"Resume");
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        await g.waitForFunction(()=>document.querySelector("video")?.videoWidth===1920);
         await click(g,"Windowed");
         await click(g,"Full screen");
         await click(g,"Exit full screen");
@@ -442,6 +447,14 @@ const assert = require("node:assert/strict");
       }
       if(process.env.PRIORITY_TEST){
         await g.getByLabel("Remote keyboard").waitFor();
+        await click(g,"Connection stats");
+        await g.getByText(/^Host build /).waitFor();
+        await g.locator(".session-stats span").filter({hasText:/encrypted|kbps/i}).first().waitFor();
+        await click(g,"Export stats");
+        const report=await g.getByLabel("Session stats report").inputValue();
+        assert.ok(report.split("\n").every(line=>JSON.parse(line).build.includes("Remoq")));
+        await click(g,"Close report");
+        await click(g,"Connection stats");
         await h.evaluate(()=>window.hostAction("local"));
         await g.getByText(/Host is using the mouse/).waitFor();
         const before=await h.evaluate(()=>window.actions.length);

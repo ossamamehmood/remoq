@@ -449,3 +449,6 @@ html[data-panel] .connect form {
 .connect:is(:fullscreen,.expanded) .video-view{min-height:36dvh}
 .connect:is(:fullscreen,.expanded) .video-view video{margin:0}
 .connect.expanded .touch-controls{margin:0}
+.connect .bar .host-priority{padding:6px 10px;border-radius:6px;background:#ffdc88;color:#241805;font-weight:650}
+.connect .stats-export{flex:1 0 100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%}
+.connect .stats-export textarea{flex:1 0 100%;max-width:100%;padding:6px;font:12px monospace;background:#101414;color:#e7eeeb}

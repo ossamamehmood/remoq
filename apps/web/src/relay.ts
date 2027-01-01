@@ -580,10 +580,13 @@ export class Relay {
           }
           return source.convertToBlob({type:"image/jpeg",quality});
         };
+        // Pause invalidates the reference frame. A fresh image should not
+        // inherit the downscale chosen for a busy scene before the pause.
+        if(!base && this.patches)fit=1;
         let scale = still ? 1 : Math.min(fit, 1 - Math.round(this.pressure*4)*0.1);
         if (light) scale = Math.min(fit, 1440 / Math.max(frame.displayWidth, frame.displayHeight));
         const normal=scale;
-        if(!base){detailScale=0;nextRow=-1;refined=false}
+        if(!base){detailScale=0;nextRow=-1;refined=false;unchangedSince=0;motionDirty=false}
         if(detailScale)scale=detailScale;
         let blob: Blob;
         let paint: Uint8Array<ArrayBuffer> | undefined;
