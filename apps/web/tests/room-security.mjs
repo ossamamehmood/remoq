@@ -1,6 +1,6 @@
 // Exercise the Remoq room protocol with disposable local device identities.
 import {once} from "node:events";
-import {generateKeyPairSync,sign} from "node:crypto";
+import {generateKeyPairSync,sign,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import WebSocket from "ws";
 process.env.REMOQ_TEST="1";
@@ -15,10 +15,10 @@ const key=()=>{
   const pub=Buffer.concat([Buffer.from([4]),Buffer.from(x,"base64url"),Buffer.from(y,"base64url")]).toString("base64");
   return {...pair,pub};
 };
-async function join(target="",bad=false, rejoin="", signed=rejoin) {
+async function join(target="",bad=false, rejoin="", signed=rejoin, identity=key()) {
   const socket=new WebSocket(url,{origin:"http://127.0.0.1:5194"});
   const {challenge}=await next(socket);
-  const {pub,privateKey}=key(), exchange=key().pub, op=target?"join":"listen";
+  const {pub,privateKey}=identity, exchange=key().pub, op=target?"join":"listen";
   const signature=sign("sha256",Buffer.from(JSON.stringify([bad?"stale":challenge,op,target,pub,exchange,...(signed?[signed]:[])])),
     {key:privateKey,dsaEncoding:"ieee-p1363"}).toString("base64");
   send(socket,{op,target,signature,pub,exchange,rejoin:rejoin||undefined});
@@ -55,6 +55,20 @@ try {
   const ordinary=await join(listening);
   assert.equal((await once(ordinary,"close"))[0],4404);
   reserved.close();
+  // Guest completes its private claim before the host sends its policy.
+  const identity=key(), slot="d".repeat(64);
+  const target=String(100000000+createHash("sha256").update(identity.pub).digest().readUInt32BE(0)%900000000);
+  const listener=await join("",false,slot,slot,identity);
+  assert.equal((await next(listener)).policy,true);
+  const early=await join(target,false,slot);
+  const paired=Promise.race([next(early),once(early,"close").then(()=>null)]);
+  await new Promise(resolve=>setTimeout(resolve,300));
+  send(listener,{blocked:[]});
+  assert.equal((await paired)?.peer,target);
+  listener.close();
+  early.close();
+  const absent=await join(target,false,"e".repeat(64));
+  assert.equal((await once(absent,"close"))[0],4404);
   const clean=await pair();
   const ended=once(clean.guest,"close");
   clean.host.close(4100);

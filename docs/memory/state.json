@@ -53,7 +53,7 @@
       "priority": 1,
       "status": "candidate",
       "evidence": "26m24s, six transport changes without reapproval.",
-      "next": "Force transport loss during text. Confirm exact output and preserve deliberate disconnect codes. Investigate the final unconfirmed event separately."
+      "next": "Recheck two interruptions during typing with the private slot wait. Watch for separate relay instances and never replay paused input."
     },
     {
       "id": "STATS",
