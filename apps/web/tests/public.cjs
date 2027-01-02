@@ -42,6 +42,17 @@ const assert = require("node:assert/strict");
   const httpOnly=mixed || process.env.HTTP_ONLY==="1";
   const requests=new Set();
   try {
+    if(process.env.NO_ICE_POOL)await g.addInitScript(()=>{
+      window.RTCPeerConnection=class extends RTCPeerConnection {
+        constructor(config){
+          if(config?.iceCandidatePoolSize) {
+            window.poolRejected=true;
+            throw new TypeError("Candidate pooling unsupported");
+          }
+          super(config);
+        }
+      };
+    });
     if (mode === "disabled")
       await g.addInitScript(() => {
         window.RTCPeerConnection = undefined;
@@ -313,6 +324,10 @@ const assert = require("node:assert/strict");
               }
               else if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
               else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
+              if(window.still && window.activeCaret){
+                ctx.fillStyle=window.draws%2?"#fff":"#111";
+                ctx.fillRect(1800,1040,5,18);
+              }
             },
             ["pan","strip","clip"].includes(variant)?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
           );
@@ -474,8 +489,10 @@ const assert = require("node:assert/strict");
         const video=g.locator("video");
         await g.waitForFunction(()=>document.querySelector("video")?.videoWidth>0);
         console.log("Motion preview",await video.evaluate(v=>[v.videoWidth,v.videoHeight]));
-        await h.evaluate(()=>window.still=true);
+        const began=Date.now();
+        await h.evaluate(active=>{window.activeCaret=active;window.still=true},!!process.env.ACTIVE_CARET);
         await g.waitForFunction(()=>document.querySelector("video")?.videoWidth===1920);
+        console.log("Native grid after motion ms",Date.now()-began);
         await g.locator(".display-scale").filter({hasText:"1920×1080"}).waitFor();
         await g.getByLabel("Display scale").selectOption("actual");
         assert.equal(await video.evaluate(v=>v.getBoundingClientRect().width),1920);
@@ -516,9 +533,12 @@ const assert = require("node:assert/strict");
         await click(g,"Connection stats");
         await g.getByText(/^Host build /).waitFor();
         await g.locator(".session-stats span").filter({hasText:/encrypted|kbps/i}).first().waitFor();
+        await g.locator(".session-stats span").filter({hasText:/encoder restarts this transport/}).first().waitFor();
         await click(g,"Export stats");
         const report=await g.getByLabel("Session stats report").inputValue();
         assert.ok(report.split("\n").every(line=>JSON.parse(line).build.includes("Remoq")));
+        assert.match(report,/encoder restarts this transport/);
+        if(mode==="none")assert.match(report,/no local candidates/);
         await click(g,"Close report");
         await click(g,"Connection stats");
         await h.evaluate(()=>{window.hostAction("pause");window.hostAction("pause")});
@@ -606,6 +626,7 @@ const assert = require("node:assert/strict");
         assert.equal(await g.evaluate(()=>window.roomOpened),0);
         assert.ok(await g.evaluate(()=>window.liveChannel?.readyState==="open"));
       } else assert.equal(relays, 0);
+      if(process.env.NO_ICE_POOL)assert.ok(await g.evaluate(()=>window.poolRejected));
       if (process.env.MEASURE_WS==="check") {
         await click(g,"Connection stats");
         await g.getByText(/Low data · unchanged images skipped/).waitFor();

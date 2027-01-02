@@ -272,7 +272,8 @@ let host, guest, editor;
         const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
         const w = (global.scratchWindow = new BrowserWindow({
           x: x + 24,
-          y: y + height - 370,
+          // Keep the disposable editor away from the macOS Dock.
+          y: y + Math.floor((height-280)/2),
           width: 480,
           height: 280,
           frame: false,
@@ -291,6 +292,26 @@ let host, guest, editor;
         w.focus();
       });
       await wait(800);
+    }
+    // On the disposable runner the guest and the editor share a desktop.
+    // Establish the destination before each separate typing task. Never
+    // refocus mid-send, rewrite the field or replay missing characters.
+    async function prepareScratch(label) {
+      if(process.platform!=="darwin")return;
+      const focused=await a.evaluate(()=>global.scratchWindow.isFocused());
+      if(!focused){
+        console.log(label,"scratch lost focus before send");
+        await a.evaluate(({app})=>{
+          app.focus({steal:true});
+          global.scratchWindow.focus();
+        });
+        await wait(250);
+      }
+      assert.ok(await a.evaluate(async()=>{
+        const w=global.scratchWindow;
+        return w.isFocused() && await w.webContents.executeJavaScript(
+          'document.hasFocus() && document.activeElement.tagName==="TEXTAREA"');
+      }),label+" needs a focused editor");
     }
     const read = async () =>
       linux
@@ -412,6 +433,8 @@ let host, guest, editor;
         }
         assert.equal(finalValue,expected,label);
       };
+      await prepareScratch("Physical keyboard");
+      assert.equal(await v.evaluate(video=>document.activeElement===video),true);
       let expected=await read();
       const rows=sample.split("\n");
       for(let i=0;i<rows.length;i++){
@@ -421,6 +444,7 @@ let host, guest, editor;
       expected+=sample;
       await check(expected,"Physical keyboard");
       const report="v1.20.0 encrypted";
+      await prepareScratch("Version and word");
       await g.keyboard.type(report);
       expected+=report;
       await check(expected,"Version and word");
@@ -435,6 +459,7 @@ let host, guest, editor;
       }
       for(const value of [sample,"v1.20.0 encrypted —",...(room?[sample.repeat(30).slice(0,5000)]:[])]){
         await g.getByLabel("Remote keyboard").fill(value);
+        await prepareScratch("Remote keyboard");
         await button(g,"Send");
         if(value.length===5000){
           await g.getByText(/^Sending [1-9][0-9]* \/ 5000 characters/).waitFor();

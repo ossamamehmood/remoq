@@ -1,6 +1,8 @@
 # Remoq
 
-[Project memory](PROJECT_MEMORY.md) · [Latest field report](docs/memory/2027-01-01-dot.md) · Run `python3 tools/memory.py` before development.
+[Project memory](PROJECT_MEMORY.md) · [Latest field report](docs/memory/2027-01-01-dot-1212.md) · Run `python3 tools/memory.py` before development.
+
+The 1.21.2 Dot session maintained approval through eight relay changes. Windowed playback averaged only 0.24 decoded FPS. See the [regression gates](docs/memory/REGRESSIONS.md) for the next build. For private troubleshooting, export session statistics explicitly. Desktop images are unnecessary for this report.
 
 > [Remoq Direct 1.21.2](docs/RELEASE-1.21.2.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 

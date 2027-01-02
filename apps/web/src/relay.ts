@@ -128,6 +128,11 @@ export class Relay {
   private lastSubmit=0;
   private readCount=0;
   private clean=0;
+  private sourceWidth=0;
+  private sourceHeight=0;
+  private captureWait=0;
+  private maxSubmitGap=0;
+  private submitted=0;
   private patchesSent=0;
   private keysSent=0;
   private oldestQueueMs=0;
@@ -163,15 +168,20 @@ export class Relay {
       if(this.lastSubmit)values.push(Math.round(now-this.lastSubmit)+" ms since last submitted frame");
     }
     if(!this.host){
-      values.push(Math.round(this.oldestQueueMs)+" ms max receiver queue wait");
+      values.push(Math.round(this.oldestQueueMs)+" ms max receiver queue wait",
+        this.submitted+" frames submitted",Math.round(this.maxSubmitGap)+" ms longest submission gap incl idle");
+      this.submitted=this.maxSubmitGap=0;
       this.oldestQueueMs=0;
       const sample=this.remotePipeline;
       if(sample && now-sample.at<5000){
-        const [ms,read,clean,encoded,motion,keys,patches,pace,drain,processing,retries]=sample.counts;
+        const [ms,read,clean,encoded,motion,keys,patches,pace,drain,processing,retries,sourceW,sourceH,wait,oversize]=sample.counts;
         values.push(read+" capture reads in "+ms+" ms",clean+" unchanged reads",
           encoded+" encoded / "+motion+" motion / "+keys+" keys / "+patches+" patches",
           pace+" ms sender pacing",drain+" ms sender backpressure",
-          processing+" ms sender processing total",retries+" encoder restarts this transport");
+          processing+" ms sender processing total",retries+" encoder restarts this transport",
+          sourceW+" × "+sourceH+" source pixels",wait+" ms waiting on source",
+          oversize+" oversized codec packets this transport");
+        this.remotePipeline=undefined;
       }
     }
     if(this.host && this.roomSocket && this.readyState==="open"){
@@ -179,7 +189,9 @@ export class Relay {
       this.send(JSON.stringify({kind:"pipeline",counts:[Math.round(seconds*1000),
         this.readCount,this.clean,this.frames,this.motionFrames,this.keysSent,this.patchesSent,
         Math.round(this.imageWait),Math.round(this.drainWait),Math.round(this.processingMs),
-        this.motionEncoder.restarts]}));
+        this.motionEncoder.restarts,this.sourceWidth,this.sourceHeight,
+        Math.round(this.captureWait),this.motionEncoder.oversize]}));
+      this.captureWait=0;
       this.clean=this.patchesSent=this.keysSent=0;
     }
     this.motionFrames=this.processingMs=0;
@@ -191,7 +203,7 @@ export class Relay {
     return values;
   }
   pipeline(counts:unknown){
-    if(!this.host && Array.isArray(counts) && counts.length===11 &&
+    if(!this.host && Array.isArray(counts) && counts.length===15 &&
         counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=86400000))
       this.remotePipeline={at:performance.now(),counts};
   }
@@ -443,7 +455,12 @@ export class Relay {
           this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
         }
         if(this.socket?.readyState!==WebSocket.OPEN)return;
-        if(!omit)this.lastSubmit=performance.now();
+        if(!omit){
+          const now=performance.now();
+          if(this.lastSubmit)this.maxSubmitGap=Math.max(this.maxSubmitGap,now-this.lastSubmit);
+          this.submitted++;
+          this.lastSubmit=now;
+        }
         clearTimeout(this.refreshDeadline);
         this.processingMs+=performance.now()-started;
         this.frames++;
@@ -586,7 +603,9 @@ export class Relay {
       if (this.readyState !== "open") return;
       this.drainWait+=performance.now()-draining;
       const generation = epoch();
+      const readStarted=performance.now();
       const {done, value: frame} = await reader.read();
+      this.captureWait+=performance.now()-readStarted;
       if (done) return this.fail("Relay video ended.");
       try {
         if (!permitted() || generation !== epoch()) { this.motionEncoder.reset(); base = previous = undefined; continue; }
@@ -600,6 +619,8 @@ export class Relay {
           this.send('{"kind":"image-reset"}');
         }
         const now = performance.now();
+        this.sourceWidth=frame.displayWidth;
+        this.sourceHeight=frame.displayHeight;
         this.readCount++;
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
@@ -647,11 +668,20 @@ export class Relay {
             pixels = new Uint32Array(context.getImageData(0,0,width,height).data.buffer);
             if (base && baseWidth === width && pixels.length === base.length) {
               region = damage(base,pixels,width);
+              const full=Math.min(1,(this.detail?1920:1440)/Math.max(frame.displayWidth,frame.displayHeight),
+                Math.sqrt(2073600/(frame.displayWidth*frame.displayHeight)));
+              // A blinking caret or small animated status should not keep
+              // the entire document at the previous video's reduced size.
+              const tiny=region && region.w*region.h<=width*height/256;
+              if(!region || tiny)unchangedSince ||= now;
+              else unchangedSince=0;
+              if(tiny && light && this.detail && !detailScale && scale<full && now-unchangedSince>=300){
+                refined=restoring=true;
+                scale=full;
+                continue;
+              }
               if (!region) {
                 this.clean++;
-                unchangedSince ||= now;
-                const full=Math.min(1,(this.detail?1920:1440)/Math.max(frame.displayWidth,frame.displayHeight),
-                  Math.sqrt(2073600/(frame.displayWidth*frame.displayHeight)));
                 if(light && !refined && scale<full && now-unchangedSince>=300){
                   refined=true;
                   restoring=this.detail;
@@ -686,27 +716,32 @@ export class Relay {
                   unchangedSince=0;
                   continue;
                 }
-                unchangedSince=0;
                 refined=false;
-                if (this.compactUpdates) {
-                  paint = fills(base,pixels,width,region);
-                  if (paint) break;
+                if(tiny && nextRow>=0 && region.y>=nextRow) {
+                  // All modified rows are still scheduled for a fresh strip.
+                  restoring=true;
+                  region=undefined;
+                }else{
+                  if (this.compactUpdates) {
+                    paint = fills(base,pixels,width,region);
+                    if (paint) break;
+                  }
+                  const {x,y,w,h} = region;
+                  // Large moving areas benefit from inter-frame prediction. Tiny
+                  // edits still use exact fills or sharp cropped images.
+                  if (this.motion && (w*h > width*height*0.25 ||
+                      (!detailScale && now<costlyUntil && w*h>width*height/32))) {
+                    paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
+                    if (paint) { this.motionFrames++; break; }
+                    if (this.motionEncoder.skipped) continue capture;
+                  }
+                  if (w*h < width*height*0.75) {
+                    if (crop.width!==w) crop.width=w;
+                    if (crop.height!==h) crop.height=h;
+                    crop.getContext("2d")!.drawImage(canvas,x,y,w,h,0,0,w,h);
+                    source=crop;
+                  } else region=undefined;
                 }
-                const {x,y,w,h} = region;
-                // Large moving areas benefit from inter-frame prediction. Tiny
-                // edits still use exact fills or sharp cropped images.
-                if (this.motion && (w*h > width*height*0.25 ||
-                    (!detailScale && now<costlyUntil && w*h>width*height/32))) {
-                  paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
-                  if (paint) { this.motionFrames++; break; }
-                  if (this.motionEncoder.skipped) continue capture;
-                }
-                if (w*h < width*height*0.75) {
-                  if (crop.width!==w) crop.width=w;
-                  if (crop.height!==h) crop.height=h;
-                  crop.getContext("2d")!.drawImage(canvas,x,y,w,h,0,0,w,h);
-                  source=crop;
-                } else region=undefined;
               }
             }
           }

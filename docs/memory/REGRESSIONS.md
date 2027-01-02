@@ -20,3 +20,14 @@ node tests/room-security.mjs
 ```
 
 Use the workflow definitions for dependency and platform requirements. Log failed runs alongside passing reruns. Keep benchmark sampling separate from automated pass/fail smoke checks.
+
+## Gates after Dot 1.21.2
+
+Use the Attended rooms setup. Save measurements separately for direct and encrypted relay. Record build labels, source and viewer geometry, route, hardware, codec, data budget and wall time. Repeat each motion workload, including a static period, at the same rate on the baseline and candidate.
+
+- [ ] Force one encoder exception with `FAIL_ENCODER=1 MEASURE_WS=1 STARTUP=strip ROUTE=none node tests/public.cjs`. Confirm motion retries, distinct marker progress, no duplicate permission and bounded payload. Also run the healthy case.
+- [ ] Run `ACTIVE_CARET=1 HD_DETAIL=1 STARTUP=scroll ROUTE=none node tests/public.cjs` and ordinary HD detail. Require native grid and visible readable text within 3s, stable return to motion, no stale strips through pause and renewal. A full-size grid alone cannot pass.
+- [ ] Run `MEASURE_WS=1 STARTUP=clip ROUTE=none node tests/public.cjs` with the same constrained server and delay. Test windowed and fullscreen 720p60 and 1080p60 plus TestUFO independently on Dot. Confirm source timeline, sustained unique markers, freezes, pixel error, throughput, active submission age and input-to-visible latency. No ranking across unmatched conditions.
+- [ ] Exercise optional ICE pool rejection, zero candidates, restricted discovery, normal LAN/WAN and browser/native pairs. Verify direct has no room payload. Measure approval, first frame and p50/p95/p99 separately from route checks.
+- [ ] Verify Windows keypad shortcuts and ordinary Sudoku Digit1–9 events separately from Unicode bulk exact editor readback of 255, 638, 2000, 5000. Check late writes, held modifiers, focus changes, denial, keyboard interruption and clipboard permission boundaries.
+- [ ] Sustain 30+ minutes and a longer run. Disconnect networking mid-input, challenge paused control in an isolated editor, verify takeover, revoke, no replay, recovery without new permissions and clean disconnect. Confirm exact provider conversation, consent, two-way voice, independent hangup and text. Repeat with mobile permissions where the OS supports the action. Unsupported remains unavailable.

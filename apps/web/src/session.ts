@@ -270,7 +270,7 @@ export class Session {
   }
   hangup(){this.voice.stop()}
   savePreview(video:HTMLVideoElement){
-    if(this.host || this.closed || this.state.status!=="live" || this.state.recovering ||
+    if(this.state.role!=="Human" || this.host || this.closed || this.state.status!=="live" || this.state.recovering ||
        !this.identity || !video.videoWidth || !video.videoHeight || video.readyState<2 ||
        video.srcObject!==this.state.stream)return false;
     const list=contacts();
@@ -969,7 +969,17 @@ export class Session {
     // Overlap ICE gathering with transceiver setup on direct STUN routes.
     // Do not preallocate TURN resources or change the discovery connection.
     const pool=this.config.iceServers?.every(s=>String(s.urls).startsWith("stun:"));
-    const pc = (this.pc = new RTCPeerConnection(pool ? {...this.config,iceCandidatePoolSize:1} : this.config));
+    let pc:RTCPeerConnection;
+    try{
+      pc=new RTCPeerConnection(pool ? {...this.config,iceCandidatePoolSize:1} : this.config);
+    }catch(error){
+      if(!pool)throw error;
+      // Candidate pooling is optional in embedded browsers. Keep all
+      // configured ICE servers and the same network policy on retry.
+      this.trace.note("Candidate pool unavailable · gathering on demand");
+      pc=new RTCPeerConnection(this.config);
+    }
+    this.pc=pc;
     this.trace.watch(pc, "media");
     pc.onconnectionstatechange = () => {
       if (this.closed || pc !== this.pc) return;
@@ -1000,6 +1010,7 @@ export class Session {
       ]);
     }catch{this.trace.note("Using browser video codec order")}
   }
+  private iceSummary="";
   private async prepareOffer() {
     const pc = this.transport();
     this.preferAgentVideo(pc.addTransceiver("video", { direction: "recvonly" }));
@@ -1020,6 +1031,9 @@ export class Session {
     await gather(pc);
     this.trace.note("guest gathering " + pc.iceGatheringState + " after " + Math.round(performance.now()-began) + "ms");
     this.offer = pc.localDescription!.sdp;
+    const kinds=new Set(Array.from(this.offer.matchAll(/^a=candidate:.*? typ (host|srflx|prflx|relay)\b/gm),m=>m[1]));
+    this.iceSummary="Guest ICE "+pc.iceGatheringState+" in "+Math.round(performance.now()-began)+
+      " ms · "+([...kinds].join(", ")||"no local candidates");
   }
   private async offerGuest() {
     if (!this.offer) await this.prepareOffer();
@@ -1127,7 +1141,7 @@ export class Session {
   private videoSample?:{id:string;at:number;bytes:number;frames:number};
   // Expose only aggregate measurements. Never forward addresses or candidate IDs.
   async measurements() {
-    const extra:string[]=[];
+    const extra:string[]=this.iceSummary?[this.iceSummary]:[];
     if(this.lastInputMs!==undefined)extra.push(this.lastInputMs+" ms last keyboard receipt RTT");
     if(this.lastInjectionMs!==undefined)extra.push(this.lastInjectionMs+" ms last host input call");
     if (this.relay) return [...this.relay.measurements(),...extra];
@@ -1150,6 +1164,8 @@ export class Session {
           values.push("Encoder limit: " + item.qualityLimitationReason);
         if (item.jitterBufferEmittedCount > 0 && Number.isFinite(item.jitterBufferDelay))
           values.push((1000 * item.jitterBufferDelay / item.jitterBufferEmittedCount).toFixed(1) + " ms average jitter buffer");
+        if(Number.isFinite(item.freezeCount))values.push(item.freezeCount+" browser video freezes");
+        if(Number.isFinite(item.totalFreezesDuration))values.push(Math.round(item.totalFreezesDuration*1000)+" ms browser freeze duration");
         if(Number.isFinite(item.jitter))values.push((item.jitter*1000).toFixed(1)+" ms jitter");
         if(Number.isFinite(item.packetsLost))values.push(item.packetsLost+" packets lost");
         if(Number.isFinite(item.framesDropped))values.push(item.framesDropped+" dropped frames");

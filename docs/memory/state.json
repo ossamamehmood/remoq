@@ -1,65 +1,79 @@
 {
-  "as_of": "2027-01-01",
+  "as_of": "2027-01-02",
   "field": {
-    "version": "1.21.1",
-    "guest": "95061d8",
-    "host": "95061d8",
+    "version": "1.21.2",
+    "guest": "35cb5c6",
+    "host": "b0c7708",
     "route": "encrypted WebSocket relay",
-    "report": "2027-01-01-dot.md"
+    "report": "2027-01-01-dot-1212.md"
   },
   "candidate": {
-    "pr": 5,
-    "revision": "50d9d08",
+    "pr": 7,
+    "revision": "dd1ee4c",
     "field_verified": false
   },
   "issues": [
     {
+      "id": "MOTION",
+      "priority": 0,
+      "status": "candidate",
+      "evidence": "Windowed 720p60 decoded 0.24 FPS vs TestUFO 18.38. Local encoder fault reproduced independently.",
+      "next": "Replay both workloads through the same budget, capture stage counters and actual on-screen markers. Require readability within 3s."
+    },
+    {
+      "id": "ROUTE",
+      "priority": 0,
+      "status": "partial",
+      "evidence": "ICE gathered none by 379ms. Encrypted Vercel fallback opened at 1799ms.",
+      "next": "Compare approved LAN/WAN and restricted guest. Verify direct payload stays off Vercel and report relay bytes per minute."
+    },
+    {
       "id": "INPUT",
       "priority": 0,
       "status": "candidate",
-      "evidence": "Bulk counts matched. Ordinary 123 became 333. Baseline and candidate Windows readback both passed.",
+      "evidence": "Ordinary digits fixed in editor, Sudoku keypad works but number key handling fails. Bulk receipts up to 5000 lack independent field equality.",
       "next": "Check ordinary digits and bulk editor contents on the next matching builds on Dot before and after forced recovery."
     },
     {
       "id": "CALL",
       "priority": 0,
       "status": "partial",
-      "evidence": "Call signaling passed. Provider activation unverified.",
+      "evidence": "Incoming alert and decline passed during live control. Dot text conversation supplied no supported voice command.",
       "next": "Time the alert from the native toolbar, type during and after it, and verify provider audio separately. Record unavailable if the provider cannot start voice."
     },
     {
       "id": "DETAIL",
-      "priority": 1,
+      "priority": 0,
       "status": "candidate",
-      "evidence": "Motion collapsed to 464\u00d7261 in all 28 samples.",
+      "evidence": "After motion, unreadable for over 12.5s. All 119 samples on transport 5 were 990×557 without motion counts.",
       "next": "Check real 1080p capture after pause, movement and idle. Measure time to readable text, compare actual pixels, fit and fullscreen."
     },
     {
       "id": "LATENCY",
-      "priority": 1,
+      "priority": 0,
       "status": "open",
-      "evidence": "Median RTT 635 ms, p95 741 ms. Motion averaged 0.429 decoded FPS.",
+      "evidence": "RTT median 788 ms and p95 882. Keyboard receipts 826/884 ms. Host call 1/28 ms.",
       "next": "Trace injection, encode, budget wait, transport, decode and presentation with the same scrolling workload and byte budget."
     },
     {
       "id": "PRIORITY",
       "priority": 0,
       "status": "candidate",
-      "evidence": "Host Resume and guest Live reported together. No paused input attempted. Local duplicate commands and recovery passed.",
+      "evidence": "Two observed pauses and takeover restored cleanly. Field input while paused unchallenged.",
       "next": "Verify native toolbar and viewer while paused through socket loss, including absence of any input replay on resume."
     },
     {
       "id": "RECOVERY",
-      "priority": 1,
+      "priority": 0,
       "status": "candidate",
-      "evidence": "26m24s, six transport changes without reapproval.",
+      "evidence": "29m12s and eight changes without reapproval. Intentional WAN outage unverified.",
       "next": "Recheck two interruptions during typing with the private slot wait. Watch for separate relay instances and never replay paused input."
     },
     {
       "id": "STATS",
       "priority": 2,
       "status": "partial",
-      "evidence": "794 exported samples. Input-to-visible time unavailable.",
+      "evidence": "1150 export rows through handoff, 873 QA. Need source timing, frame uniqueness and queue age for agent runs.",
       "next": "Verify visible export and copy on restricted guest. Record unavailable metrics explicitly. Exclude identifiers and screen contents."
     }
   ]

@@ -29,6 +29,7 @@ export class MotionEncoder {
   private skippedSince=0;
   skipped=false;
 
+  oversize=0;
   restarts=0;
   private recover(){
     if(this.disabled)return;
@@ -62,7 +63,7 @@ export class MotionEncoder {
           error:()=>{if(this.encoder===encoder)this.recover()},
           output:chunk=>{
             if(this.encoder!==encoder)return;
-            if (chunk.byteLength>41999) return this.complete?.();
+            if (chunk.byteLength>41999){this.oversize++;return this.complete?.()}
             const data=new Uint8Array(chunk.byteLength+1);
             data[0]=chunk.type==="key"?2:3;
             chunk.copyTo(data.subarray(1));
