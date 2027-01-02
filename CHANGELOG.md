@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased · draft PR 7
+## 1.21.3
 
 - Recover encrypted motion after a transient encoder failure. Rebuild text detail even while a small cursor changes. Prefer detail encoding on dense scenes within the existing bandwidth budget.
 - Retry optional ICE pooling failures with the same network policy. Recover stalled direct senders from the approved video filter. Keep the host in charge during recovery.
 - Use Windows digit keys where the active layout produces the requested digits. Verify ordinary and bulk input separately.
 - Remove Save preview from agent sessions, limit the stats panel height and add numeric source, codec and queue diagnostics to the explicit export.
-- [Benchmark history](docs/memory/BENCHMARKS.md) tracks failures and measurements. No production update is available for these changes. Cloud playback, real provider voice and matched external comparisons remain open.
+- [Benchmark history](docs/memory/BENCHMARKS.md) tracks failures and measurements. Cloud playback, real provider voice and matched external comparisons remain open.
 
 ## 1.21.2
 

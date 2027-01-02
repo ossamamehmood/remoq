@@ -4,7 +4,7 @@ Run `python3 tools/memory.py` for the checkout revision, last reported live buil
 
 ## Work in progress on 2 January 2027
 
-[Latest Dot evidence](docs/memory/2027-01-01-dot-1212.md) covers 1.21.2 browser 35cb5c6 and Windows b0c7708. [Draft PR #7](https://github.com/ossamamehmood/remoq/pull/7) tracks recovery and observability. Check the issue ledger before changing the media budget. Reproduce the YouTube/TestUFO split, preserve ordinary digits, verify Sudoku and compare independent destination text after recovery. Release stays gated on field runs.
+[Latest Dot evidence](docs/memory/2027-01-01-dot-1212.md) covers 1.21.2 browser 35cb5c6 and Windows b0c7708. [PR #7](https://github.com/ossamamehmood/remoq/pull/7) tracks recovery and observability. Check the issue ledger before changing the media budget. Reproduce the YouTube/TestUFO split, preserve ordinary digits, verify Sudoku and compare independent destination text after recovery. The owner requests a tested release from main for live agent testing. Merge and publish after automated checks pass, verify public downloads and the updater, then collect field results separately. Keep field verification marked pending until the matching live report arrives.
 
 | Need | Source |
 |---|---|
