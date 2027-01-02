@@ -1,7 +1,7 @@
 name: Attended rooms
 on:
   push:
-    branches: [attended-rooms, dot-motion, main]
+    branches: [attended-rooms, main]
   workflow_dispatch:
 permissions:
   contents: read

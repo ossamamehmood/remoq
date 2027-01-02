@@ -9,7 +9,7 @@
   },
   "candidate": {
     "pr": 7,
-    "revision": "dd1ee4c",
+    "revision": "c58a35a",
     "field_verified": false
   },
   "issues": [
@@ -17,21 +17,21 @@
       "id": "MOTION",
       "priority": 0,
       "status": "candidate",
-      "evidence": "Windowed 720p60 decoded 0.24 FPS vs TestUFO 18.38. Local encoder fault reproduced independently.",
+      "evidence": "Windowed 720p60 decoded 0.24 FPS vs TestUFO 18.38. Local encoder fault reproduced independently. Local transient-failure and limited-motion fixtures passed on c58a35a. Real agent playback unresolved. Two simulated constrained runs gave 58/56 distinct markers in 12s versus 16/15, still about 686×386.",
       "next": "Replay both workloads through the same budget, capture stage counters and actual on-screen markers. Require readability within 3s."
     },
     {
       "id": "ROUTE",
       "priority": 0,
       "status": "partial",
-      "evidence": "ICE gathered none by 379ms. Encrypted Vercel fallback opened at 1799ms.",
+      "evidence": "ICE gathered none by 379ms. Encrypted Vercel fallback opened at 1799ms. Direct pool rejection and sender-detach recovery passed on a hosted runner.",
       "next": "Compare approved LAN/WAN and restricted guest. Verify direct payload stays off Vercel and report relay bytes per minute."
     },
     {
       "id": "INPUT",
       "priority": 0,
       "status": "candidate",
-      "evidence": "Ordinary digits fixed in editor, Sudoku keypad works but number key handling fails. Bulk receipts up to 5000 lack independent field equality.",
+      "evidence": "Ordinary digits fixed in editor, Sudoku keypad works but number key handling fails. Bulk receipts up to 5000 lack independent field equality. Hosted disposable Notepad and Chromium digit checks passed. Repeat the site-specific workload.",
       "next": "Check ordinary digits and bulk editor contents on the next matching builds on Dot before and after forced recovery."
     },
     {
@@ -45,7 +45,7 @@
       "id": "DETAIL",
       "priority": 0,
       "status": "candidate",
-      "evidence": "After motion, unreadable for over 12.5s. All 119 samples on transport 5 were 990×557 without motion counts.",
+      "evidence": "After motion, unreadable for over 12.5s. All 119 samples on transport 5 were 990×557 without motion counts. Hosted synthetic 1080p stroke test passed within 3s with an active caret.",
       "next": "Check real 1080p capture after pause, movement and idle. Measure time to readable text, compare actual pixels, fit and fullscreen."
     },
     {
@@ -66,7 +66,7 @@
       "id": "RECOVERY",
       "priority": 0,
       "status": "candidate",
-      "evidence": "29m12s and eight changes without reapproval. Intentional WAN outage unverified.",
+      "evidence": "29m12s and eight changes without reapproval. Intentional WAN outage unverified. Controlled 55s guest offline test passed. Synthetic 32 minutes on c58a35a and 60 on 5d8e525 passed with one approval each.",
       "next": "Recheck two interruptions during typing with the private slot wait. Watch for separate relay instances and never replay paused input."
     },
     {
