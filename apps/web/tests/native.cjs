@@ -424,6 +424,15 @@ let host, guest, editor;
       await g.keyboard.type(report);
       expected+=report;
       await check(expected,"Version and word");
+      if(process.platform==="win32"){
+        await a.evaluate(()=>global.scratchWindow.webContents.executeJavaScript(
+          "window.digitEvents=[]; document.addEventListener('keydown',e=>window.digitEvents.push(e.code)); true"));
+        await g.keyboard.type("123123");
+        expected+="123123";
+        await check(expected,"Digit codes");
+        assert.deepEqual(await a.evaluate(()=>global.scratchWindow.webContents.executeJavaScript(
+          "window.digitEvents")),["Digit1","Digit2","Digit3","Digit1","Digit2","Digit3"]);
+      }
       for(const value of [sample,"v1.20.0 encrypted —",...(room?[sample.repeat(30).slice(0,5000)]:[])]){
         await g.getByLabel("Remote keyboard").fill(value);
         await button(g,"Send");

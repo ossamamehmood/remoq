@@ -76,6 +76,32 @@ const assert = require("node:assert/strict");
           return original.call(this, desc);
         };
       });
+    if(process.env.STARTUP==="clip"){
+      assert.ok(!process.env.ROOM_ORIGIN);
+      await h.addInitScript(()=>{
+        window.enc={inputs:0,keys:0,deltas:0,keyBytes:0,deltaBytes:0,oversize:0};
+        window.VideoEncoder=class extends VideoEncoder{
+          constructor(config){
+            super({...config,output:(chunk,metadata)=>{
+              const n=chunk.byteLength,key=chunk.type==="key";
+              window.enc[key?"keys":"deltas"]++;
+              window.enc[key?"keyBytes":"deltaBytes"]+=n;
+              if(n>41999)window.enc.oversize++;
+              config.output(chunk,metadata);
+            }});
+          }
+          encode(frame,opts){window.enc.inputs++;super.encode(frame,opts)}
+        };
+      });
+    }
+    if(process.env.FAIL_ENCODER)await h.addInitScript(()=>{
+      const encode=VideoEncoder.prototype.encode;
+      VideoEncoder.prototype.encode=function(...args){
+        if(!window.encoderFailed){window.encoderFailed=true;throw Error("transient encoder failure")}
+        window.afterFailure=(window.afterFailure||0)+1;
+        return encode.apply(this,args);
+      };
+    });
     if(process.env.FAIL_DECODER)await g.addInitScript(()=>{
       const decode=VideoDecoder.prototype.decode;
       VideoDecoder.prototype.decode=function(chunk){
@@ -210,7 +236,7 @@ const assert = require("node:assert/strict");
               return replace.call(this, track);
             };
           let texture;
-          if(variant==="pan" || variant==="strip"){
+          if(["pan","strip","clip"].includes(variant)){
             texture=document.createElement("canvas");
             texture.width=1024;texture.height=450;
             const t=texture.getContext("2d");
@@ -242,7 +268,7 @@ const assert = require("node:assert/strict");
                   ctx.fillRect(10+bit*20,4,20,18);
                 }
               }
-              if (hd && !window.still) {
+              if (hd && variant!=="clip" && !window.still) {
                 const x = Math.floor(performance.now() / 3) % c.width;
                 ctx.fillStyle = "#3a52ff";
                 ctx.fillRect(x, 100, 250, 900);
@@ -262,7 +288,11 @@ const assert = require("node:assert/strict");
               }
               ctx.fillStyle = "black";
               if(texture && !window.still){
-                if(variant==="strip"){
+                if(variant==="clip" || variant==="strip"){
+                  if(variant==="clip"){
+                    ctx.setTransform(2.4,0,0,2.4,0,0);
+                    ctx.drawImage(texture,window.draws*5%220,0,680,380,40,60,680,380);
+                  }else
                   ctx.drawImage(texture,window.draws%220,0,680,112,40,100,680,112);
                   ctx.fillStyle="#131313";
                   ctx.fillRect(40,100,320,18);
@@ -284,9 +314,9 @@ const assert = require("node:assert/strict");
               else if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
               else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
             },
-            ["pan","strip"].includes(variant)?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
+            ["pan","strip","clip"].includes(variant)?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
           );
-          const stream = (window.synthetic = c.captureStream(["pan","strip"].includes(variant)?60:["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
+          const stream = (window.synthetic = c.captureStream(["pan","strip","clip"].includes(variant)?60:["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
           track.getSettings = () => (
             window.processed++,
@@ -303,7 +333,7 @@ const assert = require("node:assert/strict");
         variant: process.env.STARTUP, bench:!!process.env.PROFILE, watermark:!!process.env.FRAME_AGE,
         portrait: !!process.env.PORTRAIT,
         unavailable: !!process.env.NO_CAPTURE,
-        hd: !!process.env.SOAK_SECONDS || !!process.env.HD_DETAIL,
+        hd: process.env.STARTUP==="clip" || !!process.env.SOAK_SECONDS || !!process.env.HD_DETAIL,
         browserOnly: !!process.env.BROWSER_HOST,
         mirror: process.env.MIRROR,
       },
@@ -410,7 +440,7 @@ const assert = require("node:assert/strict");
         console.log("Direct voice consent, pause teardown, chat, preview, device and forget passed");
         return;
       }
-      if(process.env.STARTUP==="strip"){
+      if(["clip","strip"].includes(process.env.STARTUP)){
         await g.waitForTimeout(2500);
         wsBytes=0;
         const result=await g.evaluate(async()=>{
@@ -432,7 +462,9 @@ const assert = require("node:assert/strict");
           v.cancelVideoFrameCallback(callback);
           return {unique:ids.size,frames,ms:performance.now()-start,width:v.videoWidth,height:v.videoHeight};
         });
-        console.log("strip",JSON.stringify({...result,bytes:wsBytes}));
+        console.log(process.env.STARTUP,JSON.stringify({...result,bytes:wsBytes}));
+        if(process.env.STARTUP==="clip")console.log("encoder",JSON.stringify(await h.evaluate(()=>window.enc)));
+        if(process.env.FAIL_ENCODER)assert.ok(await h.evaluate(()=>window.afterFailure>1),"motion encoder never recovered");
         assert.ok(result.unique>24,"moving strip stalled");
         await click(g,"Disconnect");
         return;
@@ -541,11 +573,14 @@ const assert = require("node:assert/strict");
         await click(h,"Send message");
         await g.getByText("test task",{exact:true}).waitFor();
         await g.getByLabel("Remote keyboard").waitFor();
-        await click(g,"Save preview");
-        await g.getByText(/Preview saved on this device/).waitFor();
+        assert.equal(await g.getByRole("button",{name:"Save preview"}).count(),0);
         await click(g,"Disconnect");
-        await checkHistory();
-        console.log("Mouse priority, manual pause, agent messaging, preview and forget passed");
+        await g.getByRole("button",{name:"Reconnect "+host}).waitFor();
+        assert.equal(await g.locator(".device-art img").count(),0);
+        await g.locator(".device-list summary").click();
+        await click(g,"Forget");
+        assert.equal(await g.locator(".device-frame").count(),0);
+        console.log("Mouse priority, pause, agent messaging and screenshot-free history passed");
         return;
       }
       if(benchDir){

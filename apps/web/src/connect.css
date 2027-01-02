@@ -452,3 +452,21 @@ html[data-panel] .connect form {
 .connect .bar .host-priority{padding:6px 10px;border-radius:6px;background:#ffdc88;color:#241805;font-weight:650}
 .connect .stats-export{flex:1 0 100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%}
 .connect .stats-export textarea{flex:1 0 100%;max-width:100%;padding:6px;font:12px monospace;background:#101414;color:#e7eeeb}
+
+/* Keep the session controls reachable without shrinking the display on export. */
+.connect:is(:fullscreen,.expanded) .session-stats {
+  width: 100%;
+  box-sizing: border-box;
+  max-height: min(22dvh, 10rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin: 2px auto;
+  padding: 6px 10px;
+  gap: 4px 16px;
+  font-size: 12px;
+  justify-content: flex-start;
+}
+.connect:is(:fullscreen,.expanded) .session-stats:focus-within {
+  max-height: min(32dvh, 16rem);
+}

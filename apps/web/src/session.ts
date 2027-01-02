@@ -227,6 +227,7 @@ export class Session {
   private deadline = Infinity;
   secondsLeft(){return Number.isFinite(this.deadline)?Math.ceil((this.deadline-Date.now())/1000):0}
   generation(){return this.transitions}
+  remoteBuild(){return this.state.hostBuild}
   private reason = "Session expired.";
   private expired() {
     if (!this.closed && Date.now() >= this.deadline) this.end(this.reason);
@@ -1587,6 +1588,10 @@ export class Session {
       try {
         if (channel !== this.channel) return;
         const m = JSON.parse(e.data);
+        if(!this.host && m.kind==="pipeline"){
+          this.relay?.pipeline(m.counts);
+          return;
+        }
         if(this.host && m.kind==="pause-ack" && this.paused && m.epoch===this.epoch){
           clearTimeout(this.pauseRetry);
           return;

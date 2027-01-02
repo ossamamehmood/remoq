@@ -1,7 +1,7 @@
 name: Attended rooms
 on:
   push:
-    branches: [attended-rooms, main]
+    branches: [attended-rooms, dot-motion, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
           node tests/typing-latency.mjs
           xvfb-run -a python3 tests/input-readback.py ../../target/debug/remoq-input
           xvfb-run -a python3 tests/mouse-priority.py ../../target/debug/remoq-input
-          MEASURE_WS=1 STARTUP=strip ROUTE=none node tests/public.cjs
+          FAIL_ENCODER=1 MEASURE_WS=1 STARTUP=strip ROUTE=none node tests/public.cjs
           PRIORITY_TEST=1 ROOM_RECOVERY=pause ROUTE=none node tests/public.cjs
           node tests/voice.cjs
           ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
@@ -61,7 +61,7 @@ jobs:
           ROUTE=none MEASURE_WS=check node tests/public.cjs
           xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
   continuity:
-    if: contains(github.event.head_commit.message, '[soak-hour]') || contains(github.event.head_commit.message, '[soak-20]')
+    if: contains(github.event.head_commit.message, '[soak-30]') || contains(github.event.head_commit.message, '[soak-hour]') || contains(github.event.head_commit.message, '[soak-20]')
     runs-on: ubuntu-latest
     timeout-minutes: 80
     defaults:
@@ -85,7 +85,7 @@ jobs:
           node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
-          SOAK_MINUTES=${{ contains(github.event.head_commit.message, '[soak-hour]') && '60' || '20' }} ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
+          SOAK_MINUTES=${{ contains(github.event.head_commit.message, '[soak-hour]') && '60' || contains(github.event.head_commit.message, '[soak-30]') && '32' || '20' }} ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
   direct-benchmark:
     if: contains(github.event.head_commit.message, '[direct-bench]')
     runs-on: ubuntu-latest

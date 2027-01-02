@@ -309,7 +309,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
     if (!linked || !current) return;
     let done = false;
     let timer: number;
-    let last=performance.now(),previous=0,prevDrops=0;
+    let last=performance.now(),previous=0,prevDrops=0,epoch=current.generation();
     async function sample(){
       if(done || !current)return;
       try{
@@ -319,14 +319,14 @@ export default function Connect({ launch }: { launch?: Launch }) {
         const quality=video.current?.getVideoPlaybackQuality?.();
         if(quality){
           const shown=quality.totalVideoFrames-quality.droppedVideoFrames;
-          if(now-last>500 && shown>=previous && quality.droppedVideoFrames>=prevDrops)
+          if(epoch===current.generation() && now-last>500 && shown>=previous && quality.droppedVideoFrames>=prevDrops)
             values.push(((shown-previous)*1000/(now-last)).toFixed(1)+" fps presented",
               (quality.droppedVideoFrames-prevDrops)+" browser frame drops");
-          previous=shown;prevDrops=quality.droppedVideoFrames;
+          epoch=current.generation();previous=shown;prevDrops=quality.droppedVideoFrames;
         }
         last=now;
         if(current===session.current){
-          history.current.push(JSON.stringify({at:new Date().toISOString(),build:buildLabel,hostBuild:host?buildLabel:state?.hostBuild,transport:current.generation(),values}));
+          history.current.push(JSON.stringify({at:new Date().toISOString(),build:buildLabel,hostBuild:host?buildLabel:current.remoteBuild(),transport:current.generation(),values}));
           if(history.current.length>24000)history.current.splice(0,1000);
           display(values);
         }
@@ -800,7 +800,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
               {state.voice==="incoming" && <button onClick={()=>session.current?.hangup()}>Decline call</button>}
               <button aria-expanded={writing} onClick={()=>{write(!writing)}}><MessageSquare/>Text</button>
             </>}
-            {!host && linked && managed && state.peerId && !paused && !state.recovering &&
+            {!host && linked && state.role==="Human" && managed && state.peerId && !paused && !state.recovering &&
               <button title="Save a small screen image in local history" onClick={()=>{
                 try{if(video.current && session.current?.savePreview(video.current)){
                   setNotice("Preview saved on this device. Remove it in Recent devices.");return}

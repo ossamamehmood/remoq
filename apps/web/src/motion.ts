@@ -29,6 +29,18 @@ export class MotionEncoder {
   private skippedSince=0;
   skipped=false;
 
+  restarts=0;
+  private recover(){
+    if(this.disabled)return;
+    const old=this.encoder;
+    this.encoder=undefined;
+    this.key=true;
+    this.skippedSince=0;
+    this.restarts++;
+    this.retryAt=performance.now()+250*2**Math.min(this.misses++,5);
+    this.complete?.();
+    if(old && old.state!=="closed")old.close();
+  }
   reset() { this.key = true; }
   close() {
     this.disabled = true;
@@ -47,7 +59,7 @@ export class MotionEncoder {
         this.height=height;
         this.key=true;
         const encoder=this.encoder=new VideoEncoder({
-          error:()=>{if(this.encoder===encoder)this.close()},
+          error:()=>{if(this.encoder===encoder)this.recover()},
           output:chunk=>{
             if(this.encoder!==encoder)return;
             if (chunk.byteLength>41999) return this.complete?.();
@@ -65,13 +77,7 @@ export class MotionEncoder {
         const result=await new Promise<Uint8Array<ArrayBuffer>|undefined>((resolve,reject)=>{
           // An encoder may drop a frame without firing an output callback.
           // Retire that encoder rather than applying delayed output to a later frame.
-          const timer=setTimeout(()=>{
-            const old=this.encoder;
-            this.encoder=undefined;
-            this.retryAt=performance.now()+Math.min(12000,500*2**this.misses++);
-            this.complete?.();
-            if(old && old.state!=="closed")old.close();
-          },this.key ? 1800 : 450);
+          const timer=setTimeout(()=>this.recover(),this.key ? 1800 : 450);
           this.complete=data=>{
             clearTimeout(timer);
             this.complete=undefined;
@@ -93,7 +99,7 @@ export class MotionEncoder {
                 pending();
               }
             },()=>{
-              if(this.complete===pending)this.close();
+              if(this.complete===pending)this.recover();
             });
           }
           catch(e) {clearTimeout(timer); reject(e);}
@@ -105,7 +111,7 @@ export class MotionEncoder {
         }
         return result;
       } finally { frame.close(); }
-    } catch { this.close(); }
+    } catch { this.recover(); }
   }
 }
 
