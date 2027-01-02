@@ -110,3 +110,19 @@ The field gates remain open. Rerun both original workloads, measure real outages
 ### Continuity across candidate revisions
 
 [Final build c58a35a](https://github.com/ossamamehmood/remoq/actions/runs/53247935467/job/164898265887) completed 32 minutes with eight planned renewals, one approval, exact synthetic input at every checkpoint and clean disconnect. [Earlier build 5d8e525](https://github.com/ossamamehmood/remoq/actions/runs/53244511598/job/164887238969) completed 60 minutes with 15 planned renewals, exact input and a single approval. Both used local encrypted rooms on hosted runners. The longer test predates the final encoder hint and direct recovery changes. [Attended desktop tests](https://github.com/ossamamehmood/remoq/actions/runs/53247942341) passed at c58a35a. Do not infer lossless WAN performance, stable playback under every source or indefinite uptime from these results.
+
+## Dot 1.21.3 and PR 8
+
+[Field results](2027-01-02-dot-1213.md) show the 5.5 to 5.0 decline despite better RTT. The biggest outlier was TestUFO at 0.27 versus 18.38 decoded FPS. No real 1.21.4 measurement yet.
+
+Local Chromium replays using the same public.cjs and limited-room.mjs on each source tree. 394 ms simulated one-way binary delay and an 8 kB/s maximum rate hint. Distinct decoded visual markers read from the guest video in 12 seconds and guest WebSocket payload bytes. Bursts can exceed the hint. No calibrated latency or Vercel billing measurement.
+
+| Workload | 1.21.2 markers / bytes | 1.21.3 markers / bytes | a20736e markers / bytes |
+|---|---:|---:|---:|
+| Moving band at 800×450 | 130 / 102313 | 143 / 108535 | 138 / 105292 |
+| Dense clip around 686×386 | 13 / 97035 | 71 / 128409 | 58 / 115317 |
+| Persistent rejection of detail hint | untested | 3 / 110823 | 66 / 107454 |
+
+The fault test recovered detail rejection without repeated failed attempts. The 1.21.3 fault case shrank to 405×228. This models one possible failure, not a diagnosis of Dot's device. Ordinary motion is variable. Another healthy local pair returned 60 and 59 markers respectively, a band trial dipped to 30 before a repeat at 138. The [hosted constrained checks](https://github.com/ossamamehmood/remoq/actions/runs/53313149527/job/165104664102) returned 38 normal and 33 with rejection. No general speedup or sustained high resolution established. Repeat real TestUFO, windowed and fullscreen workloads with new counters.
+
+[Windows fixture](https://github.com/ossamamehmood/remoq/actions/runs/53313028690) passed live Text, 31 ms to the agent alert on loopback, exact Notepad readbacks at cumulative 43, 298, 936, 2936 and 7936 characters and pause across forced socket loss. Provider call and external agent performance remain unverified.

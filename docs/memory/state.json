@@ -1,15 +1,15 @@
 {
   "as_of": "2027-01-02",
   "field": {
-    "version": "1.21.2",
-    "guest": "35cb5c6",
-    "host": "b0c7708",
+    "version": "1.21.3",
+    "guest": "0ce37c2",
+    "host": "0ce37c2",
     "route": "encrypted WebSocket relay",
-    "report": "2027-01-01-dot-1212.md"
+    "report": "2027-01-02-dot-1213.md"
   },
   "candidate": {
-    "pr": 7,
-    "revision": "c58a35a",
+    "pr": 8,
+    "revision": "a20736e",
     "field_verified": false
   },
   "issues": [
@@ -17,63 +17,63 @@
       "id": "MOTION",
       "priority": 0,
       "status": "candidate",
-      "evidence": "Windowed 720p60 decoded 0.24 FPS vs TestUFO 18.38. Local encoder fault reproduced independently. Local transient-failure and limited-motion fixtures passed on c58a35a. Real agent playback unresolved. Two simulated constrained runs gave 58/56 distinct markers in 12s versus 16/15, still about 686×386.",
-      "next": "Replay both workloads through the same budget, capture stage counters and actual on-screen markers. Require readability within 3s."
+      "evidence": "TestUFO 45 readings at 462\u00d7260, 0.27 FPS. Pacing median 3332 ms and eight additional encoder restarts. Browser error unknown. Repeated rejection of detail hint reproduced locally and recovered on a20736e.",
+      "next": "Retest windowed 1080p and TestUFO with sender counters and both matching clients. Measure distinct markers, payload and text recovery."
     },
     {
       "id": "ROUTE",
       "priority": 0,
       "status": "partial",
-      "evidence": "ICE gathered none by 379ms. Encrypted Vercel fallback opened at 1799ms. Direct pool rejection and sender-detach recovery passed on a hosted runner.",
+      "evidence": "No guest candidates by 129 ms. Relay opened around 1635 ms. Direct still preferred. Relay payload can consume Vercel transfer.",
       "next": "Compare approved LAN/WAN and restricted guest. Verify direct payload stays off Vercel and report relay bytes per minute."
     },
     {
       "id": "INPUT",
       "priority": 0,
       "status": "candidate",
-      "evidence": "Ordinary digits fixed in editor, Sudoku keypad works but number key handling fails. Bulk receipts up to 5000 lack independent field equality. Hosted disposable Notepad and Chromium digit checks passed. Repeat the site-specific workload.",
+      "evidence": "Calculator 4/4, Sudoku 5 cells, 7893/7893 bulk count, destination bytes unverified. Keep Windows readback.",
       "next": "Check ordinary digits and bulk editor contents on the next matching builds on Dot before and after forced recovery."
     },
     {
       "id": "CALL",
       "priority": 0,
       "status": "partial",
-      "evidence": "Incoming alert and decline passed during live control. Dot text conversation supplied no supported voice command.",
+      "evidence": "Provider voice remains unverified. Optional native handoff targets the explicitly selected tab only. Notification alone does not verify voice.",
       "next": "Time the alert from the native toolbar, type during and after it, and verify provider audio separately. Record unavailable if the provider cannot start voice."
     },
     {
       "id": "DETAIL",
       "priority": 0,
       "status": "candidate",
-      "evidence": "After motion, unreadable for over 12.5s. All 119 samples on transport 5 were 990×557 without motion counts. Hosted synthetic 1080p stroke test passed within 3s with an active caret.",
+      "evidence": "Post-motion text and windowed playback remain field risks. Compare frames after 1, 2 and 3 seconds and keep pointer active.",
       "next": "Check real 1080p capture after pause, movement and idle. Measure time to readable text, compare actual pixels, fit and fullscreen."
     },
     {
       "id": "LATENCY",
       "priority": 0,
       "status": "open",
-      "evidence": "RTT median 788 ms and p95 882. Keyboard receipts 826/884 ms. Host call 1/28 ms.",
+      "evidence": "Independent RTT 612/827 ms p50/p95. Full export 616/834 ms. No calibrated click-to-visible measurement.",
       "next": "Trace injection, encode, budget wait, transport, decode and presentation with the same scrolling workload and byte budget."
     },
     {
       "id": "PRIORITY",
       "priority": 0,
       "status": "candidate",
-      "evidence": "Two observed pauses and takeover restored cleanly. Field input while paused unchallenged.",
+      "evidence": "Host reported unexpected pause on Text. Removed both implicit pauses and protect focused draft. Recheck live Text and explicit Pause independently.",
       "next": "Verify native toolbar and viewer while paused through socket loss, including absence of any input replay on resume."
     },
     {
       "id": "RECOVERY",
       "priority": 0,
       "status": "candidate",
-      "evidence": "29m12s and eight changes without reapproval. Intentional WAN outage unverified. Controlled 55s guest offline test passed. Synthetic 32 minutes on c58a35a and 60 on 5d8e525 passed with one approval each.",
+      "evidence": "One natural outage recovered. 12 transport labels (0\u201311), not 12 observed failures.",
       "next": "Recheck two interruptions during typing with the private slot wait. Watch for separate relay instances and never replay paused input."
     },
     {
       "id": "STATS",
       "priority": 2,
       "status": "partial",
-      "evidence": "1150 export rows through handoff, 873 QA. Need source timing, frame uniqueness and queue age for agent runs.",
+      "evidence": "Measure exceptions, timeouts and rate drops alongside restarts. Epoch numbers 0 to 11 in the January 2 CSV/JSONL handoff.",
       "next": "Verify visible export and copy on restricted guest. Record unavailable metrics explicitly. Exclude identifiers and screen contents."
     }
   ]

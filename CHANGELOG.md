@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.4
+
+- Retire a failed screen encoder configuration and retry with a new keyframe. Keep the relay byte budget. Export encoder timeout, exception and rate-drop counts.
+- Keep video running when composing Text. Pause explicitly before typing private information.
+- Offer a host-approved handoff to the conversation selected with the updated Remoq Voice extension. Provider voice availability varies.
+- See [measurements and remaining limits](docs/RELEASE-1.21.4.md).
+
 ## 1.21.3
 
 - Recover encrypted motion after a transient encoder failure. Rebuild text detail even while a small cursor changes. Prefer detail encoding on dense scenes within the existing bandwidth budget.
