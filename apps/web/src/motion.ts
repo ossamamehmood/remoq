@@ -70,8 +70,10 @@ export class MotionEncoder {
             this.complete?.(data);
           },
         });
+        // Screen content benefits from the encoder's detail mode, especially
+        // during dense pans. Keep the existing server-derived rate unchanged.
         this.encoder.configure({codec:vp9?vp9Codec:"vp8",width,height,latencyMode:"realtime",
-          bitrateMode:"variable",bitrate});
+          bitrateMode:"variable",contentHint:"detail",bitrate});
       }
       const frame=new VideoFrame(canvas,{timestamp:Math.round(performance.now()*1000)});
       try {

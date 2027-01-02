@@ -232,7 +232,19 @@ const assert = require("node:assert/strict");
           window.captures++;
           if(window.testCapture)return window.testCapture();
           const c = document.createElement("canvas");
-          if(variant==="scroll")window.scrollFixture=c;
+          if(variant==="scroll"){
+            window.scrollFixture=c;
+            window.drawScroll=(ctx,scroll)=>{
+              ctx.fillStyle="#202330";
+              ctx.fillRect(30,30,740,400);
+              ctx.fillStyle="#fafafa";
+              ctx.font="16px monospace";
+              for(let i=0;i<15;i++) {
+                const line=i+Math.floor(scroll/26);
+                ctx.fillText("Line "+line+"  Budget approval and notes for the project "+(line%5),50,72+i*26-scroll%26);
+              }
+            };
+          }
           c.width = bench ? 1440 : hd ? 1920 : 800;
           c.height = bench ? 810 : portrait ? 1280 : hd ? 1080 : 450;
           const ctx = c.getContext("2d", {
@@ -312,15 +324,7 @@ const assert = require("node:assert/strict");
                   for(let i=0;i<16;i++)if(id&(1<<i))ctx.fillRect(40+i*20,100,20,18);
                 }else ctx.drawImage(texture,window.draws%220,0,780,410,10,30,780,410);
               }else if (variant==="scroll") {
-                ctx.fillStyle="#202330";
-                ctx.fillRect(30,30,740,400);
-                ctx.fillStyle="#fafafa";
-                ctx.font="16px monospace";
-                const scroll=window.still?0:window.draws*3;
-                for(let i=0;i<15;i++) {
-                  const line=i+Math.floor(scroll/26);
-                  ctx.fillText("Line "+line+"  Budget approval and notes for the project "+(line%5),50,72+i*26-scroll%26);
-                }
+                window.drawScroll(ctx,window.still?0:window.draws*3);
               }
               else if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
               else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
@@ -480,7 +484,7 @@ const assert = require("node:assert/strict");
         console.log(process.env.STARTUP,JSON.stringify({...result,bytes:wsBytes}));
         if(process.env.STARTUP==="clip")console.log("encoder",JSON.stringify(await h.evaluate(()=>window.enc)));
         if(process.env.FAIL_ENCODER)assert.ok(await h.evaluate(()=>window.afterFailure>1),"motion encoder never recovered");
-        assert.ok(result.unique>24,"moving strip stalled");
+        assert.ok(result.unique>24,process.env.STARTUP+" motion stalled");
         await click(g,"Disconnect");
         return;
       }
@@ -489,31 +493,48 @@ const assert = require("node:assert/strict");
         const video=g.locator("video");
         await g.waitForFunction(()=>document.querySelector("video")?.videoWidth>0);
         console.log("Motion preview",await video.evaluate(v=>[v.videoWidth,v.videoHeight]));
+        // Compare against the synthetic text strokes only. Time to the new
+        // pixel dimensions can be much shorter than time to readable text.
+        const reference=await h.evaluate(()=>{
+          const fixture=document.createElement("canvas");
+          fixture.width=1920;fixture.height=1080;
+          const ctx=fixture.getContext("2d");
+          window.drawScroll(ctx,0);
+          const pixels=ctx.getImageData(45,52,650,360).data;
+          const bright=[];
+          for(let i=0;i<pixels.length;i+=4)if(pixels[i]>215)bright.push([i,pixels[i]]);
+          return bright;
+        });
+        assert.ok(reference.length>1000,"synthetic text absent");
+        // Transfer the reference before timing so automation overhead is
+        // excluded equally for both the released and candidate viewers.
+        await g.evaluate(data=>{window.textReference=data},reference);
         const began=Date.now();
         await h.evaluate(active=>{window.activeCaret=active;window.still=true},!!process.env.ACTIVE_CARET);
         await g.waitForFunction(()=>document.querySelector("video")?.videoWidth===1920);
         console.log("Native grid after motion ms",Date.now()-began);
+        const error=await g.evaluate(async ()=>{
+          const reference=window.textReference;
+          const v=document.querySelector("video");
+          const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+          ctx.canvas.width=650;ctx.canvas.height=360;
+          const start=performance.now();
+          for(;;){
+            ctx.drawImage(v,45,52,650,360,0,0,650,360);
+            const pixels=ctx.getImageData(0,0,650,360).data;
+            const error=reference.reduce((sum,[i,value])=>sum+Math.abs(pixels[i]-value),0)/reference.length;
+            if(error<30 || performance.now()-start>6000)return error;
+            await new Promise(r=>setTimeout(r,60));
+          }
+        });
+        const elapsed=Date.now()-began;
+        console.log("1080p text error",error,"after ms",elapsed);
+        assert.ok(error<30);
+        if(process.env.TEXT_GATE)assert.ok(elapsed<=3000,"text refresh exceeded 3s");
         await g.locator(".display-scale").filter({hasText:"1920×1080"}).waitFor();
         await g.getByLabel("Display scale").selectOption("actual");
         assert.equal(await video.evaluate(v=>v.getBoundingClientRect().width),1920);
         await g.getByLabel("Display scale").selectOption("fit");
-        await g.waitForTimeout(4500);
-        const error=await g.evaluate(async reference=>{
-          const v=document.querySelector("video");
-          const c=document.createElement("canvas");
-          c.width=1920;c.height=1080;
-          const ctx=c.getContext("2d");
-          ctx.drawImage(v,0,0);
-          const pixels=ctx.getImageData(45,52,650,360).data;
-          return reference.reduce((sum,[i,value])=>sum+Math.abs(pixels[i]-value),0)/reference.length;
-        },await h.evaluate(()=>{
-          const pixels=window.scrollFixture.getContext("2d").getImageData(45,52,650,360).data;
-          const bright=[];
-          for(let i=0;i<pixels.length;i+=4)if(pixels[i]>215)bright.push([i,pixels[i]]);
-          return bright;
-        }));
-        console.log("1080p still text error",error);
-        assert.ok(error<30);
         await click(h,"Pause");
         await g.getByText("Host paused sharing.").waitFor();
         await click(h,"Resume");
