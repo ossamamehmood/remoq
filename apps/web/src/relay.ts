@@ -731,7 +731,7 @@ export class Relay {
                   // edits still use exact fills or sharp cropped images.
                   if (this.motion && (w*h > width*height*0.25 ||
                       (!detailScale && now<costlyUntil && w*h>width*height/32))) {
-                    paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
+                    paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9,w*h>width*height/4);
                     if (paint) { this.motionFrames++; break; }
                     if (this.motionEncoder.skipped) continue capture;
                   }
@@ -781,7 +781,7 @@ export class Relay {
               region.w*region.h<=width*height/4 && blob.size>this.pacing.motionBitrate/64){
             costlyUntil=now+2000;
             if(!detailScale){
-              paint=await this.motionEncoder.encode(canvas,this.pacing.motionBitrate,this.vp9);
+              paint=await this.motionEncoder.encode(canvas,this.pacing.motionBitrate,this.vp9,false);
               if(paint){this.motionFrames++;break}
               if(this.motionEncoder.skipped)continue capture;
             }

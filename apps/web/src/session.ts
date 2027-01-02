@@ -1353,12 +1353,19 @@ export class Session {
       baseline = undefined;
       this.suspend("WebRTC sender stopped consuming approved frames");
       this.sync();
-      this.recoveryTimer ??= window.setTimeout(() => this.end("Video recovery timed out."), 15000);
+      this.recoveryTimer ??= window.setTimeout(() => {
+        if(this.closed || this.pc!==pc || !this.state.recovering)return;
+        if(!this.lostDirect())this.end("Video recovery timed out.");
+      },15000);
       // Reattach only the existing permission-filtered track. The native
       // input bridge remains suspended until the viewer confirms fresh video.
-      // Reusing a stalled sender's exact track can leave frames stuck even
-      // after reattachment. Clone the filtered output, never the capture.
+      // Clones share a source. Force the sender to drop its stale source
+      // binding before attaching a clone of the filtered track. Preserve
+      // the data channel and keep controls suspended through fresh-frame ACK.
+      await sender.replaceTrack(null);
+      if(this.closed || this.pc!==pc || track.readyState!=="live")return;
       const replacement=track.clone();
+      replacement.enabled=!this.paused;
       replacement.contentHint=track.contentHint;
       try{
         await sender.replaceTrack(replacement);
@@ -1378,7 +1385,8 @@ export class Session {
     const tick = () => {
       if (this.closed || this.pc !== pc) return;
       void sample().catch(() => {
-        if (this.state.recovering && !this.closed) this.end("Video recovery failed.");
+        if (this.pc===pc && this.state.recovering && !this.closed && !this.lostDirect())
+          this.end("Video recovery failed.");
       }).finally(() => {
         if (!this.closed && this.pc === pc) this.monitorTimer = window.setTimeout(tick, 1000);
       });

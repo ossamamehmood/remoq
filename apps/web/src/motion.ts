@@ -48,7 +48,7 @@ export class MotionEncoder {
     if (this.encoder && this.encoder.state !== "closed") this.encoder.close();
     this.complete?.();
   }
-  async encode(canvas:OffscreenCanvas, bitrate=160000, vp9=false) {
+  async encode(canvas:OffscreenCanvas, bitrate=160000, vp9=false, dense=true) {
     this.skipped=false;
     if (this.disabled || performance.now()<this.retryAt) return;
     const {width,height}=canvas;
@@ -70,10 +70,10 @@ export class MotionEncoder {
             this.complete?.(data);
           },
         });
-        // Screen content benefits from the encoder's detail mode, especially
-        // during dense pans. Keep the existing server-derived rate unchanged.
+        // Select detail coding for a dense scene. Leave narrow bands at
+        // the platform default and never reconfigure just for a hint.
         this.encoder.configure({codec:vp9?vp9Codec:"vp8",width,height,latencyMode:"realtime",
-          bitrateMode:"variable",contentHint:"detail",bitrate});
+          bitrateMode:"variable",...(dense?{contentHint:"detail"}:{}),bitrate});
       }
       const frame=new VideoFrame(canvas,{timestamp:Math.round(performance.now()*1000)});
       try {

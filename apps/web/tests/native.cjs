@@ -298,6 +298,9 @@ let host, guest, editor;
     // refocus mid-send, rewrite the field or replay missing characters.
     async function prepareScratch(label) {
       if(process.platform!=="darwin")return;
+      // Background runner services can activate just after the first
+      // click. Require a stable destination before the first long block.
+      if(label==="Physical keyboard")await wait(1800);
       const focused=await a.evaluate(()=>global.scratchWindow.isFocused());
       if(!focused){
         console.log(label,"scratch lost focus before send");

@@ -648,6 +648,40 @@ const assert = require("node:assert/strict");
         assert.ok(await g.evaluate(()=>window.liveChannel?.readyState==="open"));
       } else assert.equal(relays, 0);
       if(process.env.NO_ICE_POOL)assert.ok(await g.evaluate(()=>window.poolRejected));
+      if(process.env.SENDER_STALL){
+        // Detach only the synthetic track. Simulate frozen RTP counters
+        // until the app explicitly unbinds the stalled sender.
+        await h.evaluate(()=>{
+          const proto=RTCRtpSender.prototype;
+          const read=proto.getStats,replace=proto.replaceTrack;
+          proto.replaceTrack=function(track){
+            if(!track)window.detached=true;
+            return replace.call(this,track);
+          };
+          proto.getStats=async function(){
+            if(window.detached || this.track?.kind==="audio")return read.call(this);
+            if(!window.frozen){
+              window.frozen=true;
+              await replace.call(this,null);
+              window.changed=true;
+            }
+            return [{type:"media-source",kind:"video",frames:1},
+              {type:"outbound-rtp",kind:"video",framesEncoded:1}];
+          };
+        });
+        await h.waitForFunction(()=>window.detached && window.resets>0,null,{timeout:12000});
+        await g.waitForFunction(()=>{
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.drawImage(document.querySelector("video"),0,0);
+          return ctx.getImageData(10,10,1,1).data[1]<130;
+        });
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        assert.equal(await h.evaluate(()=>window.captures),1);
+        assert.equal(await g.evaluate(()=>window.roomOpened),0);
+        console.log("Direct sender rebound with fresh video under original approval");
+        await click(g,"Disconnect");
+        return;
+      }
       if (process.env.MEASURE_WS==="check") {
         await click(g,"Connection stats");
         await g.getByText(/Low data · unchanged images skipped/).waitFor();
