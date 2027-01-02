@@ -181,6 +181,8 @@ export class Relay {
           processing+" ms sender processing total",retries+" encoder restarts this transport",
           sourceW+" × "+sourceH+" source pixels",wait+" ms waiting on source",
           oversize+" oversized codec packets this transport");
+        if(sample.counts.length===18)values.push(
+          sample.counts[15]+" encoder timeouts / "+sample.counts[16]+" exceptions / "+sample.counts[17]+" rate drops this transport");
         this.remotePipeline=undefined;
       }
     }
@@ -190,7 +192,8 @@ export class Relay {
         this.readCount,this.clean,this.frames,this.motionFrames,this.keysSent,this.patchesSent,
         Math.round(this.imageWait),Math.round(this.drainWait),Math.round(this.processingMs),
         this.motionEncoder.restarts,this.sourceWidth,this.sourceHeight,
-        Math.round(this.captureWait),this.motionEncoder.oversize]}));
+        Math.round(this.captureWait),this.motionEncoder.oversize,
+        this.motionEncoder.timeouts,this.motionEncoder.rejected,this.motionEncoder.dropped]}));
       this.captureWait=0;
       this.clean=this.patchesSent=this.keysSent=0;
     }
@@ -203,7 +206,7 @@ export class Relay {
     return values;
   }
   pipeline(counts:unknown){
-    if(!this.host && Array.isArray(counts) && counts.length===15 &&
+    if(!this.host && Array.isArray(counts) && (counts.length===15 || counts.length===18) &&
         counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=86400000))
       this.remotePipeline={at:performance.now(),counts};
   }
@@ -785,6 +788,14 @@ export class Relay {
               if(paint){this.motionFrames++;break}
               if(this.motionEncoder.skipped)continue capture;
             }
+          }
+          // When motion coding is backing off, a high-quality animated
+          // crop can consume several seconds of credit. Re-encode that crop
+          // only, preserving the base grid and normal text/idle quality.
+          if(light && this.motion && region && region.w*region.h>width*height/32 &&
+              blob.size>this.pacing.motionBitrate/8){
+            const cheaper=await encode(0.34);
+            if(cheaper.size<blob.size)blob=cheaper;
           }
           if(light && this.patches && refined && scale>fit){
             if(blob.size>Math.min(42000,this.pacing.motionBitrate/4)){

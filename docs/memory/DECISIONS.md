@@ -28,3 +28,7 @@ An exception, rejection or timeout retires that encoder only. A bounded delay pr
 If the direct WebRTC sender stops consuming frames while the approved source is still advancing, suspend guest actions first. Detach the stalled binding. A fresh canvas receives frames only after the existing surface and pause checks. Disable and clear it on pause. Release it when the original grant or direct route ends. Keep explicit permission and fresh-frame confirmation. The normal direct path needs no extra canvas copy.
 
 The guest's explicit diagnostics export includes fixed numeric sender counters, capture dimensions, ICE type summary, queue high-water wait and submission gaps. A long gap can include static content. Record it separately from intentional motion freezes. Use CRC-checked source markers for comparisons against peers. Do not hash or retain ordinary users' screen images.
+
+## 1.21.4
+
+Preserve direct-first networking and fixed relay credit. Retire rejected encoder settings before charging repeated fallback crops. Retry software screen coding, then plain coding, with backoff for persistent failure. Include numeric counters only. Keep text and explicit pause independent. A cloud agent name cannot identify a browser tab. Require host opt-in and an explicitly selected conversation for local voice handoff.

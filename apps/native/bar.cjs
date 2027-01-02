@@ -19,7 +19,7 @@ window.remoq.status((s) => {
   call.title=agent?(calling?"End the request. Provider audio is controlled separately.":"Request voice from the connected agent"):!s.canCall?"Voice requires direct WebRTC":s.voice==="failed"?"Check microphone access":s.voice || "Call";
   const text=document.querySelector("#message");
   text.classList.toggle("on",!!s.message);
-  text.title=s.message?"Guest · "+s.message:"Pause and write a message";
+  text.title=s.message?"Guest · "+s.message:"Write a message without changing sharing";
 });
 document.addEventListener("click",e=>{
   const button=e.target.closest("button");

@@ -453,7 +453,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
         if (cmd === "disconnect") session.current?.end();
         // Toolbar commands express the intended state, even if React has
         // not committed the preceding pause or recovery render yet.
-        if(cmd==="pause" || cmd==="message")session.current?.pause(true);
+        if(cmd==="pause")session.current?.pause(true);
         if(cmd==="resume")session.current?.pause(false);
         if (cmd === "message"){write(true)}
         if (cmd === "resume") {
@@ -963,6 +963,7 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 session.current?.instruct(draft);
                 compose("");
                 write(false);
+                window.remoq?.closeDraft?.();
               }}
             >
               <label>
@@ -984,6 +985,9 @@ export default function Connect({ launch }: { launch?: Launch }) {
                 <button className="cta" disabled={listening}>
                   Send message
                 </button>
+                <button type="button" disabled={listening} onClick={()=>{
+                  compose(""); write(false); window.remoq?.closeDraft?.();
+                }}>Cancel message</button>
                 {native && paused && draft.trim() && (
                   <button
                     type="button"

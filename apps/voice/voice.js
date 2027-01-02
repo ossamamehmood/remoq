@@ -87,11 +87,18 @@
       one(document,'button[aria-label="Start voice mode" i],button[aria-label="Start voice chat" i],button[aria-label="Start voice conversation" i],button[aria-label="Start voice call" i]');
     const button=find();
     if(!button || button.disabled || button.getAttribute("aria-disabled")==="true")
-      return status("No unique voice control. Use the provider’s own controls.");
+      return status("Sign in to this conversation and check voice availability. If no single Start voice button is visible, use the provider’s controls.");
     if(!confirm("Start a voice conversation in this "+location.hostname+" tab? The provider may use your microphone."))return;
     if(find()!==button)return status("Chat changed. No call started.");
     button.click();
     status("Voice requested. Check the provider for connection and microphone permission.");
+  };
+  // Isolated extension world only. A reload, navigation or closed panel
+  // invalidates the binding even if the browser reuses the tab number.
+  globalThis.remoqVoiceAction=(start)=>{
+    if(!root.isConnected || location.href!==address || pending || rec)return false;
+    if(start)q(".call").click();
+    return true;
   };
   async function deliver(send) {
     if (rec || pending || !draft.value.trim()) return;

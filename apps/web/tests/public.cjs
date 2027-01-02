@@ -105,6 +105,16 @@ const assert = require("node:assert/strict");
         };
       });
     }
+    if(process.env.FAIL_HINT)await h.addInitScript(()=>{
+      const configure=VideoEncoder.prototype.configure;
+      VideoEncoder.prototype.configure=function(config){
+        if(config.contentHint==="detail"){
+          window.hintFailures=(window.hintFailures||0)+1;
+          throw Error("detail mode unsupported");
+        }
+        return configure.call(this,config);
+      };
+    });
     if(process.env.FAIL_ENCODER)await h.addInitScript(()=>{
       const encode=VideoEncoder.prototype.encode;
       VideoEncoder.prototype.encode=function(...args){
@@ -483,6 +493,7 @@ const assert = require("node:assert/strict");
         });
         console.log(process.env.STARTUP,JSON.stringify({...result,bytes:wsBytes}));
         if(process.env.STARTUP==="clip")console.log("encoder",JSON.stringify(await h.evaluate(()=>window.enc)));
+        if(process.env.FAIL_HINT)assert.equal(await h.evaluate(()=>window.hintFailures),1,"retire rejected detail setting");
         if(process.env.FAIL_ENCODER)assert.ok(await h.evaluate(()=>window.afterFailure>1),"motion encoder never recovered");
         assert.ok(result.unique>24,process.env.STARTUP+" motion stalled");
         await click(g,"Disconnect");

@@ -37,11 +37,14 @@ const path = require("node:path");
     await page.evaluate(()=>document.querySelector("form").insertAdjacentHTML("afterend",
       '<button aria-label="Start voice mode" onclick="window.calls=(window.calls||0)+1">Voice</button>'));
     page.once("dialog",d=>d.accept());
-    await click(".call");
+    await page.evaluate(()=>window.remoqVoiceAction(true));
     assert.equal(await page.evaluate(()=>window.calls),1);
     await page.evaluate(()=>document.body.append(document.querySelector('[aria-label="Start voice mode"]').cloneNode(true)));
-    await click(".call");
+    await page.evaluate(()=>window.remoqVoiceAction(true));
     assert.equal(await page.evaluate(()=>window.calls),1);
+    await page.evaluate(()=>location.hash="other-chat");
+    assert.equal(await page.evaluate(()=>window.remoqVoiceAction(true)),false);
+    await page.evaluate(()=>history.replaceState(null,"",location.href.split("#")[0]));
     await click(".mic");
     await click(".mic");
     assert.equal(

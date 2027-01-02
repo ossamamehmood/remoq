@@ -6,7 +6,7 @@ Run Remoq.exe on Windows, Remoq.app on macOS or ./Remoq on Linux X11 from the ex
 2. Enter a display name and the host ID, choose Human or AI Agent, then click Connect. Requesting a recent device always needs new approval.
 3. Verify the caller separately. Both the displayed name and role are self-reported. Deny unexpected requests. For view only, leave input unchecked. To allow live input, check the permission box, accept and confirm the separate system prompt. This gives the guest the ability to operate applications as you, including irreversible actions. Close private windows and try a disposable account first.
 4. Guests click the video to focus it. Escape releases keyboard focus. Select Full screen to enlarge the session. The toolbar shows the guest and lets the host pause or disconnect. Ctrl+Shift+X stops sharing globally on Windows and Linux. Use Command+Shift+X on macOS. Always disconnect before leaving.
-5. Voice / text pauses sharing and opens a private draft. Windows offers local dictation if a compatible speech recognizer is installed. Use system dictation or type on other systems. Send message delivers the draft to the connected viewer. It does not submit to a provider chat or run any commands.
+5. Text opens a live draft. Pause first for privacy or local dictation. Windows offers local dictation if a compatible speech recognizer is installed. Use system dictation or type on other systems. Send message delivers the draft to the connected viewer. It does not submit to a provider chat or run any commands.
 
 ## Desktop updates
 

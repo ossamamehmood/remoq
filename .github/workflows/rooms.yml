@@ -51,6 +51,7 @@ jobs:
           FAIL_ENCODER=1 MEASURE_WS=1 STARTUP=strip ROUTE=none node tests/public.cjs
           PRIORITY_TEST=1 ROOM_RECOVERY=pause ROUTE=none node tests/public.cjs
           node tests/voice.cjs
+          node tests/voice-route.cjs
           ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
           STARTUP=editor ROUTE=none MEASURE_WS=check node tests/public.cjs
           FAIL_DECODER=1 STARTUP=scroll ROUTE=none node tests/public.cjs
@@ -89,6 +90,7 @@ jobs:
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
           MEASURE_WS=1 STARTUP=clip ROUTE=none node tests/public.cjs
+          MEASURE_WS=1 STARTUP=clip ROUTE=none FAIL_HINT=1 node tests/public.cjs
   continuity:
     if: contains(github.event.head_commit.message, '[soak-30]') || contains(github.event.head_commit.message, '[soak-hour]') || contains(github.event.head_commit.message, '[soak-20]')
     runs-on: ubuntu-latest

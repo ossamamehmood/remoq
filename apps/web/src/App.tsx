@@ -220,7 +220,7 @@ function Setup() {
       </p>
       <h3>03　Give instructions</h3>
       <p>
-        The floating Text button pauses sharing. Send a note to the viewer or use{" "}
+        Text keeps sharing live. Pause before opening private content. Send a note to the viewer or use{" "}
         <a href={repo + "/tree/main/apps/voice"}>Remoq Voice</a> on your chosen
         chat tab. Review the draft before sending. A cloud agent needs its own
         browser that can interact with live video. Provider support varies.

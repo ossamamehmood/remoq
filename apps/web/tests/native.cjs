@@ -172,6 +172,12 @@ let host, guest, editor;
     if(process.env.REMOQ_NOTEPAD_TEST==="1"){
       assert.ok(room && process.platform==="win32");
       const toolbar=a.windows().find(w=>w.url().endsWith("toolbar.html"));
+      await button(toolbar,"Text");
+      await h.getByPlaceholder("Type or use system dictation").fill("Live text check");
+      await button(h,"Send message");
+      await g.getByText("Live text check",{exact:true}).waitFor();
+      await g.getByText("Live · mouse and keyboard enabled").waitFor();
+      await toolbar.getByText("Pause",{exact:true}).waitFor();
       const start=Date.now();
       await button(toolbar,"Call");
       await g.getByRole("alert").filter({hasText:"Incoming call from host"}).waitFor({timeout:2000});
