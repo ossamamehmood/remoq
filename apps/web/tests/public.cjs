@@ -678,7 +678,18 @@ const assert = require("node:assert/strict");
         await g.getByText("Live · mouse and keyboard enabled").waitFor();
         assert.equal(await h.evaluate(()=>window.captures),1);
         assert.equal(await g.evaluate(()=>window.roomOpened),0);
-        console.log("Direct sender rebound with fresh video under original approval");
+        await click(h,"Pause");
+        await g.getByText("Host paused sharing.").waitFor();
+        assert.equal(await g.getByLabel("Remote keyboard").count(),0);
+        await h.evaluate(()=>window.changed=false);
+        await click(h,"Resume");
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        await g.waitForFunction(()=>{
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.drawImage(document.querySelector("video"),0,0);
+          return ctx.getImageData(10,10,1,1).data[1]>210;
+        });
+        console.log("Direct sender rebound with fresh video and pause under original approval");
         await click(g,"Disconnect");
         return;
       }

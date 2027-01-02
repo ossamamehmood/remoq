@@ -565,6 +565,7 @@ export class Session {
     this.switchingRoom=true;
     this.replacementTrack?.stop();
     this.replacementTrack=undefined;
+    this.repairSurface=undefined;
     clearTimeout(this.monitorTimer);
     clearTimeout(this.recoveryTimer);
     this.recoveryTimer=undefined;
@@ -1315,6 +1316,7 @@ export class Session {
   private forwarded = 0;
   private monitorTimer?: number;
   private replacementTrack?: MediaStreamTrack;
+  private repairSurface?:CanvasRenderingContext2D;
   private monitorVideo(pc: RTCPeerConnection) {
     const track = this.output;
     const sender = pc.getSenders().find(s => s.track === track);
@@ -1357,29 +1359,35 @@ export class Session {
         if(this.closed || this.pc!==pc || !this.state.recovering)return;
         if(!this.lostDirect())this.end("Video recovery timed out.");
       },15000);
-      // Reattach only the existing permission-filtered track. The native
-      // input bridge remains suspended until the viewer confirms fresh video.
-      // Clones share a source. Force the sender to drop its stale source
-      // binding before attaching a clone of the filtered track. Preserve
-      // the data channel and keep controls suspended through fresh-frame ACK.
+      // Cloning a stalled generator keeps the same underlying source.
+      // Use an independent canvas track fed only by the approved filter.
+      // The normal direct path never copies frames into this canvas.
       await sender.replaceTrack(null);
       if(this.closed || this.pc!==pc || track.readyState!=="live")return;
-      const replacement=track.clone();
+      const canvas=document.createElement("canvas");
+      const settings=track.getSettings();
+      canvas.width=settings.width||1;
+      canvas.height=settings.height||1;
+      const ctx=canvas.getContext("2d",{alpha:false});
+      if(!ctx)throw Error("No recovery surface");
+      const [replacement]=canvas.captureStream().getVideoTracks();
       replacement.enabled=!this.paused;
       replacement.contentHint=track.contentHint;
+      this.replacementTrack?.stop();
+      this.replacementTrack=replacement;
+      this.repairSurface=ctx;
       try{
         await sender.replaceTrack(replacement);
       }catch(error){
         replacement.stop();
+        if(this.repairSurface===ctx)this.repairSurface=undefined;
         throw error;
       }
       if (this.closed || this.pc !== pc || track.readyState !== "live"){
         replacement.stop();
+        if(this.repairSurface===ctx)this.repairSurface=undefined;
         return;
       }
-      replacement.enabled=!this.paused;
-      this.replacementTrack?.stop();
-      this.replacementTrack=replacement;
       if (this.paused && this.state.recovering) this.sync();
     };
     const tick = () => {
@@ -1420,6 +1428,14 @@ export class Session {
         if (this.paused) {
           frame.close();
           return;
+        }
+        const ctx=this.repairSurface;
+        if(ctx){
+          try{
+            if(ctx.canvas.width!==frame.displayWidth)ctx.canvas.width=frame.displayWidth;
+            if(ctx.canvas.height!==frame.displayHeight)ctx.canvas.height=frame.displayHeight;
+            ctx.drawImage(frame,0,0);
+          }catch(error){frame.close();throw error}
         }
         this.forwarded++;
         controller.enqueue(frame);
@@ -1914,6 +1930,17 @@ export class Session {
       this.pending = false;
     }
   }
+  private applyMediaPause(){
+    if (this.output) this.output.enabled = !this.paused;
+    if (this.replacementTrack) this.replacementTrack.enabled = !this.paused;
+    if(this.paused && this.repairSurface){
+      const ctx=this.repairSurface;
+      ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    }
+    this.state.stream
+      ?.getVideoTracks()
+      .forEach((t) => (t.enabled = !this.paused));
+  }
   pause(desired=!this.paused) {
     if (
       !this.host ||
@@ -1924,7 +1951,9 @@ export class Session {
     if (this.state.recovering) {
       if(!desired)return;
       this.paused = true;
+      this.applyMediaPause();
       window.remoq?.pause(true);
+      if(this.pc?.connectionState==="connected" && !this.relay)this.sync();
       this.update({message:"Paused · will stay paused after reconnection."});
       return;
     }
@@ -1946,11 +1975,7 @@ export class Session {
       this.action?.abort();
       clearTimeout(this.requestTimer);
     }
-    if (this.output) this.output.enabled = !this.paused;
-    if (this.replacementTrack) this.replacementTrack.enabled = !this.paused;
-    this.state.stream
-      ?.getVideoTracks()
-      .forEach((t) => (t.enabled = !this.paused));
+    this.applyMediaPause();
     this.update({
       status: this.paused ? "paused" : "live",
       request: undefined,
@@ -2003,6 +2028,7 @@ export class Session {
     this.resumeKey = this.resumeRoom = "";
     this.relay?.close(this.host ? this.state.status === "request" ? 4102 : 4100 : 4101);
     this.replacementTrack?.stop();
+    this.repairSurface=undefined;
     this.output?.stop();
     this.state.stream?.getTracks().forEach((t) => t.stop());
     this.channel?.close();
