@@ -1,8 +1,10 @@
 # Remoq
 
-[Project memory](PROJECT_MEMORY.md) · [Latest field report](docs/memory/2027-01-01-dot.md) · Run `python3 tools/memory.py` before development.
+[Project memory](PROJECT_MEMORY.md) · [Latest field report](docs/memory/2027-01-01-dot-1212.md) · Run `python3 tools/memory.py` before development.
 
-> [Remoq Direct 1.21.2](docs/RELEASE-1.21.2.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
+The 1.21.2 Dot session maintained approval through eight relay changes. Windowed playback averaged only 0.24 decoded FPS. See the [regression gates](docs/memory/REGRESSIONS.md) for the next build. For private troubleshooting, export session statistics explicitly. Desktop images are unnecessary for this report.
+
+> [Remoq Direct 1.21.3](docs/RELEASE-1.21.3.md) · Use matching clients on both sides. The optional [private directory](deploy/transport/DIRECT.md) is for operators running their own service.
 
 See the [input and relay test report](docs/HARDENING-1.20.md) for work after 1.20.0, measured limits and instructions for reproducing the tests. Use matching 1.21.2 clients for these changes.
 
@@ -41,14 +43,14 @@ Open **Connection stats** during a session to check video resolution, frame rate
 
 ## Get started
 
-[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.21.2.md) · [Voice setup](apps/voice/README.md)
+[All downloads and checksums](https://github.com/ossamamehmood/remoq/releases/latest) · [Release notes](docs/RELEASE-1.21.3.md) · [Voice setup](apps/voice/README.md)
 
 | Platform | Download | Start |
 | --- | --- | --- |
 | Windows x64 | [Setup](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Setup-x64.exe) · [Portable](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Windows-x64.zip) | Close the old app and run Setup. For the ZIP, extract everything and launch Remoq.exe. |
 | macOS | [Apple silicon](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-arm64.tar.gz) · [Intel](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-macOS-x64.tar.gz) | Open Remoq.app and check Screen Recording and Accessibility. |
 | Linux X11 | [x64 archive](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Linux-x64.tar.gz) | Extract and run `./Remoq`. Wayland is unsupported. |
-| Native agent guest | [Desktop packages](docs/RELEASE-1.21.2.md) | Requires permission to launch and operate the graphical desktop app and a working network route. Select AI Agent. |
+| Native agent guest | [Desktop packages](docs/RELEASE-1.21.3.md) | Requires permission to launch and operate the graphical desktop app and a working network route. Select AI Agent. |
 | Browser guest | [Connect](https://remoq.vercel.app/#connect) | Use an interactive Chrome or Edge browser. |
 | Voice | [Chrome and Edge extension](https://github.com/ossamamehmood/remoq/releases/latest/download/Remoq-Voice.zip) | Dictate a draft for the selected chat and confirm before sending. |
 
@@ -79,7 +81,7 @@ Follow the [desktop build instructions](apps/native/README.md). Use stable Rust 
 
 The film uses Remotion, Geist, synthesized English narration and an original score. In video, install dependencies with npm ci and run npm run render with Chromium, FFmpeg, Python 3, NumPy and piper-tts 1.9.2 available. Set PIPER_MODEL to the local path of the [en_US-lessac-medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) ONNX file with its .onnx.json beside it. Set CHROME if Chromium is installed elsewhere. Review Remotion's licensing terms before commercial production.
 
-See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.21.2.md) and the [security policy](SECURITY.md).
+See [native architecture](docs/sessions/NATIVE.md), [current release notes](docs/RELEASE-1.21.3.md) and the [security policy](SECURITY.md).
 
 ## Connect with a nine-digit ID
 

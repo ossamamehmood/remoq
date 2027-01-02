@@ -42,6 +42,17 @@ const assert = require("node:assert/strict");
   const httpOnly=mixed || process.env.HTTP_ONLY==="1";
   const requests=new Set();
   try {
+    if(process.env.NO_ICE_POOL)await g.addInitScript(()=>{
+      window.RTCPeerConnection=class extends RTCPeerConnection {
+        constructor(config){
+          if(config?.iceCandidatePoolSize) {
+            window.poolRejected=true;
+            throw new TypeError("Candidate pooling unsupported");
+          }
+          super(config);
+        }
+      };
+    });
     if (mode === "disabled")
       await g.addInitScript(() => {
         window.RTCPeerConnection = undefined;
@@ -76,6 +87,32 @@ const assert = require("node:assert/strict");
           return original.call(this, desc);
         };
       });
+    if(process.env.STARTUP==="clip"){
+      assert.ok(!process.env.ROOM_ORIGIN);
+      await h.addInitScript(()=>{
+        window.enc={inputs:0,keys:0,deltas:0,keyBytes:0,deltaBytes:0,oversize:0};
+        window.VideoEncoder=class extends VideoEncoder{
+          constructor(config){
+            super({...config,output:(chunk,metadata)=>{
+              const n=chunk.byteLength,key=chunk.type==="key";
+              window.enc[key?"keys":"deltas"]++;
+              window.enc[key?"keyBytes":"deltaBytes"]+=n;
+              if(n>41999)window.enc.oversize++;
+              config.output(chunk,metadata);
+            }});
+          }
+          encode(frame,opts){window.enc.inputs++;super.encode(frame,opts)}
+        };
+      });
+    }
+    if(process.env.FAIL_ENCODER)await h.addInitScript(()=>{
+      const encode=VideoEncoder.prototype.encode;
+      VideoEncoder.prototype.encode=function(...args){
+        if(!window.encoderFailed){window.encoderFailed=true;throw Error("transient encoder failure")}
+        window.afterFailure=(window.afterFailure||0)+1;
+        return encode.apply(this,args);
+      };
+    });
     if(process.env.FAIL_DECODER)await g.addInitScript(()=>{
       const decode=VideoDecoder.prototype.decode;
       VideoDecoder.prototype.decode=function(chunk){
@@ -195,7 +232,19 @@ const assert = require("node:assert/strict");
           window.captures++;
           if(window.testCapture)return window.testCapture();
           const c = document.createElement("canvas");
-          if(variant==="scroll")window.scrollFixture=c;
+          if(variant==="scroll"){
+            window.scrollFixture=c;
+            window.drawScroll=(ctx,scroll)=>{
+              ctx.fillStyle="#202330";
+              ctx.fillRect(30,30,740,400);
+              ctx.fillStyle="#fafafa";
+              ctx.font="16px monospace";
+              for(let i=0;i<15;i++) {
+                const line=i+Math.floor(scroll/26);
+                ctx.fillText("Line "+line+"  Budget approval and notes for the project "+(line%5),50,72+i*26-scroll%26);
+              }
+            };
+          }
           c.width = bench ? 1440 : hd ? 1920 : 800;
           c.height = bench ? 810 : portrait ? 1280 : hd ? 1080 : 450;
           const ctx = c.getContext("2d", {
@@ -210,7 +259,7 @@ const assert = require("node:assert/strict");
               return replace.call(this, track);
             };
           let texture;
-          if(variant==="pan" || variant==="strip"){
+          if(["pan","strip","clip"].includes(variant)){
             texture=document.createElement("canvas");
             texture.width=1024;texture.height=450;
             const t=texture.getContext("2d");
@@ -242,7 +291,7 @@ const assert = require("node:assert/strict");
                   ctx.fillRect(10+bit*20,4,20,18);
                 }
               }
-              if (hd && !window.still) {
+              if (hd && variant!=="clip" && !window.still) {
                 const x = Math.floor(performance.now() / 3) % c.width;
                 ctx.fillStyle = "#3a52ff";
                 ctx.fillRect(x, 100, 250, 900);
@@ -262,7 +311,11 @@ const assert = require("node:assert/strict");
               }
               ctx.fillStyle = "black";
               if(texture && !window.still){
-                if(variant==="strip"){
+                if(variant==="clip" || variant==="strip"){
+                  if(variant==="clip"){
+                    ctx.setTransform(2.4,0,0,2.4,0,0);
+                    ctx.drawImage(texture,window.draws*5%220,0,680,380,40,60,680,380);
+                  }else
                   ctx.drawImage(texture,window.draws%220,0,680,112,40,100,680,112);
                   ctx.fillStyle="#131313";
                   ctx.fillRect(40,100,320,18);
@@ -271,22 +324,18 @@ const assert = require("node:assert/strict");
                   for(let i=0;i<16;i++)if(id&(1<<i))ctx.fillRect(40+i*20,100,20,18);
                 }else ctx.drawImage(texture,window.draws%220,0,780,410,10,30,780,410);
               }else if (variant==="scroll") {
-                ctx.fillStyle="#202330";
-                ctx.fillRect(30,30,740,400);
-                ctx.fillStyle="#fafafa";
-                ctx.font="16px monospace";
-                const scroll=window.still?0:window.draws*3;
-                for(let i=0;i<15;i++) {
-                  const line=i+Math.floor(scroll/26);
-                  ctx.fillText("Line "+line+"  Budget approval and notes for the project "+(line%5),50,72+i*26-scroll%26);
-                }
+                window.drawScroll(ctx,window.still?0:window.draws*3);
               }
               else if (variant==="caret") ctx.fillRect(window.still?100:100+(window.draws%80)*4,80,2,20);
               else ctx.fillText(window.still ? "Stationary" : String(Date.now()), 100, 100);
+              if(window.still && window.activeCaret){
+                ctx.fillStyle=window.draws%2?"#fff":"#111";
+                ctx.fillRect(1800,1040,5,18);
+              }
             },
-            ["pan","strip"].includes(variant)?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
+            ["pan","strip","clip"].includes(variant)?16:["caret","scroll"].includes(variant) ? 8 : hd ? 33 : 70,
           );
-          const stream = (window.synthetic = c.captureStream(["pan","strip"].includes(variant)?60:["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
+          const stream = (window.synthetic = c.captureStream(["pan","strip","clip"].includes(variant)?60:["caret","scroll"].includes(variant) ? 120 : hd ? 30 : 13));
           const track = stream.getVideoTracks()[0];
           track.getSettings = () => (
             window.processed++,
@@ -303,7 +352,7 @@ const assert = require("node:assert/strict");
         variant: process.env.STARTUP, bench:!!process.env.PROFILE, watermark:!!process.env.FRAME_AGE,
         portrait: !!process.env.PORTRAIT,
         unavailable: !!process.env.NO_CAPTURE,
-        hd: !!process.env.SOAK_SECONDS || !!process.env.HD_DETAIL,
+        hd: process.env.STARTUP==="clip" || !!process.env.SOAK_SECONDS || !!process.env.HD_DETAIL,
         browserOnly: !!process.env.BROWSER_HOST,
         mirror: process.env.MIRROR,
       },
@@ -410,7 +459,7 @@ const assert = require("node:assert/strict");
         console.log("Direct voice consent, pause teardown, chat, preview, device and forget passed");
         return;
       }
-      if(process.env.STARTUP==="strip"){
+      if(["clip","strip"].includes(process.env.STARTUP)){
         await g.waitForTimeout(2500);
         wsBytes=0;
         const result=await g.evaluate(async()=>{
@@ -432,8 +481,10 @@ const assert = require("node:assert/strict");
           v.cancelVideoFrameCallback(callback);
           return {unique:ids.size,frames,ms:performance.now()-start,width:v.videoWidth,height:v.videoHeight};
         });
-        console.log("strip",JSON.stringify({...result,bytes:wsBytes}));
-        assert.ok(result.unique>24,"moving strip stalled");
+        console.log(process.env.STARTUP,JSON.stringify({...result,bytes:wsBytes}));
+        if(process.env.STARTUP==="clip")console.log("encoder",JSON.stringify(await h.evaluate(()=>window.enc)));
+        if(process.env.FAIL_ENCODER)assert.ok(await h.evaluate(()=>window.afterFailure>1),"motion encoder never recovered");
+        assert.ok(result.unique>24,process.env.STARTUP+" motion stalled");
         await click(g,"Disconnect");
         return;
       }
@@ -442,29 +493,48 @@ const assert = require("node:assert/strict");
         const video=g.locator("video");
         await g.waitForFunction(()=>document.querySelector("video")?.videoWidth>0);
         console.log("Motion preview",await video.evaluate(v=>[v.videoWidth,v.videoHeight]));
-        await h.evaluate(()=>window.still=true);
+        // Compare against the synthetic text strokes only. Time to the new
+        // pixel dimensions can be much shorter than time to readable text.
+        const reference=await h.evaluate(()=>{
+          const fixture=document.createElement("canvas");
+          fixture.width=1920;fixture.height=1080;
+          const ctx=fixture.getContext("2d");
+          window.drawScroll(ctx,0);
+          const pixels=ctx.getImageData(45,52,650,360).data;
+          const bright=[];
+          for(let i=0;i<pixels.length;i+=4)if(pixels[i]>215)bright.push([i,pixels[i]]);
+          return bright;
+        });
+        assert.ok(reference.length>1000,"synthetic text absent");
+        // Transfer the reference before timing so automation overhead is
+        // excluded equally for both the released and candidate viewers.
+        await g.evaluate(data=>{window.textReference=data},reference);
+        const began=Date.now();
+        await h.evaluate(active=>{window.activeCaret=active;window.still=true},!!process.env.ACTIVE_CARET);
         await g.waitForFunction(()=>document.querySelector("video")?.videoWidth===1920);
+        console.log("Native grid after motion ms",Date.now()-began);
+        const error=await g.evaluate(async ()=>{
+          const reference=window.textReference;
+          const v=document.querySelector("video");
+          const ctx=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+          ctx.canvas.width=650;ctx.canvas.height=360;
+          const start=performance.now();
+          for(;;){
+            ctx.drawImage(v,45,52,650,360,0,0,650,360);
+            const pixels=ctx.getImageData(0,0,650,360).data;
+            const error=reference.reduce((sum,[i,value])=>sum+Math.abs(pixels[i]-value),0)/reference.length;
+            if(error<30 || performance.now()-start>6000)return error;
+            await new Promise(r=>setTimeout(r,60));
+          }
+        });
+        const elapsed=Date.now()-began;
+        console.log("1080p text error",error,"after ms",elapsed);
+        assert.ok(error<30);
+        if(process.env.TEXT_GATE)assert.ok(elapsed<=3000,"text refresh exceeded 3s");
         await g.locator(".display-scale").filter({hasText:"1920×1080"}).waitFor();
         await g.getByLabel("Display scale").selectOption("actual");
         assert.equal(await video.evaluate(v=>v.getBoundingClientRect().width),1920);
         await g.getByLabel("Display scale").selectOption("fit");
-        await g.waitForTimeout(4500);
-        const error=await g.evaluate(async reference=>{
-          const v=document.querySelector("video");
-          const c=document.createElement("canvas");
-          c.width=1920;c.height=1080;
-          const ctx=c.getContext("2d");
-          ctx.drawImage(v,0,0);
-          const pixels=ctx.getImageData(45,52,650,360).data;
-          return reference.reduce((sum,[i,value])=>sum+Math.abs(pixels[i]-value),0)/reference.length;
-        },await h.evaluate(()=>{
-          const pixels=window.scrollFixture.getContext("2d").getImageData(45,52,650,360).data;
-          const bright=[];
-          for(let i=0;i<pixels.length;i+=4)if(pixels[i]>215)bright.push([i,pixels[i]]);
-          return bright;
-        }));
-        console.log("1080p still text error",error);
-        assert.ok(error<30);
         await click(h,"Pause");
         await g.getByText("Host paused sharing.").waitFor();
         await click(h,"Resume");
@@ -484,9 +554,12 @@ const assert = require("node:assert/strict");
         await click(g,"Connection stats");
         await g.getByText(/^Host build /).waitFor();
         await g.locator(".session-stats span").filter({hasText:/encrypted|kbps/i}).first().waitFor();
+        await g.locator(".session-stats span").filter({hasText:/encoder restarts this transport/}).first().waitFor();
         await click(g,"Export stats");
         const report=await g.getByLabel("Session stats report").inputValue();
         assert.ok(report.split("\n").every(line=>JSON.parse(line).build.includes("Remoq")));
+        assert.match(report,/encoder restarts this transport/);
+        if(mode==="none")assert.match(report,/no local candidates/);
         await click(g,"Close report");
         await click(g,"Connection stats");
         await h.evaluate(()=>{window.hostAction("pause");window.hostAction("pause")});
@@ -541,11 +614,14 @@ const assert = require("node:assert/strict");
         await click(h,"Send message");
         await g.getByText("test task",{exact:true}).waitFor();
         await g.getByLabel("Remote keyboard").waitFor();
-        await click(g,"Save preview");
-        await g.getByText(/Preview saved on this device/).waitFor();
+        assert.equal(await g.getByRole("button",{name:"Save preview"}).count(),0);
         await click(g,"Disconnect");
-        await checkHistory();
-        console.log("Mouse priority, manual pause, agent messaging, preview and forget passed");
+        await g.getByRole("button",{name:"Reconnect "+host}).waitFor();
+        assert.equal(await g.locator(".device-art img").count(),0);
+        await g.locator(".device-list summary").click();
+        await click(g,"Forget");
+        assert.equal(await g.locator(".device-frame").count(),0);
+        console.log("Mouse priority, pause, agent messaging and screenshot-free history passed");
         return;
       }
       if(benchDir){
@@ -571,6 +647,52 @@ const assert = require("node:assert/strict");
         assert.equal(await g.evaluate(()=>window.roomOpened),0);
         assert.ok(await g.evaluate(()=>window.liveChannel?.readyState==="open"));
       } else assert.equal(relays, 0);
+      if(process.env.NO_ICE_POOL)assert.ok(await g.evaluate(()=>window.poolRejected));
+      if(process.env.SENDER_STALL){
+        // Detach only the synthetic track. Simulate frozen RTP counters
+        // until the app explicitly unbinds the stalled sender.
+        await h.evaluate(()=>{
+          const proto=RTCRtpSender.prototype;
+          const read=proto.getStats,replace=proto.replaceTrack;
+          proto.replaceTrack=function(track){
+            if(!track)window.detached=true;
+            return replace.call(this,track);
+          };
+          proto.getStats=async function(){
+            if(window.detached || this.track?.kind==="audio")return read.call(this);
+            if(!window.frozen){
+              window.frozen=true;
+              await replace.call(this,null);
+              window.changed=true;
+            }
+            return [{type:"media-source",kind:"video",frames:1},
+              {type:"outbound-rtp",kind:"video",framesEncoded:1}];
+          };
+        });
+        await h.waitForFunction(()=>window.detached && window.resets>0,null,{timeout:12000});
+        await g.waitForFunction(()=>{
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.drawImage(document.querySelector("video"),0,0);
+          return ctx.getImageData(10,10,1,1).data[1]<130;
+        });
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        assert.equal(await h.evaluate(()=>window.captures),1);
+        assert.equal(await g.evaluate(()=>window.roomOpened),0);
+        await click(h,"Pause");
+        await g.getByText("Host paused sharing.").waitFor();
+        assert.equal(await g.getByLabel("Remote keyboard").count(),0);
+        await h.evaluate(()=>window.changed=false);
+        await click(h,"Resume");
+        await g.getByText("Live · mouse and keyboard enabled").waitFor();
+        await g.waitForFunction(()=>{
+          const ctx=document.createElement("canvas").getContext("2d");
+          ctx.drawImage(document.querySelector("video"),0,0);
+          return ctx.getImageData(10,10,1,1).data[1]>210;
+        });
+        console.log("Direct sender rebound with fresh video and pause under original approval");
+        await click(g,"Disconnect");
+        return;
+      }
       if (process.env.MEASURE_WS==="check") {
         await click(g,"Connection stats");
         await g.getByText(/Low data · unchanged images skipped/).waitFor();

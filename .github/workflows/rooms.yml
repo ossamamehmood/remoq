@@ -48,20 +48,49 @@ jobs:
           xvfb-run -a python3 tests/input-readback.py ../../target/debug/remoq-input
           xvfb-run -a python3 tests/mouse-priority.py ../../target/debug/remoq-input
           MEASURE_WS=1 STARTUP=strip ROUTE=none node tests/public.cjs
+          FAIL_ENCODER=1 MEASURE_WS=1 STARTUP=strip ROUTE=none node tests/public.cjs
           PRIORITY_TEST=1 ROOM_RECOVERY=pause ROUTE=none node tests/public.cjs
           node tests/voice.cjs
           ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
           STARTUP=editor ROUTE=none MEASURE_WS=check node tests/public.cjs
           FAIL_DECODER=1 STARTUP=scroll ROUTE=none node tests/public.cjs
           ROOM_RECOVERY=direct ROUTE=direct node tests/public.cjs
+          SENDER_STALL=1 ROOM_RECOVERY=direct ROUTE=direct node tests/public.cjs
+          NO_ICE_POOL=1 ROOM_RECOVERY=direct ROUTE=direct node tests/public.cjs
           VOICE_TEST=1 ROOM_RECOVERY=direct ROUTE=direct node tests/public.cjs
           CHECK_MOTION=1 ROOM_RECOVERY=offline STARTUP=scroll ROUTE=none MEASURE_WS=check node tests/public.cjs
+          TEXT_GATE=1 ACTIVE_CARET=1 HD_DETAIL=1 STARTUP=scroll ROUTE=none node tests/public.cjs
           HD_DETAIL=1 STARTUP=scroll ROUTE=none node tests/public.cjs
           ROOM_RECOVERY=drop STARTUP=caret ROUTE=none MEASURE_WS=check node tests/public.cjs
           ROUTE=none MEASURE_WS=check node tests/public.cjs
           xvfb-run -a -s "-screen 0 1280x900x24" node tests/native.cjs
+  constrained-motion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      VITE_REMOQ_TEST_PEER: '1'
+      VITE_REMOQ_ROOM_TEST: '1'
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm ci
+          npm run build
+          REMOQ_TEST=1 node tests/limited-room.mjs &
+          node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 >/dev/null &
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
+          sleep 2
+          MEASURE_WS=1 STARTUP=clip ROUTE=none node tests/public.cjs
   continuity:
-    if: contains(github.event.head_commit.message, '[soak-hour]') || contains(github.event.head_commit.message, '[soak-20]')
+    if: contains(github.event.head_commit.message, '[soak-30]') || contains(github.event.head_commit.message, '[soak-hour]') || contains(github.event.head_commit.message, '[soak-20]')
     runs-on: ubuntu-latest
     timeout-minutes: 80
     defaults:
@@ -85,7 +114,7 @@ jobs:
           node_modules/.bin/peerjs --host 127.0.0.1 --port 9012 &
           node_modules/.bin/vite preview --host 127.0.0.1 --port 5194 &
           sleep 2
-          SOAK_MINUTES=${{ contains(github.event.head_commit.message, '[soak-hour]') && '60' || '20' }} ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
+          SOAK_MINUTES=${{ contains(github.event.head_commit.message, '[soak-hour]') && '60' || contains(github.event.head_commit.message, '[soak-30]') && '32' || '20' }} ROOM_RECOVERY=integrity STARTUP=editor ROUTE=none node tests/public.cjs
   direct-benchmark:
     if: contains(github.event.head_commit.message, '[direct-bench]')
     runs-on: ubuntu-latest

@@ -29,13 +29,26 @@ export class MotionEncoder {
   private skippedSince=0;
   skipped=false;
 
+  oversize=0;
+  restarts=0;
+  private recover(){
+    if(this.disabled)return;
+    const old=this.encoder;
+    this.encoder=undefined;
+    this.key=true;
+    this.skippedSince=0;
+    this.restarts++;
+    this.retryAt=performance.now()+250*2**Math.min(this.misses++,5);
+    this.complete?.();
+    if(old && old.state!=="closed")old.close();
+  }
   reset() { this.key = true; }
   close() {
     this.disabled = true;
     if (this.encoder && this.encoder.state !== "closed") this.encoder.close();
     this.complete?.();
   }
-  async encode(canvas:OffscreenCanvas, bitrate=160000, vp9=false) {
+  async encode(canvas:OffscreenCanvas, bitrate=160000, vp9=false, dense=true) {
     this.skipped=false;
     if (this.disabled || performance.now()<this.retryAt) return;
     const {width,height}=canvas;
@@ -47,31 +60,27 @@ export class MotionEncoder {
         this.height=height;
         this.key=true;
         const encoder=this.encoder=new VideoEncoder({
-          error:()=>{if(this.encoder===encoder)this.close()},
+          error:()=>{if(this.encoder===encoder)this.recover()},
           output:chunk=>{
             if(this.encoder!==encoder)return;
-            if (chunk.byteLength>41999) return this.complete?.();
+            if (chunk.byteLength>41999){this.oversize++;return this.complete?.()}
             const data=new Uint8Array(chunk.byteLength+1);
             data[0]=chunk.type==="key"?2:3;
             chunk.copyTo(data.subarray(1));
             this.complete?.(data);
           },
         });
+        // Select detail coding for a dense scene. Leave narrow bands at
+        // the platform default and never reconfigure just for a hint.
         this.encoder.configure({codec:vp9?vp9Codec:"vp8",width,height,latencyMode:"realtime",
-          bitrateMode:"variable",bitrate});
+          bitrateMode:"variable",...(dense?{contentHint:"detail"}:{}),bitrate});
       }
       const frame=new VideoFrame(canvas,{timestamp:Math.round(performance.now()*1000)});
       try {
         const result=await new Promise<Uint8Array<ArrayBuffer>|undefined>((resolve,reject)=>{
           // An encoder may drop a frame without firing an output callback.
           // Retire that encoder rather than applying delayed output to a later frame.
-          const timer=setTimeout(()=>{
-            const old=this.encoder;
-            this.encoder=undefined;
-            this.retryAt=performance.now()+Math.min(12000,500*2**this.misses++);
-            this.complete?.();
-            if(old && old.state!=="closed")old.close();
-          },this.key ? 1800 : 450);
+          const timer=setTimeout(()=>this.recover(),this.key ? 1800 : 450);
           this.complete=data=>{
             clearTimeout(timer);
             this.complete=undefined;
@@ -93,7 +102,7 @@ export class MotionEncoder {
                 pending();
               }
             },()=>{
-              if(this.complete===pending)this.close();
+              if(this.complete===pending)this.recover();
             });
           }
           catch(e) {clearTimeout(timer); reject(e);}
@@ -105,7 +114,7 @@ export class MotionEncoder {
         }
         return result;
       } finally { frame.close(); }
-    } catch { this.close(); }
+    } catch { this.recover(); }
   }
 }
 

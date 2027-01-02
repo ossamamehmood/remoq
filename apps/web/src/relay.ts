@@ -127,6 +127,17 @@ export class Relay {
   private skipped = 0;
   private lastSubmit=0;
   private readCount=0;
+  private clean=0;
+  private sourceWidth=0;
+  private sourceHeight=0;
+  private captureWait=0;
+  private maxSubmitGap=0;
+  private submitted=0;
+  private patchesSent=0;
+  private keysSent=0;
+  private oldestQueueMs=0;
+  private queuedAt=new WeakMap<Uint8Array,number>();
+  private remotePipeline?:{at:number;counts:number[]};
   private imageWait=0;
   private drainWait=0;
 
@@ -147,21 +158,54 @@ export class Relay {
     if(this.frames)values.push((this.processingMs/this.frames).toFixed(1)+(this.host?" ms average encode":" ms average decode and submit"));
     if(this.imageFallback) values.push("Motion decoder unavailable · still-image updates");
     if(this.motionFrames) values.push(this.motionFrames+(this.vp9?" VP9":" VP8")+" motion frames");
-    this.motionFrames=0;
-    this.processingMs=0;
+
     if(this.host){
       values.push((this.readCount/Math.max(.001,seconds)).toFixed(1)+" fps read from capture",
         Math.round(this.imageWait)+" ms image pacing wait",Math.round(this.drainWait)+" ms viewer backpressure");
-      this.imageWait=this.drainWait=this.readCount=0;
+
     } else {
       values.push(this.skipped + " superseded frames", (this.changes.length+Number(!!this.pendingImage))+" queued updates");
       if(this.lastSubmit)values.push(Math.round(now-this.lastSubmit)+" ms since last submitted frame");
     }
+    if(!this.host){
+      values.push(Math.round(this.oldestQueueMs)+" ms max receiver queue wait",
+        this.submitted+" frames submitted",Math.round(this.maxSubmitGap)+" ms longest submission gap incl idle");
+      this.submitted=this.maxSubmitGap=0;
+      this.oldestQueueMs=0;
+      const sample=this.remotePipeline;
+      if(sample && now-sample.at<5000){
+        const [ms,read,clean,encoded,motion,keys,patches,pace,drain,processing,retries,sourceW,sourceH,wait,oversize]=sample.counts;
+        values.push(read+" capture reads in "+ms+" ms",clean+" unchanged reads",
+          encoded+" encoded / "+motion+" motion / "+keys+" keys / "+patches+" patches",
+          pace+" ms sender pacing",drain+" ms sender backpressure",
+          processing+" ms sender processing total",retries+" encoder restarts this transport",
+          sourceW+" × "+sourceH+" source pixels",wait+" ms waiting on source",
+          oversize+" oversized codec packets this transport");
+        this.remotePipeline=undefined;
+      }
+    }
+    if(this.host && this.roomSocket && this.readyState==="open"){
+      // Send numeric diagnostics only, inside the existing approved link.
+      this.send(JSON.stringify({kind:"pipeline",counts:[Math.round(seconds*1000),
+        this.readCount,this.clean,this.frames,this.motionFrames,this.keysSent,this.patchesSent,
+        Math.round(this.imageWait),Math.round(this.drainWait),Math.round(this.processingMs),
+        this.motionEncoder.restarts,this.sourceWidth,this.sourceHeight,
+        Math.round(this.captureWait),this.motionEncoder.oversize]}));
+      this.captureWait=0;
+      this.clean=this.patchesSent=this.keysSent=0;
+    }
+    this.motionFrames=this.processingMs=0;
+    this.imageWait=this.drainWait=this.readCount=0;
     if (this.host && this.decodeDelay !== undefined) values.push(this.decodeDelay + " ms viewer feedback");
     if (!this.host && this.dimensions) values.push(this.dimensions);
     this.frames = this.traffic = this.skipped = 0;
     this.sample = now;
     return values;
+  }
+  pipeline(counts:unknown){
+    if(!this.host && Array.isArray(counts) && counts.length===15 &&
+        counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=86400000))
+      this.remotePipeline={at:performance.now(),counts};
   }
   get bufferedAmount() { return this.pending + (this.socket?.bufferedAmount ?? 0); }
   constructor(
@@ -276,6 +320,7 @@ export class Relay {
     }
     if (plain[0] !== 1 || this.host || !this.stream) throw Error();
     if(this.retired)return;
+    this.queuedAt.set(plain,performance.now());
     if(this.waitingForImage){
       this.skipped++;
       this.enqueue(Uint8Array.of(1,1),4);
@@ -322,6 +367,7 @@ export class Relay {
       const count = this.ackCount;
       this.ackCount = this.pendingImage ? 1 : 0;
       const started=performance.now();
+      this.oldestQueueMs=Math.max(this.oldestQueueMs,started-(this.queuedAt.get(plain)??started));
       const resize=this.detail && this.compactUpdates && plain[1]===4;
       const region = this.patches && (plain[1] === 0 || resize);
       if (region && (!this.hasBase || plain.length < 8)) throw Error("Missing base");
@@ -409,7 +455,12 @@ export class Relay {
           this.canvas.getContext("2d")!.drawImage(bitmap,0,0);
         }
         if(this.socket?.readyState!==WebSocket.OPEN)return;
-        if(!omit)this.lastSubmit=performance.now();
+        if(!omit){
+          const now=performance.now();
+          if(this.lastSubmit)this.maxSubmitGap=Math.max(this.maxSubmitGap,now-this.lastSubmit);
+          this.submitted++;
+          this.lastSubmit=now;
+        }
         clearTimeout(this.refreshDeadline);
         this.processingMs+=performance.now()-started;
         this.frames++;
@@ -552,7 +603,9 @@ export class Relay {
       if (this.readyState !== "open") return;
       this.drainWait+=performance.now()-draining;
       const generation = epoch();
+      const readStarted=performance.now();
       const {done, value: frame} = await reader.read();
+      this.captureWait+=performance.now()-readStarted;
       if (done) return this.fail("Relay video ended.");
       try {
         if (!permitted() || generation !== epoch()) { this.motionEncoder.reset(); base = previous = undefined; continue; }
@@ -566,6 +619,8 @@ export class Relay {
           this.send('{"kind":"image-reset"}');
         }
         const now = performance.now();
+        this.sourceWidth=frame.displayWidth;
+        this.sourceHeight=frame.displayHeight;
         this.readCount++;
         const still = now - this.lastVideo > 350;
         this.lastVideo = now;
@@ -613,10 +668,20 @@ export class Relay {
             pixels = new Uint32Array(context.getImageData(0,0,width,height).data.buffer);
             if (base && baseWidth === width && pixels.length === base.length) {
               region = damage(base,pixels,width);
+              const full=Math.min(1,(this.detail?1920:1440)/Math.max(frame.displayWidth,frame.displayHeight),
+                Math.sqrt(2073600/(frame.displayWidth*frame.displayHeight)));
+              // A blinking caret or small animated status should not keep
+              // the entire document at the previous video's reduced size.
+              const tiny=region && region.w*region.h<=width*height/256;
+              if(!region || tiny)unchangedSince ||= now;
+              else unchangedSince=0;
+              if(tiny && light && this.detail && !detailScale && scale<full && now-unchangedSince>=300){
+                refined=restoring=true;
+                scale=full;
+                continue;
+              }
               if (!region) {
-                unchangedSince ||= now;
-                const full=Math.min(1,(this.detail?1920:1440)/Math.max(frame.displayWidth,frame.displayHeight),
-                  Math.sqrt(2073600/(frame.displayWidth*frame.displayHeight)));
+                this.clean++;
                 if(light && !refined && scale<full && now-unchangedSince>=300){
                   refined=true;
                   restoring=this.detail;
@@ -636,9 +701,12 @@ export class Relay {
                       this.motionEncoder.reset();
                       break;
                     }
+                    restoring=this.detail;
                   }
-                  this.pacing.record(now,0);
-                  continue capture;
+                  if(!restoring){
+                    this.pacing.record(now,0);
+                    continue capture;
+                  }
                 }
               }else{
                 // A large scene change returns to motion coding immediately.
@@ -648,27 +716,32 @@ export class Relay {
                   unchangedSince=0;
                   continue;
                 }
-                unchangedSince=0;
                 refined=false;
-                if (this.compactUpdates) {
-                  paint = fills(base,pixels,width,region);
-                  if (paint) break;
+                if(tiny && nextRow>=0 && region.y>=nextRow) {
+                  // All modified rows are still scheduled for a fresh strip.
+                  restoring=true;
+                  region=undefined;
+                }else{
+                  if (this.compactUpdates) {
+                    paint = fills(base,pixels,width,region);
+                    if (paint) break;
+                  }
+                  const {x,y,w,h} = region;
+                  // Large moving areas benefit from inter-frame prediction. Tiny
+                  // edits still use exact fills or sharp cropped images.
+                  if (this.motion && (w*h > width*height*0.25 ||
+                      (!detailScale && now<costlyUntil && w*h>width*height/32))) {
+                    paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9,w*h>width*height/4);
+                    if (paint) { this.motionFrames++; break; }
+                    if (this.motionEncoder.skipped) continue capture;
+                  }
+                  if (w*h < width*height*0.75) {
+                    if (crop.width!==w) crop.width=w;
+                    if (crop.height!==h) crop.height=h;
+                    crop.getContext("2d")!.drawImage(canvas,x,y,w,h,0,0,w,h);
+                    source=crop;
+                  } else region=undefined;
                 }
-                const {x,y,w,h} = region;
-                // Large moving areas benefit from inter-frame prediction. Tiny
-                // edits still use exact fills or sharp cropped images.
-                if (this.motion && (w*h > width*height*0.25 ||
-                    (!detailScale && now<costlyUntil && w*h>width*height/32))) {
-                  paint=await this.motionEncoder.encode(canvas, light ? this.pacing.motionBitrate : undefined,this.vp9);
-                  if (paint) { this.motionFrames++; break; }
-                  if (this.motionEncoder.skipped) continue capture;
-                }
-                if (w*h < width*height*0.75) {
-                  if (crop.width!==w) crop.width=w;
-                  if (crop.height!==h) crop.height=h;
-                  crop.getContext("2d")!.drawImage(canvas,x,y,w,h,0,0,w,h);
-                  source=crop;
-                } else region=undefined;
               }
             }
           }
@@ -708,7 +781,7 @@ export class Relay {
               region.w*region.h<=width*height/4 && blob.size>this.pacing.motionBitrate/64){
             costlyUntil=now+2000;
             if(!detailScale){
-              paint=await this.motionEncoder.encode(canvas,this.pacing.motionBitrate,this.vp9);
+              paint=await this.motionEncoder.encode(canvas,this.pacing.motionBitrate,this.vp9,false);
               if(paint){this.motionFrames++;break}
               if(this.motionEncoder.skipped)continue capture;
             }
@@ -771,13 +844,19 @@ export class Relay {
         if (same) continue;
         if (permitted() && generation === epoch() && this.readyState === "open") {
           if(paint && (paint[0]===2 || paint[0]===3))motionDirty=true;
-          else if(!paint && !region)motionDirty=false;
+          else if(motionDirty){
+            // A still/patch is outside the codec reference chain.
+            this.motionEncoder.reset();
+            if(!paint && !region)motionDirty=false;
+          }
           base = pixels;
           baseWidth = canvas.width;
           previous = data;
           if (this.adaptive) this.outstanding.push(performance.now());
           this.processingMs+=performance.now()-now;
           this.frames++;
+          if(this.patches && (data[0]===0 || data[0]===1 || data[0]===4))this.patchesSent++;
+          if(this.motion && data[0]===2)this.keysSent++;
           this.traffic += data.length;
           this.enqueue(data,1);
         } else { this.motionEncoder.reset(); base = previous = undefined; }

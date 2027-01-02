@@ -144,7 +144,7 @@ jobs:
           $installer = Resolve-Path apps/native/dist/Remoq-Setup-x64.exe
           $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Install failed" }
-          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.21.2\Remoq.exe" -PassThru
+          $p = Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.21.3\Remoq.exe" -PassThru
           try {
             Start-Sleep -Seconds 8
             $p.Refresh()
@@ -157,14 +157,14 @@ jobs:
           if ($update.ExitCode -ne 0) { throw "Silent update failed" }
           Start-Sleep -Seconds 8
           $restarted = Get-Process -Name Remoq -ErrorAction SilentlyContinue | Where-Object {
-            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.21.2\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
+            $_.Path -eq "$env:LOCALAPPDATA\Programs\Remoq Direct\Desktop-1.21.3\Remoq.exe" -and $_.MainWindowTitle -match 'Remoq'
           }
           if (-not $restarted) { throw "Update did not restart Remoq" }
           $restarted | ForEach-Object { $null = $_.CloseMainWindow() }
 
   draft:
     needs: install-check
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[draft-direct-1.21.2]')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[draft-direct-1.21.3]')
     permissions:
       contents: write
       actions: read
@@ -183,7 +183,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module -e 'import {releaseCompatibility} from "./apps/web/transport/origin.mjs"; if(releaseCompatibility !== "") throw Error("Direct-only release requires an empty relay origin")'
-          test "$(node -p "require('./apps/native/package.json').version")" = 1.21.2
+          test "$(node -p "require('./apps/native/package.json').version")" = 1.21.3
           git archive --format=zip -o artifacts/Remoq-Direct-Source.zip HEAD
           unzip -tq artifacts/Remoq-Direct-Source.zip
           # The CLI helper is bundled with the app, not a standalone desktop.
@@ -198,7 +198,7 @@ jobs:
           def check(paths,read):
               names=[n for n in paths if n.endswith('/app/package.json')]
               assert len(names)==1, names
-              assert json.loads(read(names[0]))['version']=='1.21.2'
+              assert json.loads(read(names[0]))['version']=='1.21.3'
               panel=read(names[0].replace('package.json','panel.html'))
               assert b'Create five-minute invitation' not in panel
               assert b'wss://remoq.vercel.app/api/attended' in panel and b'Remote keyboard' in panel
@@ -210,4 +210,4 @@ jobs:
                   check(t.getnames(),lambda n:t.extractfile(n).read())
           PYTHON
           sha256sum remoq.exe Remoq-*.exe *.zip *.tar.gz > SHA256SUMS.txt
-          gh release create v1.21.2 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.21.2 — Relay motion, pause synchronization and Windows typing" --notes-file ../docs/RELEASE-1.21.2.md remoq.exe Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt
+          gh release create v1.21.3 --target "$GITHUB_SHA" --draft --latest=false --title "Remoq Direct 1.21.3 — Sharper text, motion recovery and Windows input" --notes-file ../docs/RELEASE-1.21.3.md remoq.exe Remoq-*.exe *.zip *.tar.gz SHA256SUMS.txt

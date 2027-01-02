@@ -1,5 +1,6 @@
 """Only read a disposable Notepad instance created on a GitHub-hosted Windows runner."""
 import ctypes as c
+import hashlib
 import json
 import os
 import subprocess
@@ -50,6 +51,9 @@ def check(sample):
         time.sleep(.05)
     time.sleep(.35)
     actual = read()
+    # Hash only disposable synthetic fixtures. Never emit editor contents.
+    checksum = hashlib.sha256(actual.encode("utf-8")).hexdigest()
+    print("Notepad digest matches",checksum == hashlib.sha256(sample.encode("utf-8")).hexdigest())
     print("Notepad expected",len(sample),"read",len(actual),"exact",actual==sample,
           "ms including settle",round(1000*(time.monotonic()-started)),flush=True)
     if actual!=sample:
@@ -86,7 +90,12 @@ try:
     for _ in range(3):
         check((fixture*10)[:638])
     check(("v1.20.0 encrypted — repeated words and punctuation! 1234567890 "*20)[:638])
-    check((fixture*60)[:5000])
+    for size in (255, 638, 2000, 5000):
+        expected=(fixture*60)[:size]
+        check(expected)
+        time.sleep(1)
+        assert read()==expected, "late destination write"
+
     def chunk(offset, text, expected):
         active()
         adapter.stdin.write(json.dumps(dict(op="text",text=text,offset=offset,receipt=11))+"\n")

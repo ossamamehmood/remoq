@@ -288,6 +288,44 @@ fn printable(
             }
         }
     }
+    // Browser games commonly handle KeyboardEvent.code rather than text.
+    // Keep digit taps physical even when Delivery batched several ordinary
+    // keys. Bulk Remote keyboard never takes this branch.
+    #[cfg(windows)]
+    if text.bytes().all(|c| c.is_ascii_digit()) && !text.is_empty() {
+        use windows_sys::Win32::UI::{
+            Input::KeyboardAndMouse::{GetKeyboardLayout, VkKeyScanExW},
+            WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+        };
+        let hwnd = unsafe { GetForegroundWindow() };
+        let thread = unsafe { GetWindowThreadProcessId(hwnd, std::ptr::null_mut()) };
+        let layout = unsafe { GetKeyboardLayout(thread) };
+        if thread != 0
+            && text
+                .bytes()
+                .all(|b| unsafe { VkKeyScanExW(b as u16, layout) } == b as i16)
+        {
+            let digits = [
+                Key::Num0,
+                Key::Num1,
+                Key::Num2,
+                Key::Num3,
+                Key::Num4,
+                Key::Num5,
+                Key::Num6,
+                Key::Num7,
+                Key::Num8,
+                Key::Num9,
+            ];
+            for b in text.bytes() {
+                if unsafe { GetForegroundWindow() } != hwnd {
+                    return Err("digit destination changed".into());
+                }
+                e.key(digits[(b - b'0') as usize], Direction::Click)?;
+            }
+            return Ok(true);
+        }
+    }
     #[cfg(not(windows))]
     let _ = event;
     insert(e, text)?;
