@@ -26,11 +26,19 @@ export class MotionEncoder {
   private disabled = false;
   private retryAt=0;
   private misses=0;
+  // Keep the negotiated codec and wire format. Some platform encoders
+  // accept the capability probe but reject a screen-content configuration.
+  private plain=false;
+  private software=false;
+  private hint:"detail"|"text"|undefined;
   private skippedSince=0;
   skipped=false;
 
   oversize=0;
   restarts=0;
+  timeouts=0;
+  rejected=0;
+  dropped=0;
   private recover(){
     if(this.disabled)return;
     const old=this.encoder;
@@ -38,7 +46,11 @@ export class MotionEncoder {
     this.key=true;
     this.skippedSince=0;
     this.restarts++;
-    this.retryAt=performance.now()+250*2**Math.min(this.misses++,5);
+    // Try a different configuration immediately, then back off repeated
+    // failures. Never charge a multi-second still for the first failed hint.
+    if(this.hint==="text"){this.plain=true;this.retryAt=0}
+    else if(!this.software){this.software=true;this.retryAt=0}
+    else this.retryAt=performance.now()+250*2**Math.min(this.misses++,5);
     this.complete?.();
     if(old && old.state!=="closed")old.close();
   }
@@ -49,11 +61,19 @@ export class MotionEncoder {
     this.complete?.();
   }
   async encode(canvas:OffscreenCanvas, bitrate=160000, vp9=false, dense=true) {
+    const before=this.restarts;
+    const result=await this.attempt(canvas,bitrate,vp9,dense);
+    if(this.restarts!==before && !this.retryAt && !this.disabled)
+      return this.attempt(canvas,bitrate,vp9,dense);
+    return result;
+  }
+  private async attempt(canvas:OffscreenCanvas,bitrate:number,vp9:boolean,dense:boolean) {
     this.skipped=false;
     if (this.disabled || performance.now()<this.retryAt) return;
     const {width,height}=canvas;
     try {
       if (!this.encoder || this.width!==width || this.height!==height || this.bitrate!==bitrate) {
+        this.hint=dense && !this.plain ? (this.software?"text":"detail") : undefined;
         this.encoder?.close();
         this.bitrate=bitrate;
         this.width=width;
@@ -73,14 +93,15 @@ export class MotionEncoder {
         // Select detail coding for a dense scene. Leave narrow bands at
         // the platform default and never reconfigure just for a hint.
         this.encoder.configure({codec:vp9?vp9Codec:"vp8",width,height,latencyMode:"realtime",
-          bitrateMode:"variable",...(dense?{contentHint:"detail"}:{}),bitrate});
+          bitrateMode:"variable",...(this.hint?{contentHint:this.hint}:{}),
+          hardwareAcceleration:this.software?"prefer-software":"no-preference",bitrate});
       }
       const frame=new VideoFrame(canvas,{timestamp:Math.round(performance.now()*1000)});
       try {
         const result=await new Promise<Uint8Array<ArrayBuffer>|undefined>((resolve,reject)=>{
           // An encoder may drop a frame without firing an output callback.
           // Retire that encoder rather than applying delayed output to a later frame.
-          const timer=setTimeout(()=>this.recover(),this.key ? 1800 : 450);
+          const timer=setTimeout(()=>{this.timeouts++;this.recover()},this.key ? 1800 : 450);
           this.complete=data=>{
             clearTimeout(timer);
             this.complete=undefined;
@@ -97,8 +118,9 @@ export class MotionEncoder {
                 // The encoder intentionally dropped a delta for rate control.
                 // No output means the decoder still has the correct reference.
                 const now=performance.now();
+                this.dropped++;
                 this.skippedSince ||= now;
-                this.skipped=!this.key && now-this.skippedSince<160;
+                this.skipped=!this.key && now-this.skippedSince<800;
                 pending();
               }
             },()=>{
@@ -114,7 +136,7 @@ export class MotionEncoder {
         }
         return result;
       } finally { frame.close(); }
-    } catch { this.recover(); }
+    } catch { this.rejected++; this.recover(); }
   }
 }
 

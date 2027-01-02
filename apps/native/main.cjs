@@ -92,6 +92,7 @@ function pause(flag) {
   const a = active;
   if (!a || a.paused === flag) return;
   if (!flag) {
+    a.composing=false;
     a.recognizer?.kill();
     win.hide();
   }
@@ -174,6 +175,10 @@ async function approve(req, callback) {
     detail: control
       ? "Allow this guest to see your display and use your mouse and keyboard until sharing ends? They can act with your permissions. Verify their identity first."
       : "Share the entire primary display until sharing ends? Notifications and private windows will be visible. Verify the caller separately.",
+    ...(wanted.role==="AI Agent" ? {
+      checkboxLabel:"Call also opens Remoq Voice in my default browser. The guest can see this tab unless paused.",
+      checkboxChecked:false,
+    } : {}),
     buttons: ["Deny", control ? "Allow live control" : "Share display"],
     defaultId: 0,
     cancelId: 0,
@@ -211,6 +216,7 @@ async function approve(req, callback) {
   });
   const a = (active = {
     ...wanted,
+    voiceTab:result.checkboxChecked===true,
     control,
     bar,
     display,
@@ -276,7 +282,7 @@ function relay(e, v, tracked=false) {
     !a.bar.isVisible()
   )
     return;
-  if(a.local)return tracked?"local":undefined;
+  if(a.local || (a.composing && win.isFocused()))return tracked?"local":undefined;
   if (a.child.stdin.writableLength > 4096)
     return finish(true);
   const { op } = v;
@@ -464,6 +470,11 @@ try {
     active.canCall=available===true;
     sendStatus(active);
   });
+  ipcMain.on("close-draft",e=>{
+    if(!active?.composing || !sender(e,win,"panel.html"))return;
+    active.composing=false;
+    if(!active.paused && !active.recovering)win.hide();
+  });
   ipcMain.on("guest-message",(e,message)=>{
     if(!active || active.role!=="Human" || !sender(e,win,"panel.html"))return;
     active.message=String(message).slice(0,400);
@@ -479,11 +490,20 @@ try {
       notify(cmd);
     }
     if(cmd==="call"){
-      if(active?.role==="AI Agent" || (active?.canCall && !active.paused))notify("call");
+      if(active?.role==="AI Agent"){
+        notify("call");
+        if(active.voiceTab && !["sending","delivered","reported"].includes(active.voice)){
+          // Only a toolbar command can open this fixed, credential-free page.
+          // No guest-provided URL, conversation identifier or command.
+          void require("electron").shell.openExternal("https://remoq.vercel.app/voice.html")
+            .catch(()=>dialog.showErrorBox("Remoq Voice","Open the signed-in conversation and start voice there."));
+        }
+      }else if(active?.canCall && !active.paused)notify("call");
       return;
     }
     if (cmd === "message") {
-      pause(true);
+      active.composing=true;
+      active.child?.stdin.write('{"op":"reset"}\n');
       notify(cmd);
       win.show();
       win.focus();

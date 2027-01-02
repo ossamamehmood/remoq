@@ -24,7 +24,7 @@ if system=='darwin':
     resources=bundle/'Contents/Resources'
     info=bundle/'Contents/Info.plist'
     data=plistlib.loads(info.read_bytes())
-    data.update(CFBundleName='Remoq Direct',CFBundleDisplayName='Remoq Direct',CFBundleIdentifier='app.remoq.direct',CFBundleShortVersionString='1.21.3',NSScreenCaptureUsageDescription='Share the display with your approved guest.')
+    data.update(CFBundleName='Remoq Direct',CFBundleDisplayName='Remoq Direct',CFBundleIdentifier='app.remoq.direct',CFBundleShortVersionString='1.21.4',NSScreenCaptureUsageDescription='Share the display with your approved guest.')
     data["NSMicrophoneUsageDescription"]="Speak to the other participant in an accepted Remoq voice call."
     info.write_bytes(plistlib.dumps(data))
 else:

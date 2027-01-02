@@ -22,6 +22,7 @@ declare global {
       sharing: () => Promise<boolean>;
       inject?: (value:object)=>Promise<boolean|"local"|"interrupted">;
       input: (value: object) => void;
+      closeDraft?:()=>void;
       guestMessage?:(message:string)=>void;
       callState?: (state:VoiceState|CallStatus, available:boolean)=>void;
       recovering?: (flag: boolean) => void;
